@@ -36,7 +36,7 @@ export default function PrivacyPage() {
                 1. Overview & Core Commitments
               </h2>
               <p>
-                Pulse ("we", "our", or "us") provides application uptime verification, SSL certificate monitoring, and security header scanning. We respect your privacy and only process the minimal telemetry required to perform external synthetic health checks.
+                Pulse ("we", "our", or "us") provides application uptime verification, SSL certificate monitoring, and security header scanning. We respect your privacy and only process the minimal check data required to perform external automatic checks.
               </p>
             </div>
 
@@ -47,7 +47,7 @@ export default function PrivacyPage() {
               <ul className="list-disc pl-5 space-y-1">
                 <li><strong>Account details:</strong> Name, work email address, and authentication tokens.</li>
                 <li><strong>Monitored targets:</strong> Hostnames, URL endpoints, and probe configuration frequencies.</li>
-                <li><strong>Diagnostic telemetry:</strong> HTTP status codes, latency timings, TLS handshake attributes, and public security headers returned by your servers.</li>
+                <li><strong>Diagnostic check data:</strong> Status codes, response times, secure connection details, and public security headers returned by your servers.</li>
                 <li><strong>Public status pages (opt-in):</strong> If you choose to enable a public status page for an application, we store a randomly generated unguessable slug and your chosen display title. Only uptime history, incident durations, and overall status are exposed publicly — no internal URLs, error details, security findings, or account data are ever shown. You can disable or rotate the slug at any time from your application settings.</li>
                 <li><strong>Protection levels &amp; optional login flow checks:</strong> Each protection level stores only the configuration you choose to connect (such as domain verification status, health check path, or read-only GitHub repository link). If you optionally set up a Level 6 login flow check, the throwaway test account password is encrypted with AES-256-GCM, never shown again, used only for that check, and can be deleted at any time. Pulse never asks for admin credentials, database passwords, or private keys.</li>
                 <li><strong>Error reports (optional):</strong> When you install the Pulse error reporting snippet, we store the error message, the route path (with query strings and fragments removed), a short scrubbed stack excerpt, browser family name (e.g. Chrome), optional release version, and timestamp.</li>
@@ -59,7 +59,7 @@ export default function PrivacyPage() {
                 3. Secret &amp; Personal Data Scrubbing
               </h2>
               <p>
-                Pulse probes are designed for synthetic reachability and security header compliance. For error reports, emails, JWTs, bearer tokens, API keys, and credit-card-like numbers are automatically scrubbed and replaced with <span className="font-mono text-foreground">[REDACTED]</span> before storage. We never store IP addresses, cookies, request bodies, headers, or user IDs from error reports. You can revoke or rotate your ingest key at any time from your application settings.
+                Pulse checks are designed for automatic reachability and security header checks. For error reports, emails, JWTs, bearer tokens, API keys, and credit-card-like numbers are automatically scrubbed and replaced with <span className="font-mono text-foreground">[REDACTED]</span> before storage. We never store IP addresses, cookies, request bodies, headers, or user IDs from error reports. You can revoke or rotate your ingest key at any time from your application settings.
               </p>
             </div>
 

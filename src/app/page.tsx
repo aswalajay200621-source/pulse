@@ -154,7 +154,7 @@ export default function LandingPage() {
                 </div>
                 <h3 className="text-base font-semibold text-foreground">Real-time Uptime Probes</h3>
                 <p className="mt-2 text-sm text-muted-foreground leading-relaxed">
-                  High-frequency synthetic health checks dispatched from multi-region data centers. Get alerted before your customers notice.
+                  Automatic checks dispatched regularly. Get alerted before your customers notice.
                 </p>
               </div>
 
@@ -280,7 +280,7 @@ export default function LandingPage() {
 
               <div className="rounded-xl border border-border/80 bg-card p-6">
                 <span className="text-xs font-mono font-medium text-muted-foreground uppercase">For SaaS Teams</span>
-                <h3 className="mt-2 text-lg font-semibold text-foreground">Protect customer SLAs & security</h3>
+                <h3 className="mt-2 text-lg font-semibold text-foreground">Protect customer uptime goals &amp; security</h3>
                 <p className="mt-2 text-sm text-muted-foreground leading-relaxed">
                   Consolidated visibility over production and staging services. Instant alerting on latency degradation and missing headers before enterprise audits.
                 </p>

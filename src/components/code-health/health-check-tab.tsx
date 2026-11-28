@@ -60,22 +60,26 @@ import { NextResponse } from 'next/server';
 
 export async function GET() {
   try {
-    // Add your DB ping here, e.g.:
-    // await db.query('SELECT 1');
-    return NextResponse.json({ status: 'ok' });
+    await Promise.race([
+      yourDatabase.query('SELECT 1'),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 5000)),
+    ]);
+    return NextResponse.json({ status: 'ok', database: 'ok' }, { status: 200 });
   } catch {
-    // Never expose internal details
-    return NextResponse.json({ status: 'error' }, { status: 500 });
+    return NextResponse.json({ status: 'error', database: 'unreachable' }, { status: 503 });
   }
 }`;
 
   const expressSnippet = `// Express
 app.get('/api/health', async (req, res) => {
   try {
-    // await db.query('SELECT 1');
-    res.json({ status: 'ok' });
+    await Promise.race([
+      yourDatabase.query('SELECT 1'),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 5000)),
+    ]);
+    res.status(200).json({ status: 'ok', database: 'ok' });
   } catch {
-    res.status(500).json({ status: 'error' });
+    res.status(503).json({ status: 'error', database: 'unreachable' });
   }
 });`;
 
@@ -195,7 +199,9 @@ app.get('/api/health', async (req, res) => {
       <Card className="border-border/60">
         <CardHeader className="pb-3">
           <CardTitle className="text-sm font-semibold">Example Health Endpoints</CardTitle>
-          <CardDescription className="text-xs">Copy-paste ready, safe to use in production</CardDescription>
+          <CardDescription className="text-xs">
+            Replace the database line with your own. If you skip this, the check can&apos;t tell when your database is down.
+          </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
           <div>

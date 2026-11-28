@@ -310,7 +310,7 @@ export default function MyApplicationsPage() {
           title={apps.length === 0 ? "No applications yet" : "No matches found"}
           description={
             apps.length === 0
-              ? "Add your first web application or API endpoint to begin synthetic health monitoring and security scans."
+              ? "Add your first web application or API endpoint to begin automatic checks and security scans."
               : `No applications matched "${search}". Try clearing your search.`
           }
           actionLabel={apps.length === 0 ? "Add Your First Application" : "Clear Search"}
@@ -427,7 +427,7 @@ export default function MyApplicationsPage() {
           <DialogHeader>
             <DialogTitle>Add Monitored Application</DialogTitle>
             <DialogDescription>
-              Pulse will validate the target against SSRF vulnerabilities, register the endpoint, and begin synthetic uptime probes.
+              Pulse will validate the target (with protection against tricking PULSE into visiting private addresses), register the endpoint, and begin automatic uptime checks.
             </DialogDescription>
           </DialogHeader>
 
@@ -557,7 +557,7 @@ export default function MyApplicationsPage() {
                 onChange={(e) => setUrl(e.target.value)}
               />
               <p className="text-[11px] text-muted-foreground">
-                URL changes are re-verified against SSRF rules and reachable DNS.
+                URL changes are re-verified for safety and reachable DNS.
               </p>
             </div>
 

@@ -44,7 +44,7 @@ export default function WorksWithPage() {
         <ul className="text-sm text-muted-foreground space-y-1 list-disc list-inside">
           <li>Deep server-side performance profiling or APM traces</li>
           <li>Log aggregation or log-based alerting</li>
-          <li>Multi-step synthetic browser tests (e.g., Playwright flows)</li>
+          <li>Multi-step automatic browser tests (e.g., Playwright flows)</li>
           <li>On-call scheduling and escalation policy management</li>
           <li>Real user monitoring (RUM) or Core Web Vitals at scale</li>
           <li>Alerting via phone call or SMS</li>

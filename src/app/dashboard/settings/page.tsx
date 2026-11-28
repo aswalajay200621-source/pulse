@@ -24,7 +24,7 @@ export default function SettingsPage() {
 
   // Notification settings
   const [emailAlerts, setEmailAlerts] = React.useState(true);
-  const [slackWebhook, setSlackWebhook] = React.useState("https://hooks.slack.com/services/T00/B00/XXXX");
+  const [slackWebhook, setSlackWebhook] = React.useState("");
   const [discordWebhook, setDiscordWebhook] = React.useState("");
   const [downConsecutive, setDownConsecutive] = React.useState("2");
 
@@ -292,7 +292,7 @@ export default function SettingsPage() {
               <CardHeader>
                 <CardTitle className="text-base font-semibold">Account Preferences</CardTitle>
                 <CardDescription className="text-xs">
-                  Display preferences, system telemetry retention, and regional time standards
+                  Display preferences, how long we keep your check history, and regional time standards
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
@@ -327,7 +327,7 @@ export default function SettingsPage() {
 
                 <div className="space-y-1.5">
                   <label className="text-xs font-medium text-foreground">
-                    Telemetry Data Retention
+                    How long we keep your check history
                   </label>
                   <select
                     value={retentionDays}
