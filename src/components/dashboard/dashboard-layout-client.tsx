@@ -213,10 +213,10 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
             <div className="flex items-center justify-between rounded-md bg-muted/40 px-2.5 py-1.5 text-xs">
               <span className="flex items-center gap-2 text-muted-foreground">
                 <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-                Network Probes
+                Automatic Checks
               </span>
-              <span className="font-mono text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
-                Operational
+              <span className="font-mono text-[11px] font-medium text-muted-foreground">
+                Scheduled
               </span>
             </div>
           </div>

@@ -36,7 +36,7 @@ export default function TermsPage() {
                 1. Acceptance of Terms
               </h2>
               <p>
-                By accessing or utilizing the Pulse platform, synthetic probe infrastructure, and APIs, you agree to be bound by these Terms of Service.
+                By accessing or utilizing the Pulse platform, automatic monitoring, and APIs, you agree to be bound by these Terms of Service.
               </p>
             </div>
 

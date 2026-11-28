@@ -172,7 +172,7 @@ export default function WeeklyReportsPage() {
                     </div>
                   </div>
                   <div className="rounded-md border border-border/60 p-3">
-                    <div className="text-muted-foreground">Avg Latency</div>
+                    <div className="text-muted-foreground">Avg Response Time</div>
                     <div className="text-lg font-bold mt-1">
                       {selected.avg_response_time !== null ? `${selected.avg_response_time} ms` : "—"}
                     </div>

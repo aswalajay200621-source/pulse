@@ -209,7 +209,7 @@ export default function DashboardPage() {
                     </th>
                     <th className="py-2.5 px-4 font-medium">
                       <button onClick={() => toggleSort("latency")} className="inline-flex items-center gap-1">
-                        Latency <ArrowUpDown className="h-3 w-3" />
+                        Response Time <ArrowUpDown className="h-3 w-3" />
                       </button>
                     </th>
                     <th className="py-2.5 px-4 font-medium">Security</th>
