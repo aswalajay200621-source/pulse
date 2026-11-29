@@ -59,7 +59,7 @@ export async function getMonitoringDashboardData(
   // Fetch last 30 days of checks for user's applications
   const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
 
-  const [checksRes, incidentsRes] = await Promise.all([
+  const [checksRes, incidentsRes, hcRes, hcIncidentsRes] = await Promise.all([
     supabase
       .from("monitoring_checks")
       .select("*")
@@ -73,10 +73,49 @@ export async function getMonitoringDashboardData(
       .eq("user_id", user.id)
       .order("started_at", { ascending: false })
       .limit(50),
+    supabase
+      .from("health_check_results")
+      .select("id, application_id, status, status_code, error_message, checked_at")
+      .in("application_id", appIds)
+      .gte("checked_at", thirtyDaysAgo)
+      .order("checked_at", { ascending: false })
+      .limit(500),
+    supabase
+      .from("health_check_incidents")
+      .select("id, application_id, user_id, status, started_at, resolved_at, last_error, consecutive_failures")
+      .eq("user_id", user.id)
+      .order("started_at", { ascending: false })
+      .limit(50),
   ]);
 
-  const checks = (checksRes.data || []) as MonitoringCheckRecord[];
-  const incidents = (incidentsRes.data || []) as MonitoringIncidentRecord[];
+  const websiteChecks = (checksRes.data || []) as MonitoringCheckRecord[];
+  const healthChecks: MonitoringCheckRecord[] = (hcRes.data || []).map((h: {
+    id: string;
+    application_id: string;
+    status: string;
+    status_code: number | null;
+    error_message: string | null;
+    checked_at: string;
+  }) => ({
+    id: h.id,
+    application_id: h.application_id,
+    status: h.status === "healthy" ? "online" : "down",
+    status_code: h.status_code,
+    response_time: null,
+    is_slow: false,
+    error_message: h.error_message,
+    job_id: null,
+    checked_at: h.checked_at,
+  }));
+
+  const checks = [...websiteChecks, ...healthChecks].sort(
+    (a, b) => new Date(b.checked_at).getTime() - new Date(a.checked_at).getTime()
+  );
+
+  const incidents = [
+    ...((incidentsRes.data || []) as MonitoringIncidentRecord[]),
+    ...((hcIncidentsRes.data || []) as MonitoringIncidentRecord[]),
+  ].sort((a, b) => new Date(b.started_at).getTime() - new Date(a.started_at).getTime());
 
   const checksByApp: Record<string, MonitoringCheckRecord[]> = {};
   const statsByApp: Record<string, MonitoringStats> = {};

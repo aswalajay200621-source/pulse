@@ -46,6 +46,13 @@ export default function MonitoringPage() {
   }, [activeWindow, loadData]);
 
   const applications = data?.applications ?? [];
+
+  React.useEffect(() => {
+    if (applications.length > 0 && selectedAppId === "all") {
+      setSelectedAppId(applications[0].id);
+    }
+  }, [applications, selectedAppId]);
+
   const selectedApp =
     selectedAppId === "all"
       ? null
