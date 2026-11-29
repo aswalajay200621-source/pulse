@@ -300,11 +300,8 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
           {!collapsed ? (
             <div className="rounded-md border border-border/60 bg-muted/30 p-2.5">
               <div className="flex items-center justify-between text-xs">
-                <span className="font-medium text-foreground truncate max-w-[120px]">
-                  {userName}
-                </span>
-                <span className="text-[10px] uppercase font-mono px-1 rounded bg-secondary text-secondary-foreground">
-                  Pro
+                <span className="font-medium text-foreground truncate max-w-[160px]">
+                  {userName || "Account"}
                 </span>
               </div>
               <p className="mt-1 text-[11px] text-muted-foreground truncate font-mono">

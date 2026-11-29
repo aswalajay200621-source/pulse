@@ -98,17 +98,27 @@ app.get('/api/health', async (req, res) => {
                 <p className="text-xs text-muted-foreground">
                   Last checked {timeAgo(latest.checked_at)}
                   {latest.status_code && ` · HTTP ${latest.status_code}`}
-                  {initialPath && ` · ${applicationUrl}${initialPath}`}
+                  {initialPath &&
+                    ` · ${
+                      initialPath.startsWith("http://") || initialPath.startsWith("https://")
+                        ? initialPath
+                        : `${applicationUrl}${initialPath}`
+                    }`}
                 </p>
               </div>
             </div>
-            {latest.response_excerpt && (
-              <pre className="mt-3 text-[10px] font-mono bg-muted/40 rounded p-2 overflow-x-auto whitespace-pre-wrap max-h-20">
-                {latest.response_excerpt}
-              </pre>
-            )}
             {latest.error_message && (
-              <p className="mt-2 text-xs text-red-500">{latest.error_message}</p>
+              <p className="mt-2 text-xs text-red-500 font-medium">{latest.error_message}</p>
+            )}
+            {latest.response_excerpt && (
+              <details className="mt-3">
+                <summary className="text-xs text-muted-foreground cursor-pointer hover:text-foreground">
+                  Technical details
+                </summary>
+                <pre className="mt-2 text-[10px] font-mono bg-muted/40 rounded p-2 overflow-x-auto whitespace-pre-wrap max-h-24">
+                  {latest.response_excerpt}
+                </pre>
+              </details>
             )}
           </CardContent>
         </Card>

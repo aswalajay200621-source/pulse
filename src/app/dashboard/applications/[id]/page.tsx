@@ -225,16 +225,22 @@ export default function ApplicationDetailsPage() {
           {/* Metrics */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-base">
             <StatCard
-              title="Site Checks"
+              title="Website reachable"
               value={dbApp?.monitoring_enabled ? "Active" : "Paused"}
               change={dbApp?.monitoring_enabled ? "Checking automatically" : "Checks paused"}
               changeType={dbApp?.monitoring_enabled ? "positive" : "neutral"}
               subtitle="Checks if your site is online"
             />
             <StatCard
-              title="Deep Health Check"
+              title="Backend and database working"
               value={dbApp?.health_check_enabled ? "Enabled" : "Not Set"}
-              change={dbApp?.health_check_path || "/api/health"}
+              change={
+                dbApp?.health_check_path
+                  ? dbApp.health_check_path.length > 36
+                    ? dbApp.health_check_path.slice(0, 36) + "..."
+                    : dbApp.health_check_path
+                  : "/api/health"
+              }
               changeType={dbApp?.health_check_enabled ? "positive" : "neutral"}
               subtitle="Checks if your database & backend work"
             />
