@@ -39,10 +39,10 @@ interface NavItem {
 
 const navItems: NavItem[] = [
   { title: "Overview", href: "/dashboard", icon: LayoutDashboard },
-  { title: "My Applications", href: "/dashboard/applications", icon: Layers, badge: 5 },
+  { title: "My Applications", href: "/dashboard/applications", icon: Layers },
   { title: "Monitoring", href: "/dashboard/monitoring", icon: Activity },
-  { title: "Security Scans", href: "/dashboard/security", icon: ShieldCheck, badge: "2" },
-  { title: "Alerts", href: "/dashboard/alerts", icon: Bell, badge: 2 },
+  { title: "Security Scans", href: "/dashboard/security", icon: ShieldCheck },
+  { title: "Alerts", href: "/dashboard/alerts", icon: Bell },
   { title: "Reports", href: "/dashboard/reports", icon: FileText },
   { title: "Settings", href: "/dashboard/settings", icon: Settings },
 ];
@@ -58,9 +58,11 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   const [searchQuery, setSearchQuery] = React.useState("");
 
   // Authenticated user state
-  const [userEmail, setUserEmail] = React.useState<string>("alex@acmepay.io");
-  const [userName, setUserName] = React.useState<string>("Alex Rivera");
+  const [userEmail, setUserEmail] = React.useState<string>("");
+  const [userName, setUserName] = React.useState<string>("");
   const [appCount, setAppCount] = React.useState<number>(0);
+  const [unreadAlertsCount, setUnreadAlertsCount] = React.useState<number>(0);
+  const [openFindingsCount, setOpenFindingsCount] = React.useState<number>(0);
   const [signingOut, setSigningOut] = React.useState(false);
 
   const supabase = createClient();
@@ -92,14 +94,25 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
             }
           }
 
-          // Fetch real application count
-          const { count } = await supabase
-            .from("applications")
-            .select("*", { count: "exact", head: true })
-            .eq("user_id", user.id);
+          // Fetch real counts for the logged-in user only
+          const [appsRes, alertsRes] = await Promise.all([
+            supabase.from("applications").select("id").eq("user_id", user.id),
+            supabase.from("alerts").select("id", { count: "exact", head: true }).eq("user_id", user.id).eq("is_read", false),
+          ]);
 
-          if (count !== null) {
-            setAppCount(count);
+          const userAppIds = (appsRes.data || []).map((a: { id: string }) => a.id);
+          setAppCount(userAppIds.length);
+          setUnreadAlertsCount(alertsRes.count ?? 0);
+
+          if (userAppIds.length > 0) {
+            const { count: findingsCount } = await supabase
+              .from("security_findings")
+              .select("id", { count: "exact", head: true })
+              .in("application_id", userAppIds)
+              .eq("status", "open");
+            setOpenFindingsCount(findingsCount ?? 0);
+          } else {
+            setOpenFindingsCount(0);
           }
         }
       } catch {
@@ -231,7 +244,18 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                 : pathname.startsWith(item.href);
 
             const Icon = item.icon;
-            const badgeValue = item.href === "/dashboard/applications" ? `${appCount}/3` : item.badge;
+            const badgeValue =
+              item.href === "/dashboard/applications"
+                ? `${appCount}/3`
+                : item.href === "/dashboard/security"
+                  ? openFindingsCount > 0
+                    ? openFindingsCount
+                    : undefined
+                  : item.href === "/dashboard/alerts"
+                    ? unreadAlertsCount > 0
+                      ? unreadAlertsCount
+                      : undefined
+                    : item.badge;
 
             return (
               <Link
@@ -353,7 +377,9 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                 title="Notifications"
               >
                 <Bell className="h-4 w-4" />
-                <span className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-rose-500 ring-2 ring-background" />
+                {unreadAlertsCount > 0 && (
+                  <span className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-rose-500 ring-2 ring-background" />
+                )}
               </button>
 
               {notificationsOpen && (
@@ -366,7 +392,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                       href="/dashboard/alerts"
                       className="text-[11px] text-muted-foreground hover:text-foreground"
                     >
-                      View all (4)
+                      View all ({unreadAlertsCount})
                     </Link>
                   </div>
                   <div className="space-y-1.5 max-h-72 overflow-y-auto">
