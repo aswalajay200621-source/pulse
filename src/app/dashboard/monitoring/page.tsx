@@ -310,9 +310,29 @@ export default function MonitoringPage() {
                             {app.url}
                           </div>
                         </td>
-                        <td className="py-3 px-4 font-sans">
+                        <td className="py-3 px-4 font-sans space-y-1">
                           {latest ? (
-                            <StatusBadge status={latest.status} />
+                            <div className="flex flex-col gap-1">
+                              <div className="flex items-center gap-1.5">
+                                <span className="text-[11px] text-muted-foreground">Website:</span>
+                                <StatusBadge status={latest.status} />
+                              </div>
+                              {app.health_check_enabled && (
+                                <div className="flex items-center gap-1.5">
+                                  <span className="text-[11px] text-muted-foreground">Backend &amp; DB:</span>
+                                  {(() => {
+                                    const backendCheck = (data?.checksByApp[app.id] ?? []).find(
+                                      (c) => c.response_time === null
+                                    );
+                                    return backendCheck ? (
+                                      <StatusBadge status={backendCheck.status} />
+                                    ) : (
+                                      <span className="text-[11px] text-muted-foreground">Not checked yet</span>
+                                    );
+                                  })()}
+                                </div>
+                              )}
+                            </div>
                           ) : (
                             <span className="text-xs text-muted-foreground">Pending</span>
                           )}
@@ -323,9 +343,16 @@ export default function MonitoringPage() {
                             : "—"}
                         </td>
                         <td className="py-3 px-4 text-xs">
-                          {st?.uptimePercentage !== null && st?.uptimePercentage !== undefined
-                            ? `${st.uptimePercentage}%`
-                            : "No data"}
+                          <div>
+                            {st?.uptimePercentage !== null && st?.uptimePercentage !== undefined
+                              ? `${st.uptimePercentage}%`
+                              : "No data"}
+                          </div>
+                          {app.health_check_enabled && (
+                            <div className="text-[10px] text-muted-foreground">
+                              Includes website + backend checks
+                            </div>
+                          )}
                         </td>
                         <td className="py-3 px-4 text-right text-xs text-muted-foreground">
                           {latest
@@ -363,6 +390,15 @@ export default function MonitoringPage() {
               {filteredIncidents.map((inc) => {
                 const appName =
                   applications.find((a) => a.id === inc.application_id)?.name ?? "Application";
+                const startMs = new Date(inc.started_at).getTime();
+                const endMs = inc.resolved_at ? new Date(inc.resolved_at).getTime() : Date.now();
+                const totalMins = Math.max(1, Math.round((endMs - startMs) / 60000));
+                const hrs = Math.floor(totalMins / 60);
+                const mins = totalMins % 60;
+                const durationLabel =
+                  hrs > 0
+                    ? `${hrs} hour${hrs > 1 ? "s" : ""}${mins > 0 ? ` ${mins} minute${mins > 1 ? "s" : ""}` : ""}`
+                    : `${totalMins} minute${totalMins > 1 ? "s" : ""}`;
                 return (
                   <div
                     key={inc.id}
@@ -373,6 +409,15 @@ export default function MonitoringPage() {
                         className={`h-4 w-4 mt-0.5 ${inc.status === "open" ? "text-red-500" : "text-emerald-500"
                           }`}
                       />
+                      <div>
+                        <div className="font-medium text-foreground">
+                          {appName} — {inc.status === "open" ? "Ongoing outage" : `Down for ${durationLabel}`}
+                        </div>
+                        <div className="text-muted-foreground">
+                          Started: {new Date(inc.started_at).toLocaleString()}
+                          {inc.resolved_at && ` · Recovered: ${new Date(inc.resolved_at).toLocaleString()}`}
+                        </div>
+                      </div>
                       <div>
                         <div className="font-medium text-foreground">
                           {appName} —{" "}
