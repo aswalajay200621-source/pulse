@@ -270,14 +270,20 @@ export async function recordCheckAndEvaluateHealth(
         .eq("id", openIncident.id);
 
       const startedMs = openIncident.started_at ? new Date(openIncident.started_at).getTime() : resolvedAt.getTime();
-      const downMinutes = Math.max(1, Math.round((resolvedAt.getTime() - startedMs) / 60000));
+      const totalMins = Math.max(1, Math.round((resolvedAt.getTime() - startedMs) / 60000));
+      const hours = Math.floor(totalMins / 60);
+      const mins = totalMins % 60;
+      const durationText =
+        hours > 0
+          ? `${hours} hour${hours > 1 ? "s" : ""}${mins > 0 ? ` ${mins} minute${mins > 1 ? "s" : ""}` : ""}`
+          : `${totalMins} minute${totalMins > 1 ? "s" : ""}`;
 
       await supabaseAdmin.from("alerts").insert({
         user_id: app.user_id,
         application_id: app.id,
         severity: "low",
         title: `${app.name} is back online`,
-        description: `Your app is responding again after about ${downMinutes} minute(s) of downtime.`,
+        description: `${app.name} was down for ${durationText} and is working again.`,
       });
 
       // Send one recovery email
@@ -290,7 +296,7 @@ export async function recordCheckAndEvaluateHealth(
             appName: app.name,
             appUrl: app.url,
             severity: "low",
-            findings: [`Your app is back online after ${downMinutes} minute(s) of downtime.`],
+            findings: [`${app.name} was down for ${durationText} and is working again.`],
             dashboardUrl: `${baseUrl}/dashboard/applications/${app.id}`,
           });
           await sendEmail({

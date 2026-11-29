@@ -133,11 +133,19 @@ export default function AlertsPage() {
         />
       ) : (
         <div className="space-y-3">
-          {filteredAlerts.map((alert) => (
+          {filteredAlerts.map((alert) => {
+            const isRecovery =
+              alert.title.toLowerCase().includes("back online") ||
+              alert.title.toLowerCase().includes("recovered");
+            return (
             <Card
               key={alert.id}
               className={`transition-colors ${
-                !alert.is_read ? "border-rose-500/40 bg-card" : "border-border bg-card/60"
+                isRecovery
+                  ? "border-emerald-500/40 bg-emerald-500/5"
+                  : !alert.is_read
+                    ? "border-rose-500/40 bg-card"
+                    : "border-border bg-card/60"
               }`}
             >
               <CardContent className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -186,7 +194,8 @@ export default function AlertsPage() {
                 </div>
               </CardContent>
             </Card>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>
