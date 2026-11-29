@@ -311,11 +311,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                 {userEmail}
               </p>
             </div>
-          ) : (
-            <div className="flex justify-center text-xs font-mono text-muted-foreground py-1">
-              PRO
-            </div>
-          )}
+          ) : null}
         </div>
       </aside>
 
