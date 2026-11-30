@@ -19,7 +19,8 @@ export async function GET(
     return new NextResponse("Rate limit exceeded", { status: 429 });
   }
 
-  const { slug } = await context.params;
+  const { slug: rawSlug } = await context.params;
+  const slug = rawSlug.endsWith(".svg") ? rawSlug.slice(0, -4) : rawSlug;
   if (!slug || slug.length < 10) {
     return new NextResponse("Not Found", { status: 404 });
   }

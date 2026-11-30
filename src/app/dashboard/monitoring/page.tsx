@@ -414,7 +414,7 @@ export default function MonitoringPage() {
                           {appName} — {inc.status === "open" ? "Ongoing outage" : `Down for ${durationLabel}`}
                         </div>
                         <div className="text-muted-foreground">
-                          Started: {new Date(inc.started_at).toLocaleString()}
+                          Started failing at {new Date(inc.started_at).toLocaleString()}, declared at {new Date(inc.created_at || inc.started_at).toLocaleString()} after 3 failed checks
                           {inc.resolved_at && ` · Recovered: ${new Date(inc.resolved_at).toLocaleString()}`}
                         </div>
                       </div>

@@ -14,18 +14,22 @@ ALTER TABLE public.applications
 ALTER TABLE public.monitoring_checks
   ADD COLUMN IF NOT EXISTS check_type TEXT NOT NULL DEFAULT 'website';
 
--- Ensure public.status_pages exists
+-- Ensure public.status_pages has all columns (aligned with 13_public_status_pages.sql)
 CREATE TABLE IF NOT EXISTS public.status_pages (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  application_id UUID NOT NULL REFERENCES public.applications(id) ON DELETE CASCADE,
+  application_id UUID NOT NULL REFERENCES public.applications(id) ON DELETE CASCADE UNIQUE,
   user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   slug TEXT NOT NULL UNIQUE,
   is_public BOOLEAN NOT NULL DEFAULT false,
   title TEXT,
   description TEXT,
+  allow_indexing BOOLEAN NOT NULL DEFAULT false,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+ALTER TABLE public.status_pages
+  ADD COLUMN IF NOT EXISTS allow_indexing BOOLEAN NOT NULL DEFAULT false;
 
 ALTER TABLE public.status_pages ENABLE ROW LEVEL SECURITY;
 

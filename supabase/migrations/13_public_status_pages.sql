@@ -1,25 +1,31 @@
 -- ==============================================================================
--- PULSE – OPT-IN PUBLIC STATUS PAGES MIGRATION
--- Run this script in the Supabase Dashboard SQL Editor
+-- PULSE – OPT-IN PUBLIC STATUS PAGES MIGRATION (aligned with live schema)
 -- ==============================================================================
 
-create table if not exists public.status_pages (
-  id uuid default gen_random_uuid() primary key,
-  application_id uuid references public.applications(id) on delete cascade not null unique,
-  user_id uuid references auth.users(id) on delete cascade not null,
-  slug text not null unique,
-  enabled boolean not null default false,
-  display_title text not null,
-  allow_indexing boolean not null default false,
-  created_at timestamptz default now() not null,
-  updated_at timestamptz default now() not null
+CREATE TABLE IF NOT EXISTS public.status_pages (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  application_id UUID REFERENCES public.applications(id) ON DELETE CASCADE NOT NULL UNIQUE,
+  user_id UUID REFERENCES auth.users(id) ON DELETE CASCADE NOT NULL,
+  slug TEXT NOT NULL UNIQUE,
+  is_public BOOLEAN NOT NULL DEFAULT false,
+  title TEXT,
+  description TEXT,
+  allow_indexing BOOLEAN NOT NULL DEFAULT false,
+  created_at TIMESTAMPTZ DEFAULT now() NOT NULL,
+  updated_at TIMESTAMPTZ DEFAULT now() NOT NULL
 );
 
-create index if not exists idx_status_pages_slug on public.status_pages(slug);
-create index if not exists idx_status_pages_app on public.status_pages(application_id);
+CREATE INDEX IF NOT EXISTS idx_status_pages_slug ON public.status_pages(slug);
+CREATE INDEX IF NOT EXISTS idx_status_pages_app ON public.status_pages(application_id);
 
-alter table public.status_pages enable row level security;
+ALTER TABLE public.status_pages ENABLE ROW LEVEL SECURITY;
 
-drop policy if exists "Owner can manage own status pages" on public.status_pages;
-create policy "Owner can manage own status pages" on public.status_pages
-  for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+DROP POLICY IF EXISTS "Owner can manage own status pages" ON public.status_pages;
+CREATE POLICY "Owner can manage own status pages" ON public.status_pages
+  FOR ALL USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
+
+DROP POLICY IF EXISTS "Public can view enabled status pages" ON public.status_pages;
+CREATE POLICY "Public can view enabled status pages" ON public.status_pages
+  FOR SELECT USING (is_public = true);
+
+NOTIFY pgrst, 'reload schema';

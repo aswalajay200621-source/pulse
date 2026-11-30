@@ -209,7 +209,7 @@ export default async function PublicStatusPage({
             <div className="space-y-2">
               {payload.incidents.map((inc, idx) => (
                 <div key={idx} className="flex items-center justify-between text-xs border-b border-border/40 pb-2 last:border-0 last:pb-0">
-                  <span>{new Date(inc.startedAt).toLocaleString()}</span>
+                  <span>{new Date(inc.startedAt).toLocaleString("en-US", { timeZone: "UTC", timeZoneName: "short" })}</span>
                   <span className="font-mono text-muted-foreground">
                     {inc.resolvedAt ? `Resolved (${inc.durationMinutes ?? 1}m)` : "Ongoing"}
                   </span>
