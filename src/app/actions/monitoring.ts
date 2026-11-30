@@ -3,6 +3,7 @@
 import { createClient } from "@/lib/supabase/server";
 import {
   calculateMonitoringStats,
+  mergeAppMonitoringData,
   type MonitoringStats,
   type MonitoringWindow,
 } from "@/lib/monitoring/stats";
@@ -89,33 +90,14 @@ export async function getMonitoringDashboardData(
   ]);
 
   const websiteChecks = (checksRes.data || []) as MonitoringCheckRecord[];
-  const healthChecks: MonitoringCheckRecord[] = (hcRes.data || []).map((h: {
-    id: string;
-    application_id: string;
-    status: string;
-    status_code: number | null;
-    error_message: string | null;
-    checked_at: string;
-  }) => ({
-    id: h.id,
-    application_id: h.application_id,
-    status: h.status === "healthy" ? "online" : "down",
-    status_code: h.status_code,
-    response_time: null,
-    is_slow: false,
-    error_message: h.error_message,
-    job_id: null,
-    checked_at: h.checked_at,
-  }));
-
-  const checks = [...websiteChecks, ...healthChecks].sort(
-    (a, b) => new Date(b.checked_at).getTime() - new Date(a.checked_at).getTime()
+  const merged = mergeAppMonitoringData(
+    websiteChecks,
+    hcRes.data || [],
+    (incidentsRes.data || []) as MonitoringIncidentRecord[],
+    (hcIncidentsRes.data || []) as MonitoringIncidentRecord[]
   );
-
-  const incidents = [
-    ...((incidentsRes.data || []) as MonitoringIncidentRecord[]),
-    ...((hcIncidentsRes.data || []) as MonitoringIncidentRecord[]),
-  ].sort((a, b) => new Date(b.started_at).getTime() - new Date(a.started_at).getTime());
+  const checks = merged.checks;
+  const incidents = merged.incidents;
 
   const checksByApp: Record<string, MonitoringCheckRecord[]> = {};
   const statsByApp: Record<string, MonitoringStats> = {};

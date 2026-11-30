@@ -136,3 +136,80 @@ export function calculateSlowest5Percent(responseTimesMs: number[]): number | nu
   const idx = Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95));
   return sorted[idx];
 }
+
+export interface RawHealthCheckRow {
+  id?: string;
+  application_id?: string;
+  status: string;
+  status_code?: number | null;
+  error_message?: string | null;
+  checked_at: string;
+}
+
+export interface RawIncidentRow {
+  id?: string;
+  application_id?: string;
+  started_at: string;
+  resolved_at: string | null;
+}
+
+/**
+ * Normalizes health_check_results rows into MonitoringCheckRecord shape
+ * so Monitoring, Status Page, and Badge use the exact same calculation.
+ */
+export function normalizeHealthCheckRows(rows: RawHealthCheckRow[]): MonitoringCheckRecord[] {
+  return rows.map((h) => ({
+    id: h.id || "",
+    application_id: h.application_id || "",
+    status: h.status === "healthy" ? "online" : "down",
+    status_code: h.status_code ?? null,
+    response_time: null,
+    is_slow: false,
+    error_message: h.error_message ?? null,
+    job_id: null,
+    checked_at: h.checked_at,
+  }));
+}
+
+/**
+ * Merges website checks + backend health checks and website incidents + health incidents
+ * sorted newest-first, so all surfaces compute identical uptime, bars, and incidents.
+ */
+export function mergeAppMonitoringData<TInc extends RawIncidentRow>(
+  websiteChecks: MonitoringCheckRecord[],
+  healthChecks: RawHealthCheckRow[],
+  websiteIncidents: TInc[] = [],
+  healthIncidents: TInc[] = []
+): {
+  checks: MonitoringCheckRecord[];
+  incidents: TInc[];
+  overallStatus: "operational" | "degraded" | "down";
+} {
+  const normalizedHealth = normalizeHealthCheckRows(healthChecks);
+  const checks = [...websiteChecks, ...normalizedHealth].sort(
+    (a, b) => new Date(b.checked_at).getTime() - new Date(a.checked_at).getTime()
+  );
+  const incidents = [...websiteIncidents, ...healthIncidents].sort(
+    (a, b) => new Date(b.started_at).getTime() - new Date(a.started_at).getTime()
+  );
+
+  const latestWeb = [...websiteChecks].sort(
+    (a, b) => new Date(b.checked_at).getTime() - new Date(a.checked_at).getTime()
+  )[0];
+  const latestHealth = [...normalizedHealth].sort(
+    (a, b) => new Date(b.checked_at).getTime() - new Date(a.checked_at).getTime()
+  )[0];
+
+  const webDown = latestWeb?.status === "down";
+  const webDegraded = latestWeb?.status === "degraded";
+  const healthDown = latestHealth?.status === "down";
+
+  let overallStatus: "operational" | "degraded" | "down" = "operational";
+  if (webDown && (!latestHealth || healthDown)) {
+    overallStatus = "down";
+  } else if (webDown || webDegraded || healthDown) {
+    overallStatus = "degraded";
+  }
+
+  return { checks, incidents, overallStatus };
+}

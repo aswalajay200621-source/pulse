@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { calculateMonitoringStats } from "@/lib/monitoring/stats";
+import { calculateMonitoringStats, mergeAppMonitoringData } from "@/lib/monitoring/stats";
 import {
   buildPublicStatusPayload,
   checkPublicRateLimit,
@@ -26,7 +26,7 @@ async function getPublicStatusData(slug: string) {
   if (!page || !page.is_public) return null;
 
   const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
-  const [checksRes, incidentsRes] = await Promise.all([
+  const [checksRes, incidentsRes, hcRes, hcIncidentsRes] = await Promise.all([
     supabaseAdmin
       .from("monitoring_checks")
       .select("status, checked_at")
@@ -40,20 +40,30 @@ async function getPublicStatusData(slug: string) {
       .eq("application_id", page.application_id)
       .order("started_at", { ascending: false })
       .limit(10),
+    supabaseAdmin
+      .from("health_check_results")
+      .select("status, checked_at")
+      .eq("application_id", page.application_id)
+      .gte("checked_at", thirtyDaysAgo)
+      .order("checked_at", { ascending: false })
+      .limit(500),
+    supabaseAdmin
+      .from("health_check_incidents")
+      .select("started_at, resolved_at")
+      .eq("application_id", page.application_id)
+      .order("started_at", { ascending: false })
+      .limit(10),
   ]);
 
-  const checks = (checksRes.data || []) as MonitoringCheckRecord[];
+  const { checks, incidents: mergedIncidents, overallStatus } = mergeAppMonitoringData(
+    (checksRes.data || []) as MonitoringCheckRecord[],
+    hcRes.data || [],
+    incidentsRes.data || [],
+    hcIncidentsRes.data || []
+  );
   const stats24h = calculateMonitoringStats(checks, "24h");
   const stats7d = calculateMonitoringStats(checks, "7d");
   const stats30d = calculateMonitoringStats(checks, "30d");
-
-  const latest = stats24h.latestCheck;
-  const overallStatus: PublicOverallStatus =
-    latest?.status === "down"
-      ? "down"
-      : latest?.status === "degraded"
-      ? "degraded"
-      : "operational";
 
   // Build 30-day daily bars
   const dailyBars: PublicDailyBar[] = [];
@@ -69,7 +79,7 @@ async function getPublicStatusData(slug: string) {
     dailyBars.push({ date: dayDate, status });
   }
 
-  const incidents = (incidentsRes.data || []).map((inc) => {
+  const incidents = mergedIncidents.slice(0, 10).map((inc) => {
     const startMs = new Date(inc.started_at).getTime();
     const endMs = inc.resolved_at ? new Date(inc.resolved_at).getTime() : null;
     return {
@@ -136,8 +146,8 @@ export default async function PublicStatusPage({
     payload.overallStatus === "operational"
       ? "All Systems Operational"
       : payload.overallStatus === "degraded"
-      ? "Degraded Performance"
-      : "Service Disruption";
+      ? "Partial Outage"
+      : "Major Outage";
 
   return (
     <div className="min-h-screen bg-background text-foreground py-12 px-4 sm:px-6">
