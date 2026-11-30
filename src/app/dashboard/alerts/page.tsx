@@ -19,7 +19,7 @@ export default function AlertsPage() {
     setLoading(true);
     setError(null);
     const res = await getAlerts();
-    if (res.error) setError(res.error);
+    if (res.error) setError("We couldn't load your alerts. Please try refreshing.");
     else setAlerts(res.alerts || []);
     setLoading(false);
   }, []);
@@ -115,7 +115,7 @@ export default function AlertsPage() {
 
       {error && (
         <div className="rounded-md border border-rose-500/30 bg-rose-500/10 p-4 text-sm text-rose-400">
-          Could not load alerts: {error}
+          {error}
         </div>
       )}
 

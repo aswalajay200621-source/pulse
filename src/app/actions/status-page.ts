@@ -9,8 +9,8 @@ export interface StatusPageSettings {
   id: string;
   application_id: string;
   slug: string;
-  enabled: boolean;
-  display_title: string;
+  is_public: boolean;
+  title: string;
   allow_indexing: boolean;
 }
 
@@ -29,7 +29,7 @@ export async function getStatusPageSettings(applicationId: string): Promise<{
 
   const { data, error } = await supabase
     .from("status_pages")
-    .select("id, application_id, slug, enabled, display_title, allow_indexing")
+    .select("id, application_id, slug, is_public, title, allow_indexing")
     .eq("application_id", applicationId)
     .eq("user_id", user.id)
     .maybeSingle();
@@ -76,14 +76,14 @@ export async function updateStatusPageSettings(
     const { data, error } = await supabase
       .from("status_pages")
       .update({
-        enabled: Boolean(input.enabled),
-        display_title: displayTitle,
+        is_public: Boolean(input.enabled),
+        title: displayTitle,
         allow_indexing: Boolean(input.allowIndexing),
         updated_at: new Date().toISOString(),
       })
       .eq("id", existing.id)
       .eq("user_id", user.id)
-      .select("id, application_id, slug, enabled, display_title, allow_indexing")
+      .select("id, application_id, slug, is_public, title, allow_indexing")
       .single();
 
     if (error) return { error: error.message };
@@ -98,11 +98,11 @@ export async function updateStatusPageSettings(
       application_id: applicationId,
       user_id: user.id,
       slug,
-      enabled: Boolean(input.enabled),
-      display_title: displayTitle,
+      is_public: Boolean(input.enabled),
+      title: displayTitle,
       allow_indexing: Boolean(input.allowIndexing),
     })
-    .select("id, application_id, slug, enabled, display_title, allow_indexing")
+    .select("id, application_id, slug, is_public, title, allow_indexing")
     .single();
 
   if (error) return { error: error.message };
@@ -131,7 +131,7 @@ export async function rotateStatusPageSlug(applicationId: string): Promise<{
     })
     .eq("application_id", applicationId)
     .eq("user_id", user.id)
-    .select("id, application_id, slug, enabled, display_title, allow_indexing")
+    .select("id, application_id, slug, is_public, title, allow_indexing")
     .single();
 
   if (error) return { error: error.message };

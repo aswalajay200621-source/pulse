@@ -10,7 +10,7 @@ import {
   rotateStatusPageSlug,
   type StatusPageSettings,
 } from "@/app/actions/status-page";
-import { Globe, RefreshCw, ExternalLink, Copy, CheckCircle2 } from "lucide-react";
+import { Globe, RefreshCw, ExternalLink, Copy, CheckCircle2, AlertCircle } from "lucide-react";
 
 interface Props {
   applicationId: string;
@@ -25,15 +25,16 @@ export function StatusPageTab({ applicationId, applicationName }: Props) {
   const [allowIndexing, setAllowIndexing] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
   const [rotating, setRotating] = React.useState(false);
-  const [msg, setMsg] = React.useState<string | null>(null);
+  const [successMsg, setSuccessMsg] = React.useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = React.useState<string | null>(null);
   const [copied, setCopied] = React.useState<string | null>(null);
 
   React.useEffect(() => {
     getStatusPageSettings(applicationId).then((res) => {
       if (res.data) {
         setSettings(res.data);
-        setEnabled(res.data.enabled);
-        setDisplayTitle(res.data.display_title);
+        setEnabled(res.data.is_public);
+        setDisplayTitle(res.data.title);
         setAllowIndexing(res.data.allow_indexing);
       }
       setLoading(false);
@@ -42,16 +43,18 @@ export function StatusPageTab({ applicationId, applicationName }: Props) {
 
   const handleSave = async () => {
     setSaving(true);
-    setMsg(null);
+    setSuccessMsg(null);
+    setErrorMsg(null);
     const res = await updateStatusPageSettings(applicationId, {
       enabled,
       displayTitle,
       allowIndexing,
     });
-    if (res.error) setMsg(res.error);
-    else if (res.data) {
+    if (res.error) {
+      setErrorMsg("We couldn't save your settings. Please try again.");
+    } else if (res.data) {
       setSettings(res.data);
-      setMsg("Status page settings saved.");
+      setSuccessMsg("Status page settings saved.");
     }
     setSaving(false);
   };
@@ -59,10 +62,14 @@ export function StatusPageTab({ applicationId, applicationName }: Props) {
   const handleRotate = async () => {
     if (!confirm("Rotate the status page URL? The old link and badge URLs will stop working.")) return;
     setRotating(true);
+    setSuccessMsg(null);
+    setErrorMsg(null);
     const res = await rotateStatusPageSlug(applicationId);
-    if (res.data) {
+    if (res.error) {
+      setErrorMsg("We couldn't rotate the slug. Please try again.");
+    } else if (res.data) {
       setSettings(res.data);
-      setMsg("Slug rotated.");
+      setSuccessMsg("Slug rotated. Update any places where the old link is shared.");
     }
     setRotating(false);
   };
@@ -138,15 +145,20 @@ export function StatusPageTab({ applicationId, applicationName }: Props) {
             )}
           </div>
 
-          {msg && (
+          {errorMsg && (
+            <p className="text-xs text-red-600 dark:text-red-400 flex items-center gap-1">
+              <AlertCircle className="h-3.5 w-3.5 shrink-0" /> {errorMsg}
+            </p>
+          )}
+          {successMsg && (
             <p className="text-xs text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
-              <CheckCircle2 className="h-3.5 w-3.5" /> {msg}
+              <CheckCircle2 className="h-3.5 w-3.5 shrink-0" /> {successMsg}
             </p>
           )}
         </CardContent>
       </Card>
 
-      {settings && settings.enabled && (
+      {settings && settings.is_public && (
         <Card className="border-border/60">
           <CardHeader className="pb-3">
             <CardTitle className="text-sm font-semibold">Shareable Link &amp; Badge</CardTitle>

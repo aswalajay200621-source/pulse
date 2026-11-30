@@ -66,7 +66,7 @@ export default function SecurityScansPage() {
     setError(null);
     const res = await getSecurityDashboardData();
     if (res.error) {
-      setError(res.error);
+      setError("We couldn't load security data. Please try refreshing.");
     } else {
       setApplications(res.applications ?? []);
       setScans(res.scans ?? []);
@@ -81,14 +81,14 @@ export default function SecurityScansPage() {
     setScanning(appId);
     setError(null);
     const res = await triggerManualScan(appId);
-    if (res.error) setError(res.error);
+    if (res.error) setError("The scan couldn't complete. Please try again.");
     await loadData();
     setScanning(null);
   };
 
   const handleUpdateStatus = async (id: string, status: "resolved" | "ignored") => {
     const res = await updateFindingStatus(id, status);
-    if (res.error) setError(res.error);
+    if (res.error) setError("We couldn't update that finding. Please try again.");
     else await loadData();
   };
 

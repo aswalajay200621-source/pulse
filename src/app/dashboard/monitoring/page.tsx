@@ -34,7 +34,7 @@ export default function MonitoringPage() {
     setError(null);
     const res = await getMonitoringDashboardData(win);
     if (res.error) {
-      setError(res.error);
+      setError("We couldn't load monitoring data. Please try refreshing.");
     } else if (res.data) {
       setData(res.data);
     }

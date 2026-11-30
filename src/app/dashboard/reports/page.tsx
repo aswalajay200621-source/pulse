@@ -21,7 +21,7 @@ export default function WeeklyReportsPage() {
   const loadReports = React.useCallback(async () => {
     setLoading(true);
     const res = await getWeeklyReports();
-    if (res.error) setError(res.error);
+    if (res.error) setError("We couldn't load your reports. Please try refreshing.");
     else if (res.reports) {
       setReports(res.reports);
       setSelected((prev) => (prev ? prev : res.reports![0] ?? null));
@@ -39,7 +39,7 @@ export default function WeeklyReportsPage() {
     setMessage(null);
     const res = await generateWeeklyReport();
     if (res.error) {
-      setError(res.error);
+      setError("We couldn't generate the report. Please try again.");
     } else if (res.report) {
       setSelected(res.report);
       setMessage(

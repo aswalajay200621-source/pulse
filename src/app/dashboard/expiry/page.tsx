@@ -63,7 +63,7 @@ export default function ExpiryMonitoringPage() {
     setError(null);
     const res = await getExpiryOverviewData();
     if (res.error) {
-      setError(res.error);
+      setError("We couldn't load your expiry data. Please try refreshing.");
     } else {
       setItems(res.items ?? []);
       setApplications(res.applications ?? []);
@@ -79,7 +79,7 @@ export default function ExpiryMonitoringPage() {
     setScanning(true);
     setError(null);
     const res = await scanApplicationExpiries();
-    if (res.error) setError(res.error);
+    if (res.error) setError("The scan couldn't complete. Please try again.");
     await loadData();
     setScanning(false);
   };
@@ -122,7 +122,7 @@ export default function ExpiryMonitoringPage() {
       : await createCredentialReminder(payload);
 
     if (res.error) {
-      setError(res.error);
+      setError("We couldn't save that. Please try again.");
     } else {
       resetForm();
       await loadData();
@@ -132,7 +132,7 @@ export default function ExpiryMonitoringPage() {
 
   const handleDelete = async (id: string) => {
     const res = await deleteExpiryItem(id);
-    if (res.error) setError(res.error);
+    if (res.error) setError("We couldn't delete that item. Please try again.");
     else await loadData();
   };
 

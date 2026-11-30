@@ -19,11 +19,11 @@ async function getPublicStatusData(slug: string) {
   const supabaseAdmin = createAdminClient();
   const { data: page } = await supabaseAdmin
     .from("status_pages")
-    .select("application_id, enabled, display_title, allow_indexing")
+    .select("application_id, is_public, title, allow_indexing")
     .eq("slug", slug)
     .maybeSingle();
 
-  if (!page || !page.enabled) return null;
+  if (!page || !page.is_public) return null;
 
   const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
   const [checksRes, incidentsRes] = await Promise.all([
@@ -82,7 +82,7 @@ async function getPublicStatusData(slug: string) {
   return {
     allowIndexing: Boolean(page.allow_indexing),
     payload: buildPublicStatusPayload({
-      displayTitle: page.display_title,
+      displayTitle: page.title,
       overallStatus,
       uptime24h: stats24h.uptimePercentage,
       uptime7d: stats7d.uptimePercentage,

@@ -49,7 +49,7 @@ export function DeepScanTab({
   const load = React.useCallback(async () => {
     setLoading(true);
     const res = await getDeepScanState(applicationId);
-    if (res.error) setError(res.error);
+    if (res.error) setError("We couldn't load the scan state. Please try refreshing.");
     else {
       setVerification(res.verification ?? null);
       setHasConsent(!!res.hasConsent);
@@ -81,7 +81,7 @@ export function DeepScanTab({
     setBusy(true);
     setError(null);
     const res = await initDomainVerification(applicationId);
-    if (res.error) setError(res.error);
+    if (res.error) setError("We couldn't start domain verification. Please try again.");
     else if (res.verification) setVerification(res.verification);
     setBusy(false);
   };
@@ -91,7 +91,7 @@ export function DeepScanTab({
     setError(null);
     setMessage(null);
     const res = await checkDomainVerification(applicationId, method);
-    if (!res.verified) setError(res.error || "Verification failed.");
+    if (!res.verified) setError("Domain verification failed. Please check the DNS record or file and try again.");
     else {
       setMessage("Domain ownership verified for 30 days.");
       await load();
@@ -102,7 +102,7 @@ export function DeepScanTab({
   const handleConsent = async () => {
     setBusy(true);
     const res = await recordScanConsent(applicationId);
-    if (res.error) setError(res.error);
+    if (res.error) setError("We couldn't record your consent. Please try again.");
     else setHasConsent(true);
     setBusy(false);
   };
@@ -112,7 +112,7 @@ export function DeepScanTab({
     setError(null);
     setMessage(null);
     const res = await triggerDeepScan(applicationId);
-    if (res.error) setError(res.error);
+    if (res.error) setError("The scan couldn't complete. Please try again.");
     else {
       setMessage("Deep scan completed.");
       await load();

@@ -27,11 +27,11 @@ export async function GET(
   const supabaseAdmin = createAdminClient();
   const { data: page } = await supabaseAdmin
     .from("status_pages")
-    .select("application_id, enabled")
+    .select("application_id, is_public")
     .eq("slug", slug)
     .maybeSingle();
 
-  if (!page || !page.enabled) {
+  if (!page || !page.is_public) {
     return new NextResponse("Not Found", { status: 404 });
   }
 
