@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { calculateMonitoringStats, mergeAppMonitoringData } from "@/lib/monitoring/stats";
+import { fetchAllChecksSince } from "@/lib/monitoring/fetch-checks";
 import {
   buildPublicStatusPayload,
   checkPublicRateLimit,
@@ -26,27 +27,20 @@ async function getPublicStatusData(slug: string) {
   if (!page || !page.is_public) return null;
 
   const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
-  const [checksRes, incidentsRes, hcRes, hcIncidentsRes] = await Promise.all([
-    supabaseAdmin
-      .from("monitoring_checks")
-      .select("status, checked_at")
-      .eq("application_id", page.application_id)
-      .gte("checked_at", thirtyDaysAgo)
-      .order("checked_at", { ascending: false })
-      .limit(1000),
+  const [{ websiteChecks, healthChecks }, incidentsRes, hcIncidentsRes] = await Promise.all([
+    fetchAllChecksSince(
+      supabaseAdmin,
+      [page.application_id],
+      thirtyDaysAgo,
+      "status, checked_at",
+      "status, checked_at"
+    ),
     supabaseAdmin
       .from("monitoring_incidents")
       .select("started_at, resolved_at")
       .eq("application_id", page.application_id)
       .order("started_at", { ascending: false })
       .limit(10),
-    supabaseAdmin
-      .from("health_check_results")
-      .select("status, checked_at")
-      .eq("application_id", page.application_id)
-      .gte("checked_at", thirtyDaysAgo)
-      .order("checked_at", { ascending: false })
-      .limit(500),
     supabaseAdmin
       .from("health_check_incidents")
       .select("started_at, resolved_at")
@@ -56,8 +50,8 @@ async function getPublicStatusData(slug: string) {
   ]);
 
   const { checks, incidents: mergedIncidents, overallStatus } = mergeAppMonitoringData(
-    (checksRes.data || []) as MonitoringCheckRecord[],
-    hcRes.data || [],
+    websiteChecks,
+    healthChecks,
     incidentsRes.data || [],
     hcIncidentsRes.data || []
   );

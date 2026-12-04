@@ -7,6 +7,7 @@ import {
   type MonitoringStats,
   type MonitoringWindow,
 } from "@/lib/monitoring/stats";
+import { fetchAllChecksSince } from "@/lib/monitoring/fetch-checks";
 import type {
   ApplicationRecord,
   MonitoringCheckRecord,
@@ -60,27 +61,14 @@ export async function getMonitoringDashboardData(
   // Fetch last 30 days of checks for user's applications
   const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
 
-  const [checksRes, incidentsRes, hcRes, hcIncidentsRes] = await Promise.all([
-    supabase
-      .from("monitoring_checks")
-      .select("*")
-      .in("application_id", appIds)
-      .gte("checked_at", thirtyDaysAgo)
-      .order("checked_at", { ascending: false })
-      .limit(1000),
+  const [{ websiteChecks, healthChecks }, incidentsRes, hcIncidentsRes] = await Promise.all([
+    fetchAllChecksSince(supabase, appIds, thirtyDaysAgo),
     supabase
       .from("monitoring_incidents")
       .select("*")
       .eq("user_id", user.id)
       .order("started_at", { ascending: false })
       .limit(50),
-    supabase
-      .from("health_check_results")
-      .select("id, application_id, status, status_code, error_message, checked_at")
-      .in("application_id", appIds)
-      .gte("checked_at", thirtyDaysAgo)
-      .order("checked_at", { ascending: false })
-      .limit(500),
     supabase
       .from("health_check_incidents")
       .select("id, application_id, user_id, status, started_at, resolved_at, last_error, consecutive_failures")
@@ -89,10 +77,9 @@ export async function getMonitoringDashboardData(
       .limit(50),
   ]);
 
-  const websiteChecks = (checksRes.data || []) as MonitoringCheckRecord[];
   const merged = mergeAppMonitoringData(
     websiteChecks,
-    hcRes.data || [],
+    healthChecks,
     (incidentsRes.data || []) as MonitoringIncidentRecord[],
     (hcIncidentsRes.data || []) as MonitoringIncidentRecord[]
   );

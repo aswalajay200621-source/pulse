@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { computeProtectionLevels } from "@/lib/protection-levels";
 import { createClient } from "@/lib/supabase/server";
-import { calculateMonitoringStats } from "@/lib/monitoring/stats";
+import { calculateMonitoringStats, mergeAppMonitoringData } from "@/lib/monitoring/stats";
+import { fetchAllChecksSince } from "@/lib/monitoring/fetch-checks";
 import type { MonitoringCheckRecord } from "@/lib/supabase/types";
 
 export interface WeeklyReportRecord {
@@ -103,15 +104,15 @@ export async function generateWeeklyReport(): Promise<{
   let noTestsCount = 0;
 
   if (appIds.length > 0) {
-    const [checksRes, incidentsRes, findingsRes, openErrorsRes, repoStatusRes] = await Promise.all([
-      supabase
-        .from("monitoring_checks")
-        .select("*")
-        .in("application_id", appIds)
-        .gte("checked_at", sevenDaysAgo.toISOString())
-        .limit(1000),
+    const [{ websiteChecks, healthChecks }, incidentsRes, hcIncidentsRes, findingsRes, openErrorsRes, repoStatusRes] = await Promise.all([
+      fetchAllChecksSince(supabase, appIds, sevenDaysAgo.toISOString()),
       supabase
         .from("monitoring_incidents")
+        .select("id, status, started_at, resolved_at")
+        .eq("user_id", user.id)
+        .gte("started_at", sevenDaysAgo.toISOString()),
+      supabase
+        .from("health_check_incidents")
         .select("id, status, started_at, resolved_at")
         .eq("user_id", user.id)
         .gte("started_at", sevenDaysAgo.toISOString()),
@@ -131,12 +132,17 @@ export async function generateWeeklyReport(): Promise<{
         .in("application_id", appIds),
     ]);
 
-    const checks = (checksRes.data || []) as MonitoringCheckRecord[];
-    const stats = calculateMonitoringStats(checks, "7d", now.getTime());
+    const merged = mergeAppMonitoringData(
+      websiteChecks,
+      healthChecks,
+      incidentsRes.data || [],
+      hcIncidentsRes.data || []
+    );
+    const stats = calculateMonitoringStats(merged.checks, "7d", now.getTime());
     uptimePercentage = stats.uptimePercentage;
     avgResponseTime = stats.avgResponseTime;
 
-    const incidents = incidentsRes.data || [];
+    const incidents = merged.incidents;
     downtimeIncidents = incidents.length;
     recoveryEvents = incidents.filter((i: { status: string }) => i.status === "resolved").length;
 

@@ -73,6 +73,33 @@ function findMatchingRule(input: FindingInput): ExplanationRule | null {
     );
   }
 
+  // 2.5. Heuristic match for security headers by title / affectedResource
+  const text = `${input.ruleId || ""} ${input.title || ""} ${input.affectedResource || ""}`.toLowerCase();
+  if (text.includes("content-security-policy") || text.includes("csp")) {
+    return EXPLANATION_RULES.find((r) => r.ruleId === "missing-csp") ?? null;
+  }
+  if (text.includes("x-frame-options") || text.includes("clickjacking")) {
+    return EXPLANATION_RULES.find((r) => r.ruleId === "missing-x-frame-options") ?? null;
+  }
+  if (text.includes("x-content-type-options") || text.includes("nosniff") || text.includes("mime")) {
+    return EXPLANATION_RULES.find((r) => r.ruleId === "missing-x-content-type-options") ?? null;
+  }
+  if (text.includes("referrer-policy") || text.includes("referrer")) {
+    return EXPLANATION_RULES.find((r) => r.ruleId === "missing-referrer-policy") ?? null;
+  }
+  if (text.includes("server banner") || text.includes("server header") || text.includes("server-banner")) {
+    return EXPLANATION_RULES.find((r) => r.ruleId === "server-banner-exposed") ?? null;
+  }
+  if (text.includes("x-powered-by")) {
+    return EXPLANATION_RULES.find((r) => r.ruleId === "x-powered-by-exposed") ?? null;
+  }
+  if (text.includes("strict-transport-security") || text.includes("hsts")) {
+    return EXPLANATION_RULES.find((r) => r.ruleId === "missing-hsts") ?? null;
+  }
+  if (text.includes("insecure http") || text.includes("no https")) {
+    return EXPLANATION_RULES.find((r) => r.ruleId === "insecure-http") ?? null;
+  }
+
   // 3. Heuristic match by category
   if (input.category) {
     const byCat = EXPLANATION_RULES.find((r) => r.category === input.category);

@@ -267,18 +267,37 @@ export async function POST(request: NextRequest) {
         })
         .eq("id", scan.id);
 
-      // Create alert if critical/high findings
+      // Create alert only when NEW findings appear or severity rises
       if (criticalCount + highCount > 0) {
-        await supabase.from("alerts").insert({
-          user_id: app.user_id,
-          application_id: app.id,
-          severity: criticalCount > 0 ? "critical" : "high",
-          title: `Security scan found ${findingsCount} issues in ${app.name}`,
-          description: `${criticalCount} critical, ${highCount} high, ${mediumCount} medium, ${lowCount} low severity findings.`,
-        });
+        const newSeverity = criticalCount > 0 ? "critical" : "high";
+        const newTitle = `Security scan found ${findingsCount} issues in ${app.name}`;
+        const { data: lastSecAlert } = await supabase
+          .from("alerts")
+          .select("id, title, severity")
+          .eq("application_id", app.id)
+          .ilike("title", "Security scan found %")
+          .order("created_at", { ascending: false })
+          .limit(1)
+          .maybeSingle();
 
-        // Send alert email to the app owner
-        try {
+        const sevRank = (s?: string | null) => (s === "critical" ? 2 : s === "high" ? 1 : 0);
+        const prevCount = lastSecAlert?.title?.match(/found (\d+) issues/)?.[1];
+        const isDuplicate =
+          lastSecAlert &&
+          prevCount === String(findingsCount) &&
+          sevRank(newSeverity) <= sevRank(lastSecAlert.severity);
+
+        if (!isDuplicate) {
+          await supabase.from("alerts").insert({
+            user_id: app.user_id,
+            application_id: app.id,
+            severity: newSeverity,
+            title: newTitle,
+            description: `${criticalCount} critical, ${highCount} high, ${mediumCount} medium, ${lowCount} low severity findings.`,
+          });
+
+          // Send alert email to the app owner
+          try {
           const { data: ownerProfile } = await supabase
             .from("profiles")
             .select("email")
@@ -313,6 +332,7 @@ export async function POST(request: NextRequest) {
         } catch (emailErr) {
           // Non-fatal — log but don't fail the scan
           console.error("[Scan] Failed to send alert email:", emailErr);
+        }
         }
       }
 

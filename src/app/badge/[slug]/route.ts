@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { calculateMonitoringStats, mergeAppMonitoringData } from "@/lib/monitoring/stats";
+import { fetchAllChecksSince } from "@/lib/monitoring/fetch-checks";
 import {
   buildStatusBadgeSvg,
   checkPublicRateLimit,
@@ -37,26 +38,17 @@ export async function GET(
   }
 
   const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
-  const [checksRes, hcRes] = await Promise.all([
-    supabaseAdmin
-      .from("monitoring_checks")
-      .select("status, checked_at")
-      .eq("application_id", page.application_id)
-      .gte("checked_at", thirtyDaysAgo)
-      .order("checked_at", { ascending: false })
-      .limit(1000),
-    supabaseAdmin
-      .from("health_check_results")
-      .select("status, checked_at")
-      .eq("application_id", page.application_id)
-      .gte("checked_at", thirtyDaysAgo)
-      .order("checked_at", { ascending: false })
-      .limit(500),
-  ]);
+  const { websiteChecks, healthChecks } = await fetchAllChecksSince(
+    supabaseAdmin,
+    [page.application_id],
+    thirtyDaysAgo,
+    "status, checked_at",
+    "status, checked_at"
+  );
 
   const { checks, overallStatus: status } = mergeAppMonitoringData(
-    (checksRes.data || []) as MonitoringCheckRecord[],
-    hcRes.data || []
+    websiteChecks,
+    healthChecks
   );
   const stats30d = calculateMonitoringStats(checks, "30d");
 
