@@ -87,7 +87,7 @@ export async function generateWeeklyReport(): Promise<{
 
   const { data: apps } = await supabase
     .from("applications")
-    .select("id")
+    .select("id, name, url, health_check_url, health_check_path")
     .eq("user_id", user.id);
 
   const appIds = (apps || []).map((a: { id: string }) => a.id);
