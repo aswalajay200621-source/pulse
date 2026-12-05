@@ -1,55 +1,55 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { checkPublicRateLimit } from "@/lib/status-page";
 
 export const dynamic = "force-dynamic";
 
-async function handlePing(slug: string) {
-  if (!slug || slug.length > 100) {
-    return NextResponse.json({ error: "Invalid heartbeat slug" }, { status: 400 });
+async function handlePing(request: NextRequest, slug: string) {
+  const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
+  if (!checkPublicRateLimit(ip, 120, 60_000)) {
+    return new NextResponse("Rate limit exceeded", { status: 429 });
+  }
+
+  if (!slug || slug.length < 10 || slug.length > 100) {
+    return new NextResponse("Not Found", { status: 404 });
   }
 
   const supabase = createAdminClient();
-  const now = new Date().toISOString();
-
-  const { data, error } = await supabase
+  const { data: existing } = await supabase
     .from("heartbeat_monitors")
-    .update({
-      last_ping_at: now,
-      status: "up",
-    })
+    .select("id, status")
     .eq("slug", slug)
-    .select("id, name, status, last_ping_at")
     .maybeSingle();
 
+  if (!existing || existing.status === "paused") {
+    return new NextResponse("Not Found", { status: 404 });
+  }
+
+  const now = new Date().toISOString();
+  const { error } = await supabase
+    .from("heartbeat_monitors")
+    .update({ last_ping_at: now, status: "up" })
+    .eq("id", existing.id);
+
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return new NextResponse("Error", { status: 500 });
   }
 
-  if (!data) {
-    return NextResponse.json({ error: "Heartbeat monitor not found" }, { status: 404 });
-  }
-
-  return NextResponse.json({
-    ok: true,
-    id: data.id,
-    name: data.name,
-    status: data.status,
-    receivedAt: data.last_ping_at,
-  });
+  return NextResponse.json({ ok: true, receivedAt: now });
 }
 
 export async function GET(
-  _request: NextRequest,
+  request: NextRequest,
   context: { params: Promise<{ slug: string }> }
 ) {
   const { slug } = await context.params;
-  return handlePing(slug);
+  return handlePing(request, slug);
 }
 
 export async function POST(
-  _request: NextRequest,
+  request: NextRequest,
   context: { params: Promise<{ slug: string }> }
 ) {
   const { slug } = await context.params;
-  return handlePing(slug);
+  return handlePing(request, slug);
 }
