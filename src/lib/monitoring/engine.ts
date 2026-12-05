@@ -205,7 +205,7 @@ export async function safeFetchWithSsrfProtection(
 export async function checkWithRetry(
   targetUrl: string,
   keywordRule?: KeywordRule,
-  retryDelayMs: number = 30000
+  retryDelayMs: number = 10000
 ): Promise<{ result: SafeCheckResult; retried: boolean }> {
   const first = await safeFetchWithSsrfProtection(targetUrl, DEFAULT_TIMEOUT_MS, MAX_REDIRECTS, keywordRule);
   if (first.ok) {

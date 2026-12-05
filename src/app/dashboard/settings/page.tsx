@@ -236,6 +236,7 @@ export default function SettingsPage() {
                   />
                 </div>
 
+                {/* Hidden until webhook delivery is wired
                 <div className="space-y-1.5">
                   <label className="text-xs font-medium text-foreground">
                     Slack Incoming Webhook URL
@@ -260,6 +261,7 @@ export default function SettingsPage() {
                     placeholder="https://discord.com/api/webhooks/..."
                   />
                 </div>
+                */}
 
                 <div className="space-y-1.5">
                   <label className="text-xs font-medium text-foreground">
