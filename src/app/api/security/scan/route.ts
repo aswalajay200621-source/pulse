@@ -120,6 +120,7 @@ export async function POST(request: NextRequest) {
               status: existingFinding.status === "ignored" ? "ignored" : "open",
               is_new: false,
               is_recurring: isRecurring,
+              rule_id: hf.ruleId,
             })
             .eq("id", existingFinding.id);
         } else {
@@ -132,6 +133,7 @@ export async function POST(request: NextRequest) {
             severity: hf.severity,
             title: hf.title,
             description: hf.description,
+            rule_id: hf.ruleId,
             affected_resource: hf.actual,
             finding_key: findingKey,
             remediation: hf.remediation,

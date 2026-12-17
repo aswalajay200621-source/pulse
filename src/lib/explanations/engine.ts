@@ -87,7 +87,7 @@ function findMatchingRule(input: FindingInput): ExplanationRule | null {
   if (text.includes("referrer-policy") || text.includes("referrer")) {
     return EXPLANATION_RULES.find((r) => r.ruleId === "missing-referrer-policy") ?? null;
   }
-  if (text.includes("server banner") || text.includes("server header") || text.includes("server-banner")) {
+  if (text.includes("server banner") || text.includes("server software banner") ||text.includes("server header") || text.includes("server-banner")) {
     return EXPLANATION_RULES.find((r) => r.ruleId === "server-banner-exposed") ?? null;
   }
   if (text.includes("x-powered-by")) {
