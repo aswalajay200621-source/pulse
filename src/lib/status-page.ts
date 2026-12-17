@@ -102,24 +102,4 @@ export function buildStatusBadgeSvg(
 </svg>`;
 }
 
-// Simple per-IP sliding window rate limiter for public endpoints
-const ipHits = new Map<string, { count: number; resetAt: number }>();
-
-export function checkPublicRateLimit(
-  ip: string,
-  maxRequests = 60,
-  windowMs = 60_000
-): boolean {
-  const now = Date.now();
-  const key = ip || "unknown";
-  const entry = ipHits.get(key);
-  if (!entry || now > entry.resetAt) {
-    ipHits.set(key, { count: 1, resetAt: now + windowMs });
-    return true;
-  }
-  if (entry.count >= maxRequests) {
-    return false;
-  }
-  entry.count += 1;
-  return true;
-}
+// Public endpoint rate limiting lives in src/lib/public-rate-limit.ts (shared via Supabase).

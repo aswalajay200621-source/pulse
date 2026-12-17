@@ -160,7 +160,13 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
   if (existingGroup) {
     groupId = existingGroup.id;
-    newCount24h = existingGroup.count_24h + 1;
+    // Rolling 24h window: count this group's events from the last 24h, plus this one
+    const { count: recentCount } = await supabaseAdmin
+      .from("error_events")
+      .select("id", { count: "exact", head: true })
+      .eq("group_id", groupId)
+      .gte("occurred_at", dayStart);
+    newCount24h = (recentCount ?? 0) + 1;
     const newSeverity = deriveSeverity(route, newCount24h, new Date(existingGroup.first_seen).getTime());
 
     // Reopen resolved groups when they recur

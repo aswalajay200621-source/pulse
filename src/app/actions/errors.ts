@@ -131,7 +131,23 @@ export async function getErrorGroups(applicationId: string): Promise<ActionResul
     .limit(100);
 
   if (error) return { success: false, error: error.message, data: [] };
-  return { success: true, data: data || [] };
+
+  // The stored count_24h is only refreshed on ingest, so recompute the rolling 24h window
+  // here; groups not seen in the last 24h are 0.
+  const dayAgoMs = Date.now() - 24 * 60 * 60 * 1000;
+  const dayAgo = new Date(dayAgoMs).toISOString();
+  const groups = await Promise.all(
+    (data || []).map(async (g) => {
+      if (new Date(g.last_seen).getTime() < dayAgoMs) return { ...g, count_24h: 0 };
+      const { count } = await supabase
+        .from("error_events")
+        .select("id", { count: "exact", head: true })
+        .eq("group_id", g.id)
+        .gte("occurred_at", dayAgo);
+      return { ...g, count_24h: count ?? g.count_24h };
+    })
+  );
+  return { success: true, data: groups };
 }
 
 export interface ErrorGroupRecord {

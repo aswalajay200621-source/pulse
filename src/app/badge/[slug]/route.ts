@@ -4,9 +4,9 @@ import { calculateMonitoringStats, mergeAppMonitoringData } from "@/lib/monitori
 import { fetchAllChecksSince } from "@/lib/monitoring/fetch-checks";
 import {
   buildStatusBadgeSvg,
-  checkPublicRateLimit,
   type PublicOverallStatus,
 } from "@/lib/status-page";
+import { checkPublicRateLimit } from "@/lib/public-rate-limit";
 import type { MonitoringCheckRecord } from "@/lib/supabase/types";
 
 export const dynamic = "force-dynamic";
@@ -16,7 +16,7 @@ export async function GET(
   context: { params: Promise<{ slug: string }> }
 ) {
   const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
-  if (!checkPublicRateLimit(ip, 60, 60_000)) {
+  if (!(await checkPublicRateLimit("badge", ip, 60, 60_000))) {
     return new NextResponse("Rate limit exceeded", { status: 429 });
   }
 

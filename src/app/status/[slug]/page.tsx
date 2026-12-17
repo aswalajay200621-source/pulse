@@ -6,10 +6,10 @@ import { calculateMonitoringStats, mergeAppMonitoringData } from "@/lib/monitori
 import { fetchAllChecksSince } from "@/lib/monitoring/fetch-checks";
 import {
   buildPublicStatusPayload,
-  checkPublicRateLimit,
   type PublicDailyBar,
   type PublicOverallStatus,
 } from "@/lib/status-page";
+import { checkPublicRateLimit } from "@/lib/public-rate-limit";
 import type { MonitoringCheckRecord } from "@/lib/supabase/types";
 
 export const revalidate = 60;
@@ -120,7 +120,7 @@ export default async function PublicStatusPage({
 }) {
   const hdrs = await headers();
   const ip = hdrs.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
-  if (!checkPublicRateLimit(ip, 60, 60_000)) {
+  if (!(await checkPublicRateLimit("status", ip, 60, 60_000))) {
     notFound();
   }
 

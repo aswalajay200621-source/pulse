@@ -23,13 +23,16 @@ export async function POST(request: NextRequest) {
   }
 
   let applicationId: string | undefined;
-  let scanType: "manual" | "scheduled" | "triggered" = "manual";
+  // The dashboard "Scan" button always sends scanType "manual"; a call without one comes from the scheduler.
+  let scanType: "manual" | "scheduled" | "triggered" = "scheduled";
   let customIdempotencyKey: string | undefined;
 
   try {
     const body = await request.json();
     applicationId = body.applicationId;
-    scanType = body.scanType || "manual";
+    if (body.scanType === "manual" || body.scanType === "scheduled" || body.scanType === "triggered") {
+      scanType = body.scanType;
+    }
     customIdempotencyKey = body.idempotencyKey;
   } catch {
     // empty body is allowed for scheduled scans

@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { checkPublicRateLimit } from "@/lib/status-page";
+import { checkPublicRateLimit } from "@/lib/public-rate-limit";
 
 export const dynamic = "force-dynamic";
 
 async function handlePing(request: NextRequest, slug: string) {
   const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
-  if (!checkPublicRateLimit(ip, 120, 60_000)) {
+  if (!(await checkPublicRateLimit("heartbeat", ip, 120, 60_000))) {
     return new NextResponse("Rate limit exceeded", { status: 429 });
   }
 
