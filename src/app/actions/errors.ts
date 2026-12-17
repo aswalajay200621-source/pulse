@@ -18,10 +18,14 @@ export interface IngestKeyRecord {
   allowed_origins: string[];
   created_at: string;
   revoked_at: string | null;
+  kind: "ingest" | "upload";
 }
 
-function generateRawKey(): string {
-  return "pk_" + crypto.randomBytes(24).toString("hex");
+export type IngestKeyKind = "ingest" | "upload";
+
+/** pk_ = public ingest key (browser-safe). pu_ = secret source map upload key. */
+function generateRawKey(kind: IngestKeyKind): string {
+  return (kind === "upload" ? "pu_" : "pk_") + crypto.randomBytes(24).toString("hex");
 }
 
 function hashKey(raw: string): string {
@@ -32,6 +36,7 @@ function hashKey(raw: string): string {
 export async function createIngestKey(input: {
   applicationId: string;
   allowedOrigins?: string[];
+  kind?: IngestKeyKind;
 }): Promise<ActionResult<{ record: IngestKeyRecord; rawKey: string }>> {
   if (!isSupabaseConfigured()) {
     return { success: false, error: "Supabase not configured." };
@@ -51,7 +56,8 @@ export async function createIngestKey(input: {
 
   if (appError || !app) return { success: false, error: "Application not found." };
 
-  const rawKey = generateRawKey();
+  const kind: IngestKeyKind = input.kind === "upload" ? "upload" : "ingest";
+  const rawKey = generateRawKey(kind);
   const keyHash = hashKey(rawKey);
   const keyPrefix = rawKey.slice(0, 6);
   const allowedOrigins = (input.allowedOrigins || []).filter(Boolean).map((o) => o.trim().toLowerCase());
@@ -65,8 +71,9 @@ export async function createIngestKey(input: {
       key_hash: keyHash,
       key_prefix: keyPrefix,
       allowed_origins: allowedOrigins,
+      kind,
     })
-    .select("id, application_id, key_prefix, allowed_origins, created_at, revoked_at")
+    .select("id, application_id, key_prefix, allowed_origins, created_at, revoked_at, kind")
     .single();
 
   if (insertError || !record) {
@@ -77,7 +84,10 @@ export async function createIngestKey(input: {
 }
 
 /** List non-revoked ingest keys for an application */
-export async function listIngestKeys(applicationId: string): Promise<ActionResult<IngestKeyRecord[]>> {
+export async function listIngestKeys(
+  applicationId: string,
+  kind: IngestKeyKind = "ingest"
+): Promise<ActionResult<IngestKeyRecord[]>> {
   if (!isSupabaseConfigured()) return { success: false, error: "Not configured.", data: [] };
 
   const supabase = await createClient();
@@ -86,9 +96,10 @@ export async function listIngestKeys(applicationId: string): Promise<ActionResul
 
   const { data, error } = await supabase
     .from("ingest_keys")
-    .select("id, application_id, key_prefix, allowed_origins, created_at, revoked_at")
+    .select("id, application_id, key_prefix, allowed_origins, created_at, revoked_at, kind")
     .eq("application_id", applicationId)
     .eq("user_id", user.id)
+    .eq("kind", kind)
     .is("revoked_at", null)
     .order("created_at", { ascending: false });
 
@@ -172,6 +183,10 @@ export interface ErrorEventRecord {
   user_agent_family: string | null;
   release: string | null;
   stack_excerpt: string | null;
+  environment: string | null;
+  breadcrumbs: Array<{ t: number | null; type: string; message: string; level: string }> | null;
+  symbolicated: boolean;
+  raw_stack_excerpt: string | null;
 }
 
 /** List recent events for an error group */
@@ -194,7 +209,7 @@ export async function getErrorEvents(groupId: string): Promise<ActionResult<Erro
 
   const { data, error } = await supabase
     .from("error_events")
-    .select("id, group_id, occurred_at, route, user_agent_family, release, stack_excerpt")
+    .select("id, group_id, occurred_at, route, user_agent_family, release, stack_excerpt, environment, breadcrumbs, symbolicated, raw_stack_excerpt")
     .eq("group_id", groupId)
     .order("occurred_at", { ascending: false })
     .limit(20);
@@ -239,4 +254,59 @@ export async function getOpenErrorCount(applicationId: string): Promise<number> 
     .eq("status", "open");
 
   return count || 0;
+}
+
+export interface SourceMapRelease {
+  release: string;
+  files: number;
+  bytes: number;
+  lastUploaded: string;
+}
+
+/** Uploaded source maps for an app, grouped by release (newest first). */
+export async function listSourceMapReleases(applicationId: string): Promise<ActionResult<SourceMapRelease[]>> {
+  if (!isSupabaseConfigured()) return { success: false, error: "Not configured.", data: [] };
+
+  const supabase = await createClient();
+  const { data: { user }, error: authError } = await supabase.auth.getUser();
+  if (authError || !user) return { success: false, error: "Unauthorized.", data: [] };
+
+  const { data, error } = await supabase
+    .from("source_maps")
+    .select("release, size_bytes, uploaded_at")
+    .eq("application_id", applicationId)
+    .eq("user_id", user.id)
+    .order("uploaded_at", { ascending: false })
+    .limit(1000);
+
+  if (error) return { success: false, error: error.message, data: [] };
+
+  const byRelease = new Map<string, SourceMapRelease>();
+  for (const row of (data || []) as Array<{ release: string; size_bytes: number; uploaded_at: string }>) {
+    const r = byRelease.get(row.release) || { release: row.release, files: 0, bytes: 0, lastUploaded: row.uploaded_at };
+    r.files += 1;
+    r.bytes += row.size_bytes;
+    if (row.uploaded_at > r.lastUploaded) r.lastUploaded = row.uploaded_at;
+    byRelease.set(row.release, r);
+  }
+  return { success: true, data: [...byRelease.values()] };
+}
+
+/** Delete every source map uploaded for one release of an app. */
+export async function deleteSourceMapRelease(applicationId: string, release: string): Promise<ActionResult> {
+  if (!isSupabaseConfigured()) return { success: false, error: "Not configured." };
+
+  const supabase = await createClient();
+  const { data: { user }, error: authError } = await supabase.auth.getUser();
+  if (authError || !user) return { success: false, error: "Unauthorized." };
+
+  const { error } = await supabase
+    .from("source_maps")
+    .delete()
+    .eq("application_id", applicationId)
+    .eq("user_id", user.id)
+    .eq("release", release);
+
+  if (error) return { success: false, error: error.message };
+  return { success: true };
 }

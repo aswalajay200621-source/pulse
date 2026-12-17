@@ -65,21 +65,22 @@ export async function getProtectionLevels(applicationId: string): Promise<{
 
   // Active ingest keys + latest error event
   const { count: activeKeyCount } = await supabase
-    .from("error_ingest_keys")
+    .from("ingest_keys")
     .select("*", { count: "exact", head: true })
     .eq("application_id", app.id)
-    .eq("revoked", false);
+    .eq("kind", "ingest")
+    .is("revoked_at", null);
 
   let lastErrorEventAt: string | null = null;
   if ((activeKeyCount ?? 0) > 0) {
     const { data: errGroups } = await supabase
       .from("error_groups")
-      .select("last_seen_at")
+      .select("last_seen")
       .eq("application_id", app.id)
-      .order("last_seen_at", { ascending: false })
+      .order("last_seen", { ascending: false })
       .limit(1);
     if (errGroups && errGroups.length > 0) {
-      lastErrorEventAt = errGroups[0].last_seen_at;
+      lastErrorEventAt = errGroups[0].last_seen;
     }
   }
 

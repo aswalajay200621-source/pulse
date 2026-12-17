@@ -56,6 +56,7 @@ export async function getChecklistState(): Promise<{
       .from("ingest_keys")
       .select("id", { count: "exact", head: true })
       .eq("user_id", user.id)
+      .eq("kind", "ingest")
       .is("revoked_at", null),
     supabase
       .from("status_pages")

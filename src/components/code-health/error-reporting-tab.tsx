@@ -11,11 +11,14 @@ import {
   listIngestKeys,
   createIngestKey,
   revokeIngestKey,
+  listSourceMapReleases,
+  deleteSourceMapRelease,
   type ErrorGroupRecord,
   type ErrorEventRecord,
   type IngestKeyRecord,
+  type SourceMapRelease,
 } from "@/app/actions/errors";
-import { AlertTriangle, Bug, CheckCircle2, ChevronDown, ChevronRight, Copy, Eye, EyeOff, KeyRound, Plus, RefreshCw, XCircle } from "lucide-react";
+import { AlertTriangle, Bug, CheckCircle2, ChevronDown, ChevronRight, Copy, Eye, EyeOff, FileCode2, KeyRound, Plus, RefreshCw, Trash2, XCircle } from "lucide-react";
 
 interface Props {
   applicationId: string;
@@ -58,15 +61,25 @@ export function ErrorReportingTab({ applicationId, applicationUrl }: Props) {
   const [testKey, setTestKey] = React.useState("");
   const [testStatus, setTestStatus] = React.useState<"idle" | "sending" | "received" | "error">("idle");
   const [testMessage, setTestMessage] = React.useState<string | null>(null);
+  const [uploadKeys, setUploadKeys] = React.useState<IngestKeyRecord[]>([]);
+  const [newUploadKey, setNewUploadKey] = React.useState<string | null>(null);
+  const [creatingUploadKey, setCreatingUploadKey] = React.useState(false);
+  const [mapReleases, setMapReleases] = React.useState<SourceMapRelease[]>([]);
+  const [showMinified, setShowMinified] = React.useState<Record<string, boolean>>({});
+  const [showCrumbs, setShowCrumbs] = React.useState<Record<string, boolean>>({});
 
   const loadData = React.useCallback(async () => {
     setLoading(true);
-    const [groupsRes, keysRes] = await Promise.all([
+    const [groupsRes, keysRes, uploadKeysRes, mapsRes] = await Promise.all([
       getErrorGroups(applicationId),
-      listIngestKeys(applicationId),
+      listIngestKeys(applicationId, "ingest"),
+      listIngestKeys(applicationId, "upload"),
+      listSourceMapReleases(applicationId),
     ]);
     if (groupsRes.success) setGroups(groupsRes.data || []);
     if (keysRes.success) setKeys(keysRes.data || []);
+    if (uploadKeysRes.success) setUploadKeys(uploadKeysRes.data || []);
+    if (mapsRes.success) setMapReleases(mapsRes.data || []);
     setLoading(false);
   }, [applicationId]);
 
@@ -88,7 +101,7 @@ export function ErrorReportingTab({ applicationId, applicationUrl }: Props) {
 
   const handleCreateKey = async () => {
     setCreating(true);
-    const res = await createIngestKey({ applicationId });
+    const res = await createIngestKey({ applicationId, kind: "ingest" });
     if (res.success && res.data) {
       setNewKeyData({ rawKey: res.data.rawKey, keyPrefix: res.data.record.key_prefix });
       setTestKey(res.data.rawKey);
@@ -150,58 +163,87 @@ export function ErrorReportingTab({ applicationId, applicationUrl }: Props) {
     setKeys((prev) => prev.filter((k) => k.id !== keyId));
   };
 
+  const handleCreateUploadKey = async () => {
+    setCreatingUploadKey(true);
+    const res = await createIngestKey({ applicationId, kind: "upload" });
+    if (res.success && res.data) {
+      setNewUploadKey(res.data.rawKey);
+      setUploadKeys((prev) => [res.data!.record, ...prev]);
+    }
+    setCreatingUploadKey(false);
+  };
+
+  const handleRevokeUploadKey = async (keyId: string) => {
+    if (!confirm("Revoke this upload key? Builds using it will stop uploading source maps.")) return;
+    await revokeIngestKey(keyId);
+    setUploadKeys((prev) => prev.filter((k) => k.id !== keyId));
+  };
+
+  const handleDeleteRelease = async (release: string) => {
+    if (!confirm(`Delete all source maps for release ${release}? New errors from it will show minified stacks.`)) return;
+    const res = await deleteSourceMapRelease(applicationId, release);
+    if (res.success) setMapReleases((prev) => prev.filter((r) => r.release !== release));
+  };
+
   const handleCopy = (text: string) => {
     navigator.clipboard.writeText(text).catch(() => {});
     setCopiedKey(true);
     setTimeout(() => setCopiedKey(false), 2000);
   };
 
-  const browserSnippet = (key: string) => `<!-- Paste in your <head> — no dependencies -->
+  const pulseOrigin =
+    process.env.NEXT_PUBLIC_APP_URL ||
+    (typeof window !== "undefined" ? window.location.origin : "https://pulse-woad-nine.vercel.app");
+
+  const browserSnippet = (key: string) => `<!-- In your <head>. Catches errors automatically, with breadcrumbs. -->
+<script src="${pulseOrigin}/sdk/pulse.js"
+        data-key="${key}"
+        data-release="YOUR_RELEASE"
+        data-environment="production"></script>
+
+<!-- Report handled errors yourself: -->
 <script>
-(function() {
-  var INGEST_URL = '${process.env.NEXT_PUBLIC_APP_URL || ""}/api/ingest/error';
-  var KEY = '${key}';
-  function send(payload) {
-    try {
-      fetch(INGEST_URL, {
-        method: 'POST', keepalive: true,
-        headers: { 'Content-Type': 'application/json', 'x-pulse-key': KEY },
-        body: JSON.stringify(payload)
-      });
-    } catch(_) {}
-  }
-  window.onerror = function(msg, src, line, col, err) {
-    send({ name: err ? err.name : 'Error', message: String(msg),
-      stack: err ? (err.stack || '') : '', route: location.pathname });
-  };
-  window.onunhandledrejection = function(e) {
-    var err = e.reason instanceof Error ? e.reason : new Error(String(e.reason));
-    send({ name: err.name, message: err.message, stack: err.stack || '',
-      route: location.pathname });
-  };
-})();
+  try { riskyThing(); } catch (err) { Pulse.captureException(err); }
+  Pulse.addBreadcrumb("checkout", "Applied coupon");
 </script>`;
 
-  const nodeSnippet = (key: string) => `// Add to your Next.js instrumentation.ts or Express error handler
-import { createServer } from 'http';
+  const nextSnippet = (key: string) => `// app/layout.tsx — Next.js App Router
+import Script from "next/script";
 
-async function reportError(err: Error, route?: string) {
-  try {
-    await fetch(\`\${process.env.NEXT_PUBLIC_APP_URL}/api/ingest/error\`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-pulse-key': '${key}' },
-      body: JSON.stringify({
-        name: err.name, message: err.message,
-        stack: err.stack || '', route: route || '/server'
-      })
-    });
-  } catch (_) {}
+<Script
+  src="${pulseOrigin}/sdk/pulse.js"
+  data-key="${key}"
+  data-release={process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA}
+  data-environment={process.env.NEXT_PUBLIC_VERCEL_ENV}
+  strategy="beforeInteractive"
+/>`;
+
+  const nodeSnippet = () => `// 1. Download the server SDK into your project:
+//    curl -o src/lib/pulse-node.mjs ${pulseOrigin}/sdk/pulse-node.mjs
+// 2. src/instrumentation.ts (Next.js 15):
+import * as Pulse from "./lib/pulse-node.mjs";
+
+export function register() {
+  Pulse.init({
+    key: process.env.PULSE_INGEST_KEY!,   // your pk_ key
+    release: process.env.VERCEL_GIT_COMMIT_SHA,
+    captureUnhandled: false,              // Next.js handles process errors
+  });
 }
+export const onRequestError = Pulse.onRequestError;
 
-// Next.js App Router — in src/instrumentation.ts:
-// export async function register() { /* ... */ }
-// Use: process.on('uncaughtException', e => reportError(e));
-// Use: process.on('unhandledRejection', e => reportError(e instanceof Error ? e : new Error(String(e))));`;
+// Anywhere else: await Pulse.captureException(err, { route: "/api/checkout" });`;
+
+  const uploadSnippet = `# 1. Turn on browser source maps (next.config.ts):
+#      productionBrowserSourceMaps: true
+# 2. Download the uploader:
+#      curl -o scripts/pulse-sourcemaps.mjs ${pulseOrigin}/sdk/pulse-sourcemaps.mjs
+# 3. Set PULSE_UPLOAD_KEY (your pu_ key) as a secret env var in Vercel / CI.
+# 4. Build command:
+next build && node scripts/pulse-sourcemaps.mjs \\
+  --dir .next/static --url-prefix /_next/static --delete-after
+# Release defaults to VERCEL_GIT_COMMIT_SHA. It must match data-release in the SDK.
+# --delete-after removes the .map files so your source isn't served publicly.`;
 
   const displayKey = keys[0];
   const displayRawKey = newKeyData?.rawKey || "";
@@ -335,21 +377,70 @@ async function reportError(err: Error, route?: string) {
                     <p className="text-xs text-muted-foreground text-center py-4">No recent events.</p>
                   ) : (
                     <div className="space-y-2">
-                      {events.slice(0, 5).map((ev) => (
-                        <div key={ev.id} className="rounded-lg border border-border/60 bg-muted/20 p-2.5 space-y-1">
-                          <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
-                            <span>{timeAgo(ev.occurred_at)}</span>
-                            {ev.route && <span className="font-mono truncate max-w-[120px]">{ev.route}</span>}
-                            {ev.user_agent_family && <span>{ev.user_agent_family}</span>}
-                            {ev.release && <span className="font-mono">v{ev.release}</span>}
+                      {events.slice(0, 5).map((ev) => {
+                        const minified = showMinified[ev.id] && ev.raw_stack_excerpt;
+                        const crumbs = ev.breadcrumbs || [];
+                        return (
+                          <div key={ev.id} className="rounded-lg border border-border/60 bg-muted/20 p-2.5 space-y-1.5">
+                            <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
+                              <span>{timeAgo(ev.occurred_at)}</span>
+                              {ev.route && <span className="font-mono truncate max-w-[120px]">{ev.route}</span>}
+                              {ev.user_agent_family && <span>{ev.user_agent_family}</span>}
+                              {ev.environment && (
+                                <span className="rounded bg-muted px-1.5 py-0.5 text-[10px]">{ev.environment}</span>
+                              )}
+                              {ev.release && (
+                                <span className="font-mono" title={ev.release}>
+                                  {/^[0-9a-f]{40}$/i.test(ev.release) ? ev.release.slice(0, 7) : ev.release}
+                                </span>
+                              )}
+                              {ev.symbolicated && (
+                                <span className="rounded bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 px-1.5 py-0.5 text-[10px] font-medium">
+                                  Source-mapped
+                                </span>
+                              )}
+                            </div>
+                            {ev.stack_excerpt && (
+                              <pre className="text-[10px] font-mono bg-muted/50 rounded p-2 overflow-x-auto whitespace-pre-wrap break-all max-h-48">
+                                {minified ? ev.raw_stack_excerpt : ev.stack_excerpt}
+                              </pre>
+                            )}
+                            <div className="flex items-center gap-3">
+                              {ev.raw_stack_excerpt && (
+                                <button
+                                  className="text-[10px] text-muted-foreground hover:text-foreground underline-offset-2 hover:underline"
+                                  onClick={() => setShowMinified((m) => ({ ...m, [ev.id]: !m[ev.id] }))}
+                                >
+                                  {minified ? "Show original source" : "Show minified stack"}
+                                </button>
+                              )}
+                              {crumbs.length > 0 && (
+                                <button
+                                  className="text-[10px] text-muted-foreground hover:text-foreground underline-offset-2 hover:underline"
+                                  onClick={() => setShowCrumbs((m) => ({ ...m, [ev.id]: !m[ev.id] }))}
+                                >
+                                  {showCrumbs[ev.id] ? "Hide" : "Show"} breadcrumbs ({crumbs.length})
+                                </button>
+                              )}
+                            </div>
+                            {showCrumbs[ev.id] && crumbs.length > 0 && (
+                              <ol className="space-y-0.5 border-l border-border/60 pl-2">
+                                {crumbs.map((c, i) => (
+                                  <li key={i} className="text-[10px] font-mono flex gap-2">
+                                    <span className="text-muted-foreground shrink-0 w-14">
+                                      {c.t ? new Date(c.t).toISOString().slice(11, 19) : ""}
+                                    </span>
+                                    <span className={`shrink-0 w-16 ${c.level === "error" ? "text-red-500" : c.level === "warning" ? "text-yellow-600 dark:text-yellow-400" : "text-muted-foreground"}`}>
+                                      {c.type}
+                                    </span>
+                                    <span className="break-all">{c.message}</span>
+                                  </li>
+                                ))}
+                              </ol>
+                            )}
                           </div>
-                          {ev.stack_excerpt && (
-                            <pre className="text-[10px] font-mono bg-muted/50 rounded p-2 overflow-x-auto whitespace-pre-wrap break-all max-h-28">
-                              {ev.stack_excerpt}
-                            </pre>
-                          )}
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   )}
                 </div>
@@ -422,6 +513,88 @@ async function reportError(err: Error, route?: string) {
             </CardContent>
           </Card>
 
+          {/* Source maps */}
+          <Card className="border-border/60">
+            <CardHeader className="pb-3 flex flex-row items-center justify-between">
+              <div>
+                <CardTitle className="text-sm font-semibold flex items-center gap-2">
+                  <FileCode2 className="h-4 w-4 text-muted-foreground" />
+                  Source Maps
+                </CardTitle>
+                <CardDescription className="text-xs">
+                  Upload source maps at build time to see original file names, line numbers and code in browser stack traces.
+                </CardDescription>
+              </div>
+              <Button size="sm" variant="outline" className="gap-1.5 h-8 shrink-0" onClick={handleCreateUploadKey} disabled={creatingUploadKey}>
+                <Plus className="h-3.5 w-3.5" />
+                {creatingUploadKey ? "Creating..." : "New Upload Key"}
+              </Button>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {newUploadKey && (
+                <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 space-y-2">
+                  <p className="text-xs font-semibold text-amber-700 dark:text-amber-300">
+                    Upload key — save it now as a secret env var (PULSE_UPLOAD_KEY). It will not be shown again.
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <code className="flex-1 rounded bg-muted px-3 py-2 text-xs font-mono break-all">{newUploadKey}</code>
+                    <Button size="sm" variant="outline" className="h-8 shrink-0" onClick={() => handleCopy(newUploadKey)}>
+                      <Copy className="h-3.5 w-3.5 mr-1" />
+                      {copiedKey ? "Copied!" : "Copy"}
+                    </Button>
+                  </div>
+                  <p className="text-[11px] text-muted-foreground">
+                    Unlike the pk_ ingest key, this key is secret: never put it in browser code or commit it.
+                  </p>
+                  <Button size="sm" variant="ghost" className="h-7 text-xs text-muted-foreground" onClick={() => setNewUploadKey(null)}>
+                    I have saved it — dismiss
+                  </Button>
+                </div>
+              )}
+
+              {uploadKeys.length > 0 && (
+                <div className="space-y-2">
+                  {uploadKeys.map((key) => (
+                    <div key={key.id} className="flex items-center justify-between rounded-lg border border-border/60 bg-muted/20 p-3">
+                      <div className="space-y-0.5">
+                        <code className="text-xs font-mono text-foreground">{key.key_prefix}••••••••••</code>
+                        <p className="text-[11px] text-muted-foreground">Upload key · created {new Date(key.created_at).toLocaleDateString()}</p>
+                      </div>
+                      <Button size="sm" variant="ghost" className="h-7 text-xs text-destructive hover:text-destructive" onClick={() => handleRevokeUploadKey(key.id)}>
+                        <XCircle className="h-3.5 w-3.5 mr-1" />Revoke
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <pre className="text-[10px] font-mono bg-muted/50 rounded p-3 overflow-x-auto whitespace-pre-wrap">{uploadSnippet}</pre>
+
+              <div className="space-y-2">
+                <p className="text-xs font-semibold text-foreground">Uploaded releases</p>
+                {mapReleases.length === 0 ? (
+                  <p className="text-[11px] text-muted-foreground">No source maps uploaded yet.</p>
+                ) : (
+                  mapReleases.map((r) => (
+                    <div key={r.release} className="flex items-center justify-between rounded-lg border border-border/60 bg-muted/20 p-2.5">
+                      <div className="space-y-0.5">
+                        <code className="text-xs font-mono text-foreground" title={r.release}>
+                          {/^[0-9a-f]{40}$/i.test(r.release) ? r.release.slice(0, 7) : r.release}
+                        </code>
+                        <p className="text-[11px] text-muted-foreground">
+                          {r.files} file{r.files === 1 ? "" : "s"} · {(r.bytes / 1024).toFixed(0)} KB · {timeAgo(r.lastUploaded)}
+                        </p>
+                      </div>
+                      <Button size="sm" variant="ghost" className="h-7 text-xs text-destructive hover:text-destructive" onClick={() => handleDeleteRelease(r.release)}>
+                        <Trash2 className="h-3.5 w-3.5 mr-1" />Delete
+                      </Button>
+                    </div>
+                  ))
+                )}
+              </div>
+            </CardContent>
+          </Card>
+
           {/* Send Test Error */}
           <Card className="border-border/60">
             <CardHeader className="pb-3">
@@ -479,16 +652,25 @@ async function reportError(err: Error, route?: string) {
                 {displayKey ? (
                   <>
                     <div className="rounded-lg border border-border/60 bg-muted/10 p-3 space-y-2">
-                      <p className="text-xs font-semibold text-foreground">🌐 Browser snippet</p>
-                      <p className="text-[11px] text-muted-foreground">Paste in your HTML &lt;head&gt;. No dependencies, under 40 lines.</p>
+                      <p className="text-xs font-semibold text-foreground">🌐 Browser (any site)</p>
+                      <p className="text-[11px] text-muted-foreground">
+                        One script tag. Catches uncaught errors and promise rejections, and records the last 30 clicks,
+                        page changes, network calls and console errors as breadcrumbs. Never records what users type.
+                      </p>
                       <pre className="text-[10px] font-mono bg-muted/50 rounded p-3 overflow-x-auto whitespace-pre-wrap">
                         {browserSnippet(newKeyData?.rawKey || displayKey.key_prefix + "••••")}
                       </pre>
                     </div>
                     <div className="rounded-lg border border-border/60 bg-muted/10 p-3 space-y-2">
-                      <p className="text-xs font-semibold text-foreground">🖥 Node.js / Next.js snippet</p>
+                      <p className="text-xs font-semibold text-foreground">▲ Next.js (browser)</p>
                       <pre className="text-[10px] font-mono bg-muted/50 rounded p-3 overflow-x-auto whitespace-pre-wrap">
-                        {nodeSnippet(newKeyData?.rawKey || displayKey.key_prefix + "••••")}
+                        {nextSnippet(newKeyData?.rawKey || displayKey.key_prefix + "••••")}
+                      </pre>
+                    </div>
+                    <div className="rounded-lg border border-border/60 bg-muted/10 p-3 space-y-2">
+                      <p className="text-xs font-semibold text-foreground">🖥 Node.js / Next.js server</p>
+                      <pre className="text-[10px] font-mono bg-muted/50 rounded p-3 overflow-x-auto whitespace-pre-wrap">
+                        {nodeSnippet()}
                       </pre>
                     </div>
                     <div className="rounded-lg border border-blue-500/20 bg-blue-500/5 p-3 space-y-1">

@@ -3,10 +3,34 @@ import crypto from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { scrubString, scrubRoute, scrubStack, extractBrowserFamily } from "@/lib/errors/scrubber";
 import { computeFingerprint, deriveSeverity } from "@/lib/errors/fingerprint";
+import { symbolicateStack } from "@/lib/errors/symbolicate";
 
 export const dynamic = "force-dynamic";
 
-const MAX_BODY_BYTES = 16 * 1024; // 16 KB
+const MAX_BODY_BYTES = 64 * 1024; // 64 KB (SDK payloads include breadcrumbs)
+const BREADCRUMB_LEVELS = new Set(["info", "warning", "error"]);
+
+type Breadcrumb = { t: number | null; type: string; message: string; level: string };
+
+/** Keep the last 30 breadcrumbs, scrubbed and truncated; drop anything malformed. */
+function sanitizeBreadcrumbs(input: unknown): Breadcrumb[] | null {
+  if (!Array.isArray(input)) return null;
+  const out: Breadcrumb[] = [];
+  for (const raw of input.slice(-30)) {
+    if (!raw || typeof raw !== "object") continue;
+    const c = raw as Record<string, unknown>;
+    const message = truncate(scrubString(String(c.message ?? "")), 300);
+    if (!message) continue;
+    const t = Number(c.t);
+    out.push({
+      t: Number.isFinite(t) ? t : null,
+      type: truncate(scrubString(String(c.type ?? "custom")), 20),
+      message,
+      level: BREADCRUMB_LEVELS.has(String(c.level)) ? String(c.level) : "info",
+    });
+  }
+  return out.length ? out : null;
+}
 const RATE_LIMIT_PER_MINUTE = 60;
 const RATE_LIMIT_PER_DAY = 2000;
 
@@ -66,6 +90,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     .from("ingest_keys")
     .select("id, application_id, user_id, allowed_origins, revoked_at")
     .eq("key_hash", keyHash)
+    .eq("kind", "ingest") // secret upload keys (pu_) can never send errors
     .maybeSingle();
 
   if (keyErr || !ingestKey || ingestKey.revoked_at) {
@@ -135,13 +160,27 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   const errorMessage = truncate(scrubString(String(payload.message)), 500);
   const rawStack = truncate(String(payload.stack), 10000);
   const route = payload.route ? scrubRoute(String(payload.route)) : "/";
-  const release = payload.release ? truncate(scrubString(String(payload.release)), 100) : null;
+  // Releases are version labels or git SHAs: allow a safe charset instead of scrubbing
+  // (the scrubber would redact a 40-char SHA and break source map matching).
+  const releaseRaw = typeof payload.release === "string" ? payload.release.trim() : "";
+  const release = /^[A-Za-z0-9._\-+@/]{1,100}$/.test(releaseRaw) ? releaseRaw : null;
+  const environment = typeof payload.environment === "string" && payload.environment.trim()
+    ? truncate(scrubString(payload.environment.trim()), 40)
+    : null;
+  const breadcrumbs = sanitizeBreadcrumbs(payload.breadcrumbs);
   const rawUA = payload.userAgent ? String(payload.userAgent) : request.headers.get("user-agent") || "";
   const userAgentFamily = extractBrowserFamily(rawUA);
-  const stackExcerpt = scrubStack(rawStack, 15);
 
-  // 8. Compute fingerprint
-  const fingerprint = computeFingerprint(errorName, errorMessage, rawStack);
+  // Map minified browser frames back to original source when maps exist for this release.
+  // Scrubbing runs after symbolication, on the readable stack.
+  const { stack: resolvedStack, symbolicated } = release
+    ? await symbolicateStack(supabaseAdmin, ingestKey.application_id, release, rawStack)
+    : { stack: rawStack, symbolicated: false };
+  const stackExcerpt = scrubStack(resolvedStack, symbolicated ? 40 : 15);
+  const rawStackExcerpt = symbolicated ? scrubStack(rawStack, 15) : null;
+
+  // 8. Compute fingerprint (on the readable stack, so groups stay stable across builds)
+  const fingerprint = computeFingerprint(errorName, errorMessage, resolvedStack);
   const title = `${errorName}: ${errorMessage}`.slice(0, 300);
 
   // 9. Upsert error group
@@ -238,6 +277,10 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     route,
     user_agent_family: userAgentFamily,
     release,
+    environment,
+    breadcrumbs,
+    symbolicated,
+    raw_stack_excerpt: rawStackExcerpt,
     stack_excerpt: stackExcerpt,
     occurred_at: nowIso,
   });

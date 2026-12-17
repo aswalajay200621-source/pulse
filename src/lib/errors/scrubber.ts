@@ -61,11 +61,24 @@ export function scrubRoute(route: string): string {
   }
 }
 
+/** Secrets only — no URL query/fragment rules (those would mangle code like `a?.b` or `#private`) */
+const CODE_SCRUB_PATTERNS = SCRUB_PATTERNS.slice(0, -2);
+
 /** Scrub a stack trace: remove query strings and secrets from each frame */
 export function scrubStack(stack: string, maxLines = 15): string {
   const lines = stack.split("\n").slice(0, maxLines);
   return lines
     .map((line) => {
+      // Source-code context lines added by symbolication ("      > code")
+      if (/^\s*> /.test(line)) {
+        let result = line;
+        for (const pattern of CODE_SCRUB_PATTERNS) {
+          pattern.lastIndex = 0;
+          result = result.replace(pattern, "[REDACTED]");
+          pattern.lastIndex = 0;
+        }
+        return result;
+      }
       // Remove query strings from file paths in stack frames
       const noQuery = line.replace(/\?[^):\s]*/g, "");
       return scrubString(noQuery);
