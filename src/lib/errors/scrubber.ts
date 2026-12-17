@@ -64,6 +64,17 @@ export function scrubRoute(route: string): string {
 /** Secrets only — no URL query/fragment rules (those would mangle code like `a?.b` or `#private`) */
 const CODE_SCRUB_PATTERNS = SCRUB_PATTERNS.slice(0, -2);
 
+/** Secrets/PII only, for non-URL text like CSS selectors (`button#pay`) or code. */
+export function scrubSecrets(input: string): string {
+  let result = input;
+  for (const pattern of CODE_SCRUB_PATTERNS) {
+    pattern.lastIndex = 0;
+    result = result.replace(pattern, "[REDACTED]");
+    pattern.lastIndex = 0;
+  }
+  return result;
+}
+
 /** Scrub a stack trace: remove query strings and secrets from each frame */
 export function scrubStack(stack: string, maxLines = 15): string {
   const lines = stack.split("\n").slice(0, maxLines);

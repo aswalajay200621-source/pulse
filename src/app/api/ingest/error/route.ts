@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import crypto from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { scrubString, scrubRoute, scrubStack, extractBrowserFamily } from "@/lib/errors/scrubber";
+import { scrubString, scrubSecrets, scrubRoute, scrubStack, extractBrowserFamily } from "@/lib/errors/scrubber";
 import { computeFingerprint, deriveSeverity } from "@/lib/errors/fingerprint";
 import { symbolicateStack } from "@/lib/errors/symbolicate";
 
@@ -19,12 +19,16 @@ function sanitizeBreadcrumbs(input: unknown): Breadcrumb[] | null {
   for (const raw of input.slice(-30)) {
     if (!raw || typeof raw !== "object") continue;
     const c = raw as Record<string, unknown>;
-    const message = truncate(scrubString(String(c.message ?? "")), 300);
+    const type = String(c.type ?? "custom");
+    // http/navigation crumbs contain URLs: full scrub. Others (click selectors like
+    // "button#pay", console text) only get the secret/PII rules, not the URL rules.
+    const scrub = type === "http" || type === "navigation" ? scrubString : scrubSecrets;
+    const message = truncate(scrub(String(c.message ?? "")), 300);
     if (!message) continue;
     const t = Number(c.t);
     out.push({
       t: Number.isFinite(t) ? t : null,
-      type: truncate(scrubString(String(c.type ?? "custom")), 20),
+      type: truncate(scrubSecrets(type), 20),
       message,
       level: BREADCRUMB_LEVELS.has(String(c.level)) ? String(c.level) : "info",
     });

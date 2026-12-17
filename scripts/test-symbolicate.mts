@@ -62,3 +62,9 @@ assert.match(scrubbed, /user\?\.profile\.name/);
 assert.match(scrubbed, /const key = "\[REDACTED\]"/);
 
 console.log("All symbolication tests passed.");
+
+// Breadcrumb selectors keep "#id"; secrets still redacted
+import { scrubSecrets } from "../src/lib/errors/scrubber.ts";
+assert.equal(scrubSecrets('button#pay "Pay now"'), 'button#pay "Pay now"');
+assert.equal(scrubSecrets("user jane@example.com clicked"), "user [REDACTED] clicked");
+console.log("Breadcrumb scrub tests passed.");
