@@ -1,9 +1,11 @@
 /*!
  * Pulse browser SDK v1.0.0 — error tracking with breadcrumbs. No dependencies.
  *
- * Easiest setup (auto-init from the script tag):
- *   <script src="https://pulse-woad-nine.vercel.app/sdk/pulse.js"
- *           data-key="pk_..." data-release="1.4.2" data-environment="production"></script>
+ * Easiest setup (one line, always the latest v1):
+ *   <script src="https://pulse-woad-nine.vercel.app/sdk/v1/pulse.js?key=pk_..."></script>
+ *   Optional: &release=1.4.2&env=production  (or data-key / data-release / data-environment)
+ *
+ * Check setup: open any page with ?pulse_verify=1 — a test event is sent (no alert emails).
  *
  * Or manual:
  *   Pulse.init({ key: "pk_...", release: "1.4.2", environment: "production" });
@@ -90,6 +92,7 @@
       userAgent: navigator.userAgent,
       breadcrumbs: crumbs.slice(-MAX_CRUMBS),
       handled: !!opts.handled,
+      isTest: opts.isTest === true ? true : undefined,
       sdk: "pulse-browser/" + VERSION,
     };
     if (typeof cfg.beforeSend === "function") {
@@ -232,11 +235,23 @@
     addBreadcrumb: function (type, message, level) { addCrumb(type || "custom", message, level); },
   };
 
-  if (current && current.getAttribute("data-key")) {
+  // Auto-init from the script tag: ?key=pk_... in the src, or data-key="pk_..."
+  var params = null;
+  try { if (current && current.src) params = new URL(current.src).searchParams; } catch (_) {}
+  function attr(name) { return (current && current.getAttribute(name)) || ""; }
+  function param(name) { return (params && params.get(name)) || ""; }
+  var autoKey = attr("data-key") || param("key");
+  if (autoKey) {
     init({
-      key: current.getAttribute("data-key"),
-      release: current.getAttribute("data-release") || "",
-      environment: current.getAttribute("data-environment") || "",
+      key: autoKey,
+      release: attr("data-release") || param("release"),
+      environment: attr("data-environment") || param("env"),
     });
+    // Setup check from the Pulse dashboard: yoursite.com/?pulse_verify=1
+    try {
+      if (/[?&]pulse_verify=1(&|$)/.test(w.location.search)) {
+        send(syntheticError("Pulse browser setup verified", "PulseVerify"), { handled: true, isTest: true });
+      }
+    } catch (_) {}
   }
 })(window, document);

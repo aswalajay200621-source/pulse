@@ -72,6 +72,9 @@ export async function createIngestKey(input: {
       key_prefix: keyPrefix,
       allowed_origins: allowedOrigins,
       kind,
+      // pk_ keys are browser-public, so keep them readable for the setup snippet.
+      // pu_ upload keys are secret: hash only.
+      public_key: kind === "ingest" ? rawKey : null,
     })
     .select("id, application_id, key_prefix, allowed_origins, created_at, revoked_at, kind")
     .single();

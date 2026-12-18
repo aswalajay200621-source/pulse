@@ -18,6 +18,7 @@ import {
   type IngestKeyRecord,
   type SourceMapRelease,
 } from "@/app/actions/errors";
+import { SetupAssistant } from "@/components/code-health/setup-assistant";
 import { AlertTriangle, Bug, CheckCircle2, ChevronDown, ChevronRight, Copy, Eye, EyeOff, FileCode2, KeyRound, Plus, RefreshCw, Trash2, XCircle } from "lucide-react";
 
 interface Props {
@@ -196,7 +197,7 @@ export function ErrorReportingTab({ applicationId, applicationUrl }: Props) {
     (typeof window !== "undefined" ? window.location.origin : "https://pulse-woad-nine.vercel.app");
 
   const browserSnippet = (key: string) => `<!-- In your <head>. Catches errors automatically, with breadcrumbs. -->
-<script src="${pulseOrigin}/sdk/pulse.js"
+<script src="${pulseOrigin}/sdk/v1/pulse.js"
         data-key="${key}"
         data-release="YOUR_RELEASE"
         data-environment="production"></script>
@@ -211,7 +212,7 @@ export function ErrorReportingTab({ applicationId, applicationUrl }: Props) {
 import Script from "next/script";
 
 <Script
-  src="${pulseOrigin}/sdk/pulse.js"
+  src="${pulseOrigin}/sdk/v1/pulse.js"
   data-key="${key}"
   data-release={process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA}
   data-environment={process.env.NEXT_PUBLIC_VERCEL_ENV}
@@ -450,6 +451,8 @@ next build && node scripts/pulse-sourcemaps.mjs \\
         </div>
       ) : (
         <div className="space-y-4">
+          <SetupAssistant applicationId={applicationId} />
+
           {/* New key revealed */}
           {newKeyData && (
             <Card className="border-emerald-500/30 bg-emerald-500/5">

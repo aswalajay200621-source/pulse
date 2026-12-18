@@ -120,8 +120,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   }
 
   // Build CORS response headers for allowed browser requests
+  // (origin is either allow-listed above, or the key has no allow-list: any site may send)
   const corsHeaders: Record<string, string> = { "Vary": "Origin" };
-  if (origin && allowedOrigins.length > 0) {
+  if (origin) {
     corsHeaders["Access-Control-Allow-Origin"] = origin;
     corsHeaders["Access-Control-Allow-Methods"] = "POST, OPTIONS";
     corsHeaders["Access-Control-Allow-Headers"] = "Content-Type, x-pulse-key";
