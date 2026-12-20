@@ -58,11 +58,18 @@ export async function getMonitoringDashboardData(
     };
   }
 
-  // Fetch last 30 days of checks for user's applications
-  const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+  // Only the chosen window (24h / 7d / 30d), and only the columns the page uses.
+  // (Loading 30 days of every column for every view made this page take ~8 s.)
+  const windowDays = window === "30d" ? 30 : window === "7d" ? 7 : 1;
+  const since = new Date(Date.now() - windowDays * 24 * 60 * 60 * 1000).toISOString();
 
   const [{ websiteChecks, healthChecks }, incidentsRes, hcIncidentsRes] = await Promise.all([
-    fetchAllChecksSince(supabase, appIds, thirtyDaysAgo),
+    fetchAllChecksSince(
+      supabase,
+      appIds,
+      since,
+      "id, application_id, status, status_code, response_time, error_message, is_slow, checked_at"
+    ),
     supabase
       .from("monitoring_incidents")
       .select("*")

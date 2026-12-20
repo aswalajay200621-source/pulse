@@ -24,21 +24,27 @@ export async function fetchAllChecksSince(
   }
 
   async function paginate<T>(table: string, selectCols: string): Promise<T[]> {
-    const all: T[] = [];
-    let from = 0;
-    while (true) {
-      const { data, error } = await supabase
+    const page = (from: number, withCount: boolean) =>
+      supabase
         .from(table)
-        .select(selectCols)
+        .select(selectCols, withCount ? { count: "exact" } : undefined)
         .in("application_id", appIds)
         .gte("checked_at", sinceIso)
         .order("checked_at", { ascending: false })
+        .order("id", { ascending: false }) // stable order so pages never overlap or skip rows
         .range(from, from + PAGE_SIZE - 1);
 
-      if (error || !data || data.length === 0) break;
-      all.push(...(data as T[]));
-      if (data.length < PAGE_SIZE) break;
-      from += PAGE_SIZE;
+    // First page also returns the total, then fetch the remaining pages in parallel
+    // (one round trip for all of them instead of one per 1,000 rows).
+    const first = await page(0, true);
+    if (first.error || !first.data) return [];
+    const all: T[] = [...(first.data as T[])];
+    const total = first.count ?? all.length;
+    if (total > PAGE_SIZE) {
+      const rest = await Promise.all(
+        Array.from({ length: Math.ceil(total / PAGE_SIZE) - 1 }, (_, i) => page((i + 1) * PAGE_SIZE, false))
+      );
+      for (const r of rest) if (!r.error && r.data) all.push(...(r.data as T[]));
     }
     return all;
   }
