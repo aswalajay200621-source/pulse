@@ -5,6 +5,7 @@ import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { validateApplicationUrl } from "@/lib/security/url-validator";
 import { ApplicationRecord } from "@/lib/supabase/types";
 import { revalidatePath } from "next/cache";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 export interface ActionResult<T = unknown> {
   success: boolean;
@@ -270,6 +271,30 @@ export async function updateApplication(
       return { success: false, error: "Unauthorized." };
     }
 
+    // Deep Scan verification proves control of one hostname. If the URL moves to a
+    // different host, reset it first, so a verified app can't be pointed at someone else's site.
+    if (updatePayload.url) {
+      const { data: current } = await supabase
+        .from("applications")
+        .select("url")
+        .eq("id", id)
+        .eq("user_id", user.id)
+        .maybeSingle();
+      if (!current) {
+        return { success: false, error: "Application not found." };
+      }
+      if (hostnameOf(current.url) !== hostnameOf(updatePayload.url)) {
+        const { error: resetError } = await createAdminClient()
+          .from("domain_verifications")
+          .update({ verified_at: null, expires_at: null, method: null })
+          .eq("application_id", id)
+          .eq("user_id", user.id);
+        if (resetError) {
+          return { success: false, error: "Could not reset domain verification. URL not changed." };
+        }
+      }
+    }
+
     const { data, error } = await supabase
       .from("applications")
       .update(updatePayload)
@@ -329,5 +354,13 @@ export async function deleteApplication(id: string): Promise<ActionResult> {
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : "Failed to delete application.";
     return { success: false, error: message };
+  }
+}
+
+function hostnameOf(url: string): string {
+  try {
+    return new URL(url).hostname.toLowerCase();
+  } catch {
+    return "";
   }
 }
