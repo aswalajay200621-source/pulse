@@ -43,11 +43,36 @@ Owners post an error they can't fix with a fixed reward; fixers claim it, submit
 
 **Workflow:** post bounty from an error (PULSE fills in stack, breadcrumbs, frequency) → fixers browse scrubbed details → fixer claims with a plan → owner picks one fixer → fixer submits a PR / patch → PULSE watches the error (3–7 days) → payment released → both sides rate each other.
 
-- [ ] **Phase 1 – basic:** post a bounty from an error, bounty list, claim with a plan, submit a fix, owner approves manually. Payment arranged outside PULSE.
+- [x] **Phase 1 – basic:** post a bounty from an error, bounty list, claim with a plan, submit a fix, owner approves manually. Payment arranged outside PULSE. *(Live since `f4b4716`; fixer side still needs a two-account live test.)*
 - [ ] **Phase 2 – payments:** Stripe Connect escrow (owner pays upfront), automatic release, PULSE fee, auto-release if the owner doesn't respond in 7 days.
 - [ ] **Phase 3 – trust:** automatic fix check (error stops recurring), ratings, fixer profiles, disputes, GitHub-verified fixers.
 - [ ] **Phase 4 – growth:** price bidding, bounties for security findings and code reviews, verified expert badges.
 - [ ] **GitHub contribution credit:** fixers submit fixes as PRs from their own GitHub account, so a merged fix counts on their GitHub automatically. Public repos → real open-source contribution. Private repos → only an anonymous count (if the fixer enables private contributions), so PULSE also gives a verified-fix badge and a shareable certificate. Owner chooses whether the fixer may be credited publicly. PULSE can never add contributions itself – only real merged commits count.
+
+**Legal checklist** (research only, not legal advice – confirm payments/tax with a lawyer and a CA):
+
+*Bid & Solve is paid bug fixing (freelance coding, like Algora/IssueHunt), not security hacking (HackerOne/Bugcrowd). It needs less legal protection, but the Experts / security-testing feature needs more.*
+
+- [ ] **Now (Phase 1 – no money moves, no license needed):**
+  - [ ] Terms of Service: marketplace section – PULSE is only a middleman, not part of the owner–fixer deal; fixers are not PULSE employees; who owns the fix code (fixer licenses it to the owner); fixers keep owner data confidential; age limit (18+); no users from sanctioned countries; limit on PULSE's liability; which country's law applies.
+  - [ ] Remove "Pulse Inc." and `security@pulsehealth.io` from Terms unless we own that company name and domain.
+  - [ ] Privacy Policy: say bounty details and contact emails are shared with other users; list breadcrumbs, source maps, environment/release tags; replace the `[CONTACT_EMAIL]` placeholder.
+  - [ ] Grievance contact (name + email) – expected by India's IT Rules for platforms where users post content.
+  - [ ] Keep the "error events deleted after 30 days" promise: add a daily cleanup job (nothing deletes them today), or remove the promise.
+  - [ ] Follow India's DPDP Act 2023 (and GDPR if EU users): accurate privacy notice, account/data deletion on request.
+- [ ] **Before Phase 2 (payments):**
+  - [ ] Never hold user money ourselves (needs RBI Payment Aggregator approval). Use Stripe Connect or Razorpay Route – they are licensed and hold the money.
+  - [ ] Register a business (sole proprietorship or private limited) to legally charge a fee.
+  - [ ] GST registration for the PULSE fee (ask a CA about the limit for online services).
+  - [ ] Check Section 194-O TDS (tax withheld from payouts by online marketplaces) with a CA.
+  - [ ] Fixer checks via Stripe/Razorpay: identity, tax details, 18+, sanctions screening.
+  - [ ] Payment rules in Terms: escrow, refunds, auto-release, disputes, PULSE fee.
+  - [ ] Lawyer review of Terms + Privacy before taking real money.
+- [ ] **Before launching security testing (Experts / security-finding bounties):**
+  - [ ] Testing a site without the owner's permission is a crime under India's IT Act (Sections 43 & 66) – require verified domain ownership + written owner authorization for every test.
+  - [ ] Safe-harbor rules in Terms (allowed scope, what testers must never do, responsible disclosure), like HackerOne/Bugcrowd.
+
+**How the big platforms do it** (from their terms): HackerOne, Bugcrowd and IssueHunt all act as a middleman (not part of the work contract), pay out through a payment company, collect identity and tax details, block sanctioned countries, set an age limit, give the customer a license to the work, require confidentiality, and cap their own liability (HackerOne: $1,000). IssueHunt charges a 20% fee.
 
 **Decisions needed before Phase 2:** PULSE fee %, Stripe Connect business account (country limits), who can be a fixer, fixed price vs bidding.
 
