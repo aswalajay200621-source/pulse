@@ -27,6 +27,7 @@ import {
   LogOut,
   User,
   Sliders,
+  HandCoins,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -44,6 +45,7 @@ const navItems: NavItem[] = [
   { title: "Security Scans", href: "/dashboard/security", icon: ShieldCheck },
   { title: "Alerts", href: "/dashboard/alerts", icon: Bell },
   { title: "Reports", href: "/dashboard/reports", icon: FileText },
+  { title: "Bounties", href: "/dashboard/bounties", icon: HandCoins },
   { title: "Settings", href: "/dashboard/settings", icon: Settings },
 ];
 

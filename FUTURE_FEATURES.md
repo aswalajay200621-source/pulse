@@ -38,5 +38,17 @@ Planned features for PULSE after launch. Build order depends on user feedback.
 - [ ] **Multi-region checks** – `check_region` column exists (migration 18).
 - [ ] **Move public rate limit to Upstash Redis** (post-beta).
 
-## 7. Marketplace (top planned feature)
-- [ ] **Paid Bug Bounty & Code Review Marketplace** – owners post a bug or review request with a reward; verified testers bid, submit a fix or report, and get paid once accepted. Starting point: `human_security_tests` (migration 09) and `src/app/dashboard/experts/page.tsx`.
+## 7. Bug Bounty Marketplace ("Bid & Solve") – top planned feature
+Owners post an error they can't fix with a fixed reward; fixers claim it, submit a fix, and get paid once it is verified.
+
+**Workflow:** post bounty from an error (PULSE fills in stack, breadcrumbs, frequency) → fixers browse scrubbed details → fixer claims with a plan → owner picks one fixer → fixer submits a PR / patch → PULSE watches the error (3–7 days) → payment released → both sides rate each other.
+
+- [ ] **Phase 1 – basic:** post a bounty from an error, bounty list, claim with a plan, submit a fix, owner approves manually. Payment arranged outside PULSE.
+- [ ] **Phase 2 – payments:** Stripe Connect escrow (owner pays upfront), automatic release, PULSE fee, auto-release if the owner doesn't respond in 7 days.
+- [ ] **Phase 3 – trust:** automatic fix check (error stops recurring), ratings, fixer profiles, disputes, GitHub-verified fixers.
+- [ ] **Phase 4 – growth:** price bidding, bounties for security findings and code reviews, verified expert badges.
+- [ ] **GitHub contribution credit:** fixers submit fixes as PRs from their own GitHub account, so a merged fix counts on their GitHub automatically. Public repos → real open-source contribution. Private repos → only an anonymous count (if the fixer enables private contributions), so PULSE also gives a verified-fix badge and a shareable certificate. Owner chooses whether the fixer may be credited publicly. PULSE can never add contributions itself – only real merged commits count.
+
+**Decisions needed before Phase 2:** PULSE fee %, Stripe Connect business account (country limits), who can be a fixer, fixed price vs bidding.
+
+Starting point: `human_security_tests` (migration 09) and `src/app/dashboard/experts/page.tsx`.

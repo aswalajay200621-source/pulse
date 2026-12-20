@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -370,6 +371,13 @@ next build && node scripts/pulse-sourcemaps.mjs \\
                     >
                       <Eye className="h-3 w-3 mr-1" />Reopen
                     </Button>
+                    <Link
+                      href={`/dashboard/bounties/new?group=${selectedGroup.id}`}
+                      className="ml-auto inline-flex h-7 items-center rounded-md border border-primary/40 px-2.5 text-xs font-medium text-primary hover:bg-primary/10"
+                      title="Offer a reward for someone to fix this error"
+                    >
+                      Post bounty
+                    </Link>
                   </div>
 
                   {eventsLoading ? (
