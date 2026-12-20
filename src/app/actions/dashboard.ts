@@ -110,7 +110,7 @@ export async function getUnifiedDashboardData(): Promise<{
       .limit(20),
     supabase
       .from("expiry_items")
-      .select("id, application_id, category, days_remaining, status, domain_or_host")
+      .select("id, application_id, category, days_remaining, status, target_host")
       .eq("user_id", user.id)
       .order("days_remaining", { ascending: true, nullsFirst: false })
       .limit(20),

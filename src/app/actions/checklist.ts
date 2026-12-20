@@ -63,7 +63,7 @@ export async function getChecklistState(): Promise<{
       .from("status_pages")
       .select("id", { count: "exact", head: true })
       .eq("user_id", user.id)
-      .eq("enabled", true),
+      .eq("is_public", true),
     supabase
       .from("github_repositories")
       .select("id", { count: "exact", head: true })

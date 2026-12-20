@@ -56,12 +56,12 @@ export async function getProtectionLevels(applicationId: string): Promise<{
   if (app.health_check_enabled && app.health_check_path) {
     const { data: hcRows } = await supabase
       .from("health_check_results")
-      .select("ok, checked_at")
+      .select("status, checked_at")
       .eq("application_id", app.id)
       .order("checked_at", { ascending: false })
       .limit(1);
     if (hcRows && hcRows.length > 0) {
-      lastHealthCheckOk = Boolean(hcRows[0].ok);
+      lastHealthCheckOk = hcRows[0].status === "healthy";
       lastHealthCheckAt = hcRows[0].checked_at;
     }
   }
