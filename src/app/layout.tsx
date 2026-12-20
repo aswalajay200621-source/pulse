@@ -8,7 +8,7 @@ export const metadata: Metadata = {
   title: "Pulse — Application Health & Security Monitoring",
   description: "Keep your app alive and safe after launch, in plain language. Monitor uptime, detect security problems, and keep applications healthy.",
   icons: {
-    icon: "/favicon.ico",
+    icon: "/favicon.svg",
   },
 };
 

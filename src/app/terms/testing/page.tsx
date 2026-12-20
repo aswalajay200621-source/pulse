@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
+import { ContactEmail } from "@/components/legal/legal-page";
 
 export default function TestingTermsPage() {
   return (
@@ -10,7 +11,7 @@ export default function TestingTermsPage() {
 
       <h1 className="text-2xl font-bold tracking-tight">Safe Harbor & Human Security Testing Terms</h1>
       <p className="text-xs text-muted-foreground">
-        [PLACEHOLDER: Legal counsel must review this document before production launch. Company: PULSE, Contact: [LEGAL_CONTACT_EMAIL]]
+        These terms add to the main <Link href="/terms" className="underline">Terms of Service</Link>. Questions: <ContactEmail />.
       </p>
 
       <div className="space-y-4 text-sm text-muted-foreground leading-relaxed border border-border/70 rounded-lg p-5 bg-card">
@@ -33,8 +34,8 @@ export default function TestingTermsPage() {
 
         <h2 className="text-base font-semibold text-foreground">3. Rewards & Payments</h2>
         <p className="text-xs">
-          [PLACEHOLDER: Rewards are agreed between Owner and Tester and settled outside Pulse.
-          Pulse records reward amounts and status for tracking only and does not process payments.]
+          Rewards are agreed between the Owner and the Tester and paid directly between them.
+          PULSE records reward amounts and status for tracking only and does not hold or send money.
         </p>
       </div>
     </div>

@@ -1,12 +1,13 @@
 /**
  * Weekly report email cron endpoint.
- * Scheduled via cron-job.org (or Vercel Cron) to run once a week.
- * Sends the weekly digest email to every user who has a report this week.
+ * Scheduled weekly via Vercel Cron (vercel.json); also accepts POST from an external scheduler.
+ * Generates this week's report for every user with apps, then emails all unsent reports.
  */
 import { NextRequest, NextResponse } from "next/server";
 import crypto from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { sendEmail, buildWeeklyReportEmail } from "@/lib/email";
+import { buildWeeklyReportForUser } from "@/lib/reports/weekly";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -19,12 +20,51 @@ function verifyCronSecret(authHeader: string | null): boolean {
   return crypto.timingSafeEqual(Buffer.from(token), Buffer.from(secret));
 }
 
+// Vercel Cron calls with GET (sending `Authorization: Bearer $CRON_SECRET`); external schedulers use POST.
+export async function GET(request: NextRequest) {
+  return handle(request);
+}
+
 export async function POST(request: NextRequest) {
+  return handle(request);
+}
+
+async function handle(request: NextRequest) {
   if (!verifyCronSecret(request.headers.get("authorization"))) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
   const supabase = createAdminClient();
+
+  // 1. Generate this ISO week's report for every user who has at least one app.
+  //    buildWeeklyReportForUser skips users who already have one, so repeat calls are safe.
+  const { data: appOwners, error: ownersError } = await supabase
+    .from("applications")
+    .select("user_id");
+
+  if (ownersError) {
+    return NextResponse.json({ error: ownersError.message }, { status: 500 });
+  }
+
+  const userIds = Array.from(new Set((appOwners || []).map((a: { user_id: string }) => a.user_id)));
+  let generated = 0;
+  let generateFailed = 0;
+  for (const userId of userIds) {
+    try {
+      const result = await buildWeeklyReportForUser(supabase, userId);
+      if (result.error) {
+        generateFailed++;
+        console.error("[WeeklyReport] Failed to generate report for a user:", result.error);
+      } else if (!result.duplicate) {
+        generated++;
+      }
+    } catch (err) {
+      generateFailed++;
+      console.error("[WeeklyReport] Failed to generate report for a user", err);
+    }
+  }
+
+  // 2. Email every unsent report from the past 7 days.
 
   // Find unsent reports from the past 7 days
   const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
@@ -40,7 +80,7 @@ export async function POST(request: NextRequest) {
   }
 
   if (!reports?.length) {
-    return NextResponse.json({ ok: true, sent: 0, message: "No unsent reports" });
+    return NextResponse.json({ ok: true, generated, generateFailed, sent: 0, message: "No unsent reports" });
   }
 
   const baseUrl = process.env.NEXT_PUBLIC_APP_URL ?? "https://pulse-woad-nine.vercel.app";
@@ -83,5 +123,5 @@ export async function POST(request: NextRequest) {
     }
   }
 
-  return NextResponse.json({ ok: true, sent, total: reports.length });
+  return NextResponse.json({ ok: true, generated, generateFailed, sent, total: reports.length });
 }

@@ -92,7 +92,7 @@ export default function LandingPage() {
                     <span className="h-3 w-3 rounded-full bg-rose-500/80" />
                     <span className="h-3 w-3 rounded-full bg-amber-500/80" />
                     <span className="h-3 w-3 rounded-full bg-emerald-500/80" />
-                    <span className="ml-2 text-xs font-mono text-muted-foreground">app.pulsehealth.io/dashboard</span>
+                    <span className="ml-2 text-xs font-mono text-muted-foreground">pulse-woad-nine.vercel.app/dashboard</span>
                   </div>
                   <div className="flex items-center gap-2">
                     <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
@@ -352,7 +352,7 @@ export default function LandingPage() {
           </div>
 
           <p className="text-xs text-muted-foreground">
-            © {new Date().getFullYear()} Pulse Inc. All rights reserved.
+            © {new Date().getFullYear()} PULSE. All rights reserved.
           </p>
         </div>
       </footer>

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { verifyGitHubWebhookSignature } from "@/lib/github/app";
 
 export async function POST(request: Request) {
@@ -36,7 +36,8 @@ export async function POST(request: Request) {
     );
   }
 
-  const supabase = await createClient();
+  // Signature verified above: this is GitHub, not a user session, so use the server client.
+  const supabase = createAdminClient();
 
   // 3. Duplicate event protection (Idempotency check via delivery_id)
   const { data: existingEvent } = await supabase

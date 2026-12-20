@@ -1,92 +1,111 @@
-import Link from "next/link";
-import { LogoLink } from "@/components/brand/logo";
-import { ThemeToggle } from "@/components/ui/theme-toggle";
-import { ArrowLeft } from "lucide-react";
+import type { Metadata } from "next";
+import { ContactEmail, LegalPage, List, Section } from "@/components/legal/legal-page";
+import { legalContact } from "@/lib/legal";
+
+export const metadata: Metadata = { title: "Privacy Policy · PULSE" };
 
 export default function PrivacyPage() {
+  const { operator, grievanceOfficer } = legalContact();
   return (
-    <div className="min-h-screen bg-background text-foreground flex flex-col">
-      <header className="sticky top-0 z-40 w-full border-b border-border/70 bg-background/80 backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-4xl items-center justify-between px-4 sm:px-6">
-          <LogoLink href="/" />
-          <div className="flex items-center gap-3">
-            <ThemeToggle />
-            <Link
-              href="/"
-              className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-1"
-            >
-              <ArrowLeft className="h-3 w-3" /> Back
-            </Link>
-          </div>
-        </div>
-      </header>
+    <LegalPage title="Privacy Policy">
+      <p>
+        This policy explains what data PULSE collects, why, who can see it, how long we keep it and your rights.
+        PULSE is operated by {operator} from India. &quot;We&quot; and &quot;us&quot; mean PULSE.
+      </p>
 
-      <main className="flex-1 py-12 md:py-16">
-        <article className="mx-auto max-w-3xl px-4 sm:px-6 prose dark:prose-invert">
-          <h1 className="text-3xl font-bold tracking-tight text-foreground mb-2">
-            Privacy Policy
-          </h1>
-          <p className="text-xs text-muted-foreground mb-8">
-            Last modified: November 24, 2026
-          </p>
+      <Section n={1} title="Data we collect">
+        <List>
+          <li><strong>Your account:</strong> name and email. Passwords are handled by our authentication provider and stored only as secure hashes.</li>
+          <li><strong>Apps you add:</strong> name, URL, settings, and a GitHub repository link if you connect one (read-only).</li>
+          <li><strong>Monitoring results:</strong> status codes, response times, SSL and domain expiry dates, public security headers, and short health-check responses (secrets removed).</li>
+          <li><strong>Security scans:</strong> findings from header scans, and from Deep Scan for domains you have verified.</li>
+          <li><strong>Login flow check (optional):</strong> the throwaway test account you give us, with its password encrypted (AES-256-GCM), used only for that check and deletable at any time. We never ask for admin, database or private keys.</li>
+          <li>
+            <strong>Error reports (if you install a PULSE SDK):</strong> error name and message, a stack trace, the page or route
+            (without query strings), browser or runtime family, release and environment labels, and up to 30
+            &quot;breadcrumbs&quot; before the error: clicks (element type and a short label such as a button&apos;s text),
+            page changes, network request URLs (without query strings) with status codes, and console warnings. Source maps you upload are used only to make your stack traces readable.
+          </li>
+          <li><strong>Performance data (browser SDK):</strong> page load timings (LCP, INP, CLS, FCP, TTFB, load time), the path of each page, and API call paths, durations and status codes. Numbers and IDs in URLs are grouped (for example /users/:id).</li>
+          <li><strong>Bug bounties:</strong> what you post (title, description, reward, and the error details you choose to include), claims (plan and optional GitHub username), fix links and review notes.</li>
+          <li><strong>Public status pages (optional):</strong> a random link and the title you choose. Only uptime and incident history are shown publicly.</li>
+        </List>
+      </Section>
 
-          <section className="space-y-6 text-sm text-muted-foreground leading-relaxed">
-            <div>
-              <h2 className="text-base font-semibold text-foreground mb-2">
-                1. Overview & Core Commitments
-              </h2>
-              <p>
-                Pulse ("we", "our", or "us") provides application uptime verification, SSL certificate monitoring, and security header scanning. We respect your privacy and only process the minimal check data required to perform external automatic checks.
-              </p>
-            </div>
+      <Section n={2} title="Data about your own users">
+        <p>
+          When you install a PULSE SDK, PULSE processes error and performance data from your website or app&apos;s visitors
+          on your behalf. Before storing it, we automatically remove emails, tokens, API keys, card-like numbers and query
+          strings. We never store visitors&apos; IP addresses, cookies, request bodies, headers or user IDs.
+        </p>
+        <p>
+          You decide to collect this data, so you are responsible for telling your users about it (for example in your own
+          privacy policy) and for not deliberately putting personal data into error messages.
+        </p>
+      </Section>
 
-            <div>
-              <h2 className="text-base font-semibold text-foreground mb-2">
-                2. Information We Collect
-              </h2>
-              <ul className="list-disc pl-5 space-y-1">
-                <li><strong>Account details:</strong> Name, work email address, and authentication tokens.</li>
-                <li><strong>Monitored targets:</strong> Hostnames, URL endpoints, and probe configuration frequencies.</li>
-                <li><strong>Diagnostic check data:</strong> Status codes, response times, secure connection details, and public security headers returned by your servers.</li>
-                <li><strong>Public status pages (opt-in):</strong> If you choose to enable a public status page for an application, we store a randomly generated unguessable slug and your chosen display title. Only uptime history, incident durations, and overall status are exposed publicly — no internal URLs, error details, security findings, or account data are ever shown. You can disable or rotate the slug at any time from your application settings.</li>
-                <li><strong>Protection levels &amp; optional login flow checks:</strong> Each protection level stores only the configuration you choose to connect (such as domain verification status, health check path, or read-only GitHub repository link). If you optionally set up a Level 6 login flow check, the throwaway test account password is encrypted with AES-256-GCM, never shown again, used only for that check, and can be deleted at any time. Pulse never asks for admin credentials, database passwords, or private keys.</li>
-                <li><strong>Error reports (optional):</strong> When you install the Pulse error reporting snippet, we store the error message, the route path (with query strings and fragments removed), a short scrubbed stack excerpt, browser family name (e.g. Chrome), optional release version, and timestamp.</li>
-              </ul>
-            </div>
+      <Section n={3} title="How we use data">
+        <List>
+          <li>To run the service: checks, alerts, emails, reports, status pages and the bounty marketplace.</li>
+          <li>To keep PULSE secure and prevent abuse (for example rate limits).</li>
+          <li>To fix problems and improve PULSE.</li>
+        </List>
+        <p>We do not sell your data, show ads, or use advertising trackers.</p>
+      </Section>
 
-            <div>
-              <h2 className="text-base font-semibold text-foreground mb-2">
-                3. Secret &amp; Personal Data Scrubbing
-              </h2>
-              <p>
-                Pulse checks are designed for automatic reachability and security header checks. For error reports, emails, JWTs, bearer tokens, API keys, and credit-card-like numbers are automatically scrubbed and replaced with <span className="font-mono text-foreground">[REDACTED]</span> before storage. We never store IP addresses, cookies, request bodies, headers, or user IDs from error reports. You can revoke or rotate your ingest key at any time from your application settings.
-              </p>
-            </div>
+      <Section n={4} title="Who can see your data">
+        <List>
+          <li><strong>Only you</strong> can see your apps, monitoring results, scans, errors and performance data.</li>
+          <li><strong>Bounties:</strong> a bounty you post (and the error details you chose to include) is visible to all signed-in PULSE users. When you pick a fixer, or are picked, your account email is shown to the other person so you can agree on payment.</li>
+          <li><strong>Public status pages and badges:</strong> uptime only, and only if you turn them on.</li>
+          <li>
+            <strong>Service providers</strong> who run parts of PULSE for us: Supabase (database and sign-in), Vercel (hosting),
+            Brevo (email), and GitHub (only if you connect it). They may process data outside India.
+          </li>
+          <li>Authorities, only when the law requires it.</li>
+        </List>
+      </Section>
 
-            <div>
-              <h2 className="text-base font-semibold text-foreground mb-2">
-                4. Data Retention &amp; Deletion
-              </h2>
-              <p>
-                High-frequency probe results are retained for 90 days before automated roll-up. Individual error events are automatically deleted after 30 days. Daily health score snapshots per application are retained for 90 days and then automatically deleted. You can request complete account and metric purging at any time through Settings.
-              </p>
-            </div>
+      <Section n={5} title="How long we keep data">
+        <List>
+          <li>Individual error events: deleted automatically after 30 days (error summaries stay until you delete the app).</li>
+          <li>Performance data: deleted automatically after 30 days.</li>
+          <li>Daily health scores: deleted automatically after 90 days.</li>
+          <li>Everything else: kept while your account and app exist. Deleting an app deletes its data.</li>
+          <li>Account deletion: email us and we delete your account and all its data within 30 days.</li>
+        </List>
+      </Section>
 
-            <div>
-              <h2 className="text-base font-semibold text-foreground mb-2">
-                5. Contact Information
-              </h2>
-              <p>
-                For privacy compliance inquiries or data subject access requests, reach <span className="font-mono text-foreground">PULSE</span> at <span className="font-mono text-foreground">[CONTACT_EMAIL]</span>.
-              </p>
-            </div>
-          </section>
-        </article>
-      </main>
+      <Section n={6} title="Your rights">
+        <p>
+          Under India&apos;s Digital Personal Data Protection Act, 2023 (and the GDPR, if it applies to you) you can ask us to:
+          access your data, correct it, delete it, or withdraw consent. You can also nominate someone to act for you, and
+          raise a complaint (see section 10). Email us at <ContactEmail /> and we will reply within 30 days.
+        </p>
+      </Section>
 
-      <footer className="border-t border-border/70 py-8 bg-card/20 text-center text-xs text-muted-foreground">
-        © {new Date().getFullYear()} Pulse Inc. Built with privacy-first architecture.
-      </footer>
-    </div>
+      <Section n={7} title="Security">
+        <p>
+          Data is encrypted in transit (HTTPS). Each account can only read its own data (database row-level security).
+          Keys you create are stored hashed, and the login flow check password is encrypted. No system is perfectly secure;
+          if a breach affects your data, we will tell you and the authorities as the law requires.
+        </p>
+      </Section>
+
+      <Section n={8} title="Children">
+        <p>PULSE is for people aged 18 and over. We do not knowingly collect data from children.</p>
+      </Section>
+
+      <Section n={9} title="Changes">
+        <p>If we change this policy in an important way, we will tell you by email or in the dashboard before it applies.</p>
+      </Section>
+
+      <Section n={10} title="Contact and grievance officer">
+        <p>
+          For privacy questions, data requests or complaints, contact the grievance officer, {grievanceOfficer}, at{" "}
+          <ContactEmail />. We acknowledge complaints within 24 hours and resolve them within 15 days.
+        </p>
+      </Section>
+    </LegalPage>
   );
 }
