@@ -1,5 +1,6 @@
 "use server";
 
+import { getVerifiedAt } from "@/lib/domain-verification";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
@@ -44,7 +45,7 @@ export async function getChecklistState(): Promise<{
       .maybeSingle(),
     supabase
       .from("applications")
-      .select("id, domain_verified_at")
+      .select("id")
       .eq("user_id", user.id)
       .order("created_at", { ascending: true }),
     supabase
@@ -73,6 +74,7 @@ export async function getChecklistState(): Promise<{
   const dismissed = Boolean(profileRes.data?.checklist_dismissed);
   const skippedSet = new Set<string>(profileRes.data?.checklist_skipped_steps || []);
   const apps = appsRes.data || [];
+  const verifiedAppIds = await getVerifiedAt(supabase, apps.map((a) => a.id));
   const firstAppId = apps[0]?.id ?? null;
   const appLink = firstAppId ? `/dashboard/applications/${firstAppId}` : "/dashboard/applications";
 
@@ -103,7 +105,7 @@ export async function getChecklistState(): Promise<{
       description: "Unlock automated Deep Scans and human security testing.",
       timeEstimate: "~2 min",
       optional: true,
-      completed: apps.some((a) => Boolean(a.domain_verified_at)),
+      completed: verifiedAppIds.size > 0,
       skipped: skippedSet.has("verify_domain"),
       href: appLink,
     },

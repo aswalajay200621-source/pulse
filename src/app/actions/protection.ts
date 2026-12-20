@@ -1,5 +1,6 @@
 "use server";
 
+import { getVerifiedAt } from "@/lib/domain-verification";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import {
@@ -37,7 +38,7 @@ export async function getProtectionLevels(applicationId: string): Promise<{
   const { data: app, error: appError } = await supabase
     .from("applications")
     .select(
-      "id, user_id, name, url, status, domain_verified_at, health_check_enabled, health_check_path, github_repository_url"
+      "id, user_id, name, url, health_check_enabled, health_check_path, github_repository_url"
     )
     .eq("id", applicationId)
     .eq("user_id", user.id)
@@ -46,6 +47,8 @@ export async function getProtectionLevels(applicationId: string): Promise<{
   if (appError || !app) {
     return { error: "Application not found." };
   }
+
+  const domainVerifiedAt = (await getVerifiedAt(supabase, [app.id])).get(app.id) ?? null;
 
   // Latest health check result (if any)
   let lastHealthCheckOk: boolean | null = null;
@@ -106,8 +109,7 @@ export async function getProtectionLevels(applicationId: string): Promise<{
 
   const { levels, connectedCount } = computeProtectionLevels({
     hasUrl: Boolean(app.url),
-    appStatus: app.status,
-    domainVerifiedAt: app.domain_verified_at,
+    domainVerifiedAt,
     healthCheckEnabled: Boolean(app.health_check_enabled),
     healthCheckPath: app.health_check_path,
     lastHealthCheckOk,
@@ -124,7 +126,7 @@ export async function getProtectionLevels(applicationId: string): Promise<{
       applicationId: app.id,
       applicationName: app.name,
       applicationUrl: app.url,
-      domainVerified: Boolean(app.domain_verified_at),
+      domainVerified: Boolean(domainVerifiedAt),
       levels,
       connectedCount,
     },

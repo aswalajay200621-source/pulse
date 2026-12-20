@@ -1,5 +1,6 @@
 "use server";
 
+import { getVerifiedAt } from "@/lib/domain-verification";
 import { createClient } from "@/lib/supabase/server";
 import { calculateMonitoringStats } from "@/lib/monitoring/stats";
 import { computeHealthScore, type HealthBand } from "@/lib/health-score";
@@ -155,6 +156,8 @@ export async function getUnifiedDashboardData(): Promise<{
   let downApps = 0;
   let warningApps = 0;
 
+  const verifiedAt = await getVerifiedAt(supabase, applications.map((a) => a.id));
+
   const appRows: UnifiedAppRow[] = applications.map((app) => {
     const appChecks = checks.filter((c) => c.application_id === app.id);
     const stats = calculateMonitoringStats(appChecks, "24h");
@@ -200,7 +203,7 @@ export async function getUnifiedDashboardData(): Promise<{
 
     const protection = computeProtectionLevels({
       hasUrl: Boolean(app.url),
-      domainVerifiedAt: (app as { domain_verified_at?: string | null }).domain_verified_at ?? null,
+      domainVerifiedAt: verifiedAt.get(app.id) ?? null,
       healthCheckEnabled: Boolean((app as { health_check_enabled?: boolean }).health_check_enabled),
       healthCheckPath: (app as { health_check_path?: string | null }).health_check_path ?? null,
       hasActiveIngestKey: appOpenErrors > 0,

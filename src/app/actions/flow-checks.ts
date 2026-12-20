@@ -1,5 +1,6 @@
 "use server";
 
+import { getVerifiedAt } from "@/lib/domain-verification";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
@@ -169,7 +170,7 @@ export async function createFlowCheck(input: CreateFlowCheckInput): Promise<{
   // Verify app ownership + Level 2 domain verification
   const { data: app, error: appError } = await supabase
     .from("applications")
-    .select("id, url, domain_verified_at")
+    .select("id, url")
     .eq("id", input.applicationId)
     .eq("user_id", user.id)
     .single();
@@ -177,7 +178,7 @@ export async function createFlowCheck(input: CreateFlowCheckInput): Promise<{
   if (appError || !app) {
     return { success: false, error: "Application not found." };
   }
-  if (!app.domain_verified_at) {
+  if (!(await getVerifiedAt(supabase, [app.id])).has(app.id)) {
     return {
       success: false,
       error: "Verify your domain (Level 2) before creating a login flow check.",
