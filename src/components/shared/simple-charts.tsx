@@ -17,7 +17,9 @@ export function LatencyAreaChart({
   height?: number;
   className?: string;
 }) {
-  if (!data || data.length === 0) return null;
+  // Ignore broken values so one bad row can't turn the whole drawing into NaN.
+  data = (data || []).filter((d) => Number.isFinite(d.value));
+  if (data.length === 0) return null;
 
   const maxVal = Math.max(...data.map((d) => d.value), 10);
   const minVal = Math.min(...data.map((d) => d.value), 0);
@@ -29,14 +31,17 @@ export function LatencyAreaChart({
   const paddingY = 20;
 
   const points = data.map((d, i) => {
-    const x = (i / (data.length - 1)) * width;
+    // A single check has no "spread": put its dot in the middle (i / 0 would be NaN).
+    const x = data.length === 1 ? width / 2 : (i / (data.length - 1)) * width;
     const y = chartHeight - paddingY - ((d.value - minVal) / range) * (chartHeight - paddingY * 2);
     return { x, y, value: d.value, time: d.time };
   });
 
-  const pathD = points.reduce((acc, p, i) => {
-    return i === 0 ? `M ${p.x} ${p.y}` : `${acc} L ${p.x} ${p.y}`;
-  }, "");
+  // With one point, draw a flat line across at its level so the area still has a shape.
+  const pathD =
+    points.length === 1
+      ? `M 0 ${points[0].y} L ${width} ${points[0].y}`
+      : points.reduce((acc, p, i) => (i === 0 ? `M ${p.x} ${p.y}` : `${acc} L ${p.x} ${p.y}`), "");
 
   const areaD = `${pathD} L ${width} ${chartHeight} L 0 ${chartHeight} Z`;
 
