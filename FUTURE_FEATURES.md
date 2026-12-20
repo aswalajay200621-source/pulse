@@ -15,17 +15,21 @@ Planned features for PULSE after launch. Build order depends on user feedback.
 ## 2. Error tracking extras (Phase 1)
 - [ ] **User info on errors** – `Pulse.setUser({ id, email })` to see which user hit the error.
 - [ ] **Feedback widget** – a "Report a bug" button for end users.
-- [ ] **Page speed** – page load time and Core Web Vitals per page.
+- [x] **Page speed** – page load time and Core Web Vitals (LCP, INP, CLS, FCP, TTFB) per page. *(Done: browser SDK v1.1, Performance tab.)*
 
 ## 3. Performance (Phase 2)
-- [ ] **API & database timing** – how long each call takes; slowest list.
+- [x] **API timing (browser side)** – how long each fetch/XHR call takes, slowest list. *(Done.)*
+- [ ] **Server & database timing** – timings measured inside the server (needs server SDK hooks per framework).
 - [ ] **Tracing** – follow one request from browser → server → database.
-- [ ] **Performance tab** in the dashboard.
+- [x] **Performance tab** in the dashboard. *(Done: per-app tab, 24h/7d/30d.)*
+- [ ] **Performance for single-page app navigations** – today only the first page load is measured, not in-app route changes.
+- [ ] **Slow-page alerts** – alert when a page or API gets slower than a limit.
 
 ## 4. Heavy features (Phase 3)
 - [ ] **Session replay** – record only when an error happens (to save storage).
 - [ ] **Profiling** – find slow functions.
-- [ ] **More languages** – Python, then others (PULSE is JavaScript-only today).
+- [x] **Python SDK** – `pulse_sdk.py` (Django / Flask / FastAPI, threads, uncaught errors), in "Set up with AI". *(Done.)*
+- [ ] **More languages** – PHP, Go, Ruby, Java (same small-client approach).
 
 ## 5. Alerts & teams
 - [ ] **Slack / Discord alerts**.

@@ -28,6 +28,7 @@ export interface VerifyCheck {
 type Result<T> = { success: true; data: T } | { success: false; error: string };
 
 const BROWSER_FAMILIES = ["Chrome", "Chromium", "Firefox", "Safari", "Edge", "Opera"];
+const SERVER_FAMILIES = ["Node.js", "Python"];
 const MAX_HTML_BYTES = 500_000;
 
 async function getOwnedApp(applicationId: string) {
@@ -58,7 +59,7 @@ async function getPulseOrigin(): Promise<string> {
   return proto + "://" + host;
 }
 
-async function fetchText(url: string): Promise<{ status: number; text: string; poweredBy: string } | null> {
+async function fetchText(url: string): Promise<{ status: number; text: string; poweredBy: string; server: string; cookies: string } | null> {
   try {
     const res = await safeFetch(url, {
       headers: { "User-Agent": "PulseSetupCheck/1.0", Accept: "text/html,*/*" },
@@ -66,7 +67,13 @@ async function fetchText(url: string): Promise<{ status: number; text: string; p
       cache: "no-store",
     });
     const text = (await res.text()).slice(0, MAX_HTML_BYTES);
-    return { status: res.status, text, poweredBy: (res.headers.get("x-powered-by") || "").toLowerCase() };
+    return {
+      status: res.status,
+      text,
+      poweredBy: (res.headers.get("x-powered-by") || "").toLowerCase(),
+      server: (res.headers.get("server") || "").toLowerCase(),
+      cookies: (res.headers.get("set-cookie") || "").toLowerCase(),
+    };
   } catch {
     return null;
   }
@@ -119,6 +126,11 @@ export async function detectFramework(applicationId: string): Promise<Result<Det
     framework = html.includes("__NEXT_DATA__") ? "nextjs-pages" : "nextjs-app";
   } else if (page.poweredBy.includes("express")) {
     framework = "express";
+  } else if (
+    /gunicorn|uvicorn|hypercorn|waitress|werkzeug|daphne|wsgiserver|python/.test(page.server) ||
+    /csrftoken=|csrfmiddlewaretoken/.test(page.cookies + html)
+  ) {
+    framework = "python";
   } else if (/id=["']root["']/.test(html) && (/\/assets\/index-[\w-]+\.js/.test(html) || /\/static\/js\/main\.[\w]+\.js/.test(html))) {
     framework = "react";
   }
@@ -178,7 +190,7 @@ export async function verifySetup(applicationId: string): Promise<Result<VerifyC
   });
 
   // 3. Health route (also asks it to send a server test event)
-  const nodeBefore = await countEvents(["Node.js"]);
+  const nodeBefore = await countEvents(SERVER_FAMILIES);
   const health = await fetchText(appOrigin + "/api/health?pulse_verify=1");
   const healthOk = !!health && health.status >= 200 && health.status < 300;
   checks.push({
@@ -197,7 +209,7 @@ export async function verifySetup(applicationId: string): Promise<Result<VerifyC
   if (nodeCount === 0 && healthOk) {
     for (let i = 0; i < 3 && nodeCount === 0; i++) {
       await new Promise((r) => setTimeout(r, 2000));
-      nodeCount = await countEvents(["Node.js"]);
+      nodeCount = await countEvents(SERVER_FAMILIES);
     }
   }
   checks.push({

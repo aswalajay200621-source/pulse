@@ -7,6 +7,7 @@ import { getApplicationById, updateApplication, deleteApplication } from "@/app/
 import { probeApplicationNow } from "@/app/actions/monitoring";
 import { DeepScanTab } from "@/components/security/deep-scan-tab";
 import { ErrorReportingTab } from "@/components/code-health/error-reporting-tab";
+import { PerformanceTab } from "@/components/code-health/performance-tab";
 import { HealthCheckTab } from "@/components/code-health/health-check-tab";
 import { CodeHealthCard } from "@/components/code-health/code-health-card";
 import { HealthScoreCard } from "@/components/code-health/health-score-card";
@@ -36,13 +37,14 @@ function GithubIcon({ className }: { className?: string }) {
   );
 }
 
-type TabId = "overview" | "deep-scan" | "errors" | "health-check" | "heartbeat" | "status-page" | "protection";
+type TabId = "overview" | "deep-scan" | "errors" | "performance" | "health-check" | "heartbeat" | "status-page" | "protection";
 
 const TABS: { id: TabId; label: string }[] = [
   { id: "overview", label: "Overview" },
   { id: "protection", label: "Protection" },
   { id: "deep-scan", label: "Deep Scan" },
   { id: "errors", label: "Errors" },
+  { id: "performance", label: "Performance" },
   { id: "health-check", label: "Health Check" },
   { id: "heartbeat", label: "Heartbeat" },
   { id: "status-page", label: "Status Page" },
@@ -190,6 +192,10 @@ export default function ApplicationDetailsPage() {
 
       {activeTab === "errors" && (
         <ErrorReportingTab applicationId={appId} applicationUrl={appUrl} />
+      )}
+
+      {activeTab === "performance" && (
+        <PerformanceTab applicationId={appId} />
       )}
 
       {activeTab === "health-check" && (

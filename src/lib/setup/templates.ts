@@ -6,13 +6,14 @@
  * strings here and never depends on what the user's toolchain supports.
  */
 
-export type Framework = "nextjs-app" | "nextjs-pages" | "react" | "express" | "html";
+export type Framework = "nextjs-app" | "nextjs-pages" | "react" | "express" | "python" | "html";
 
 export const FRAMEWORKS: { id: Framework; label: string; hint: string }[] = [
   { id: "nextjs-app", label: "Next.js (App Router)", hint: "Has an app/ folder. Next.js 15+ for server errors." },
   { id: "nextjs-pages", label: "Next.js (Pages Router)", hint: "Has a pages/ folder. Next.js 15+ for server errors." },
   { id: "react", label: "React (Vite / Create React App)", hint: "Browser errors only." },
   { id: "express", label: "Node.js / Express", hint: "Server errors, plus browser errors if it serves pages." },
+  { id: "python", label: "Python (Django / Flask / FastAPI)", hint: "Server errors, plus browser errors if it serves pages." },
   { id: "html", label: "Any other website", hint: "One script tag. Browser errors only." },
 ];
 
@@ -25,7 +26,7 @@ export interface SetupStep {
   /** Where the code goes, in plain words */
   where: string;
   code: string;
-  lang: "tsx" | "ts" | "js" | "html";
+  lang: "tsx" | "ts" | "js" | "html" | "py" | "bash";
 }
 
 export interface SetupOptions {
@@ -230,6 +231,50 @@ app.get("/api/health", async (req, res) => {
 // After ALL routes, before any other error handler:
 app.use(pulse.errorHandler);`;
 
+const PY_DOWNLOAD = `curl -o pulse_sdk.py __PULSE_ORIGIN__/sdk/v1/pulse_sdk.py`;
+
+const PY_INIT = `import pulse_sdk
+
+# The key is a public ingest key: it can only send error reports.
+pulse_sdk.init(key="__PULSE_KEY__", endpoint_origin="__PULSE_ORIGIN__")
+
+# Then ONE of these, for the framework this project uses:
+# Flask   (after app = Flask(__name__)):  pulse_sdk.init_flask(app)
+# FastAPI (after app = FastAPI()):        app.add_middleware(pulse_sdk.ASGIMiddleware)
+# Django  (in settings.py):               MIDDLEWARE += ["pulse_sdk.DjangoMiddleware"]
+`;
+
+const PY_HEALTH = `# Pulse "Verify setup" calls /api/health?pulse_verify=1 to check server error reporting.
+# Use the version for this project's framework.
+
+# Flask
+@app.get("/api/health")
+def pulse_health():
+    from flask import request
+    if request.args.get("pulse_verify") == "1":
+        pulse_sdk.verify_from_health()
+    return {"status": "ok"}
+
+# FastAPI
+@app.get("/api/health")
+def pulse_health(pulse_verify: str = ""):
+    if pulse_verify == "1":
+        pulse_sdk.verify_from_health()
+    return {"status": "ok"}
+
+# Django (urls.py)
+from django.http import JsonResponse
+from django.urls import path
+import pulse_sdk
+
+def pulse_health(request):
+    if request.GET.get("pulse_verify") == "1":
+        pulse_sdk.verify_from_health()
+    return JsonResponse({"status": "ok"})
+
+urlpatterns += [path("api/health", pulse_health)]
+`;
+
 export function buildSetupSteps(framework: Framework, o: SetupOptions): SetupStep[] {
   let steps: SetupStep[];
   switch (framework) {
@@ -261,6 +306,14 @@ export function buildSetupSteps(framework: Framework, o: SetupOptions): SetupSte
         { title: "Browser errors (only if this server serves HTML pages)", where: "Every HTML page or the main template, inside <head>", code: HTML_SCRIPT, lang: "html" },
       ];
       break;
+    case "python":
+      steps = [
+        { title: "Download the Pulse Python file", where: "Run in the project folder that has your app code (next to manage.py, app.py or main.py)", code: PY_DOWNLOAD, lang: "bash" },
+        { title: "Server errors", where: "Where the app starts: Django settings.py, or the file that creates the Flask / FastAPI app", code: PY_INIT, lang: "py" },
+        { title: "Health check", where: "With your other routes (Django: urls.py)", code: PY_HEALTH, lang: "py" },
+        { title: "Browser errors (only if this app serves HTML pages)", where: "The base template, inside <head>", code: HTML_SCRIPT, lang: "html" },
+      ];
+      break;
     case "html":
     default:
       steps = [
@@ -282,6 +335,9 @@ export function buildSetupPrompt(framework: Framework, o: SetupOptions): string 
     "- You may only: adjust relative import paths if the folders differ, and merge into a file that already exists instead of replacing it.",
     "- If a file already exists (for example instrumentation.ts or an /api/health route), add the Pulse lines to it and keep everything else.",
     "- Do not install any packages. Do not change the key.",
+    ...(framework === "python"
+      ? ["- Some steps show Flask, FastAPI and Django versions: use only the one for this project's framework.", "- If curl is not available, download the file from the same URL another way. Do not write it yourself."]
+      : []),
     "- When done, list every file you created or changed.",
     "",
   ];
