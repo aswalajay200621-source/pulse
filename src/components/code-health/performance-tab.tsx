@@ -123,7 +123,7 @@ export function PerformanceTab({ applicationId }: { applicationId: string }) {
               );
             })}
           </div>
-          <p className="text-[11px] text-muted-foreground">{data.overview.views.toLocaleString()} page loads measured.</p>
+          <p className="text-[11px] text-muted-foreground">{data.overview.views.toLocaleString()} page {data.overview.views === 1 ? "load" : "loads"} measured.</p>
 
           <Card>
             <CardHeader className="pb-2">

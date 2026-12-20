@@ -312,6 +312,20 @@ async function buildSnapshot(
     symbolicated: boolean | null;
   }>;
   const latest = list[0];
+
+  // The stored count_24h only changes when a new error arrives, so it never goes down.
+  // Count the real last-24h events instead (0 if the group wasn't seen in the last day).
+  const dayAgoMs = Date.now() - 24 * 60 * 60 * 1000;
+  let count24h = 0;
+  if (group.last_seen && new Date(group.last_seen).getTime() >= dayAgoMs) {
+    const { count } = await supabase
+      .from("error_events")
+      .select("id", { count: "exact", head: true })
+      .eq("group_id", groupId)
+      .eq("user_id", userId)
+      .gte("occurred_at", new Date(dayAgoMs).toISOString());
+    count24h = count ?? group.count_24h ?? 0;
+  }
   const browsers = Array.from(new Set(list.map((e) => e.user_agent_family).filter((v): v is string => !!v))).slice(0, 6);
 
   return {
@@ -320,7 +334,7 @@ async function buildSnapshot(
     snapshot: {
       title: group.title,
       countTotal: group.count_total ?? 0,
-      count24h: group.count_24h ?? 0,
+      count24h,
       firstSeen: group.first_seen ?? null,
       lastSeen: group.last_seen ?? null,
       route: group.last_route ?? null,
