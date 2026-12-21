@@ -335,7 +335,7 @@ export function FlowCheckSection({
                 className="mt-0.5"
               />
               <span>
-                I authorize Pulse to send this login request to my app every 30 minutes
+                I authorize Pulse to send this login request to my app about every 30 minutes
               </span>
             </label>
           </div>

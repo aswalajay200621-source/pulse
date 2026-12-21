@@ -12,29 +12,26 @@ import {
   deleteHeartbeatMonitor,
   type HeartbeatMonitorRecord,
 } from "@/app/actions/heartbeat";
+import { heartbeatState } from "@/lib/monitoring/heartbeat-state";
 import { Activity, Copy, RefreshCw, Trash2, Pause, Play, AlertCircle } from "lucide-react";
 
-function computeMonitorState(m: HeartbeatMonitorRecord): {
-  label: "Waiting for first ping" | "Healthy" | "Late" | "Missed" | "Paused";
-  color: string;
-  nextExpected: string | null;
-} {
-  if (m.status === "paused") {
-    return { label: "Paused", color: "text-muted-foreground", nextExpected: null };
-  }
-  if (!m.last_ping_at) {
-    return { label: "Waiting for first ping", color: "text-amber-500", nextExpected: null };
-  }
-  const lastMs = new Date(m.last_ping_at).getTime();
-  const intervalMs = m.expected_interval_minutes * 60_000;
-  const graceMs = m.grace_minutes * 60_000;
-  const nextMs = lastMs + intervalMs;
-  const now = Date.now();
-  const nextExpected = new Date(nextMs).toLocaleString();
+const STATE_STYLE = {
+  paused: { label: "Paused", color: "text-muted-foreground" },
+  waiting: { label: "Waiting for first ping", color: "text-amber-500" },
+  healthy: { label: "Healthy", color: "text-emerald-500" },
+  late: { label: "Late", color: "text-amber-500" },
+  missed: { label: "Missed", color: "text-red-500" },
+} as const;
 
-  if (now <= nextMs) return { label: "Healthy", color: "text-emerald-500", nextExpected };
-  if (now <= nextMs + graceMs) return { label: "Late", color: "text-amber-500", nextExpected };
-  return { label: "Missed", color: "text-red-500", nextExpected };
+function computeMonitorState(m: HeartbeatMonitorRecord): { label: string; color: string; nextExpected: string | null } {
+  const state = heartbeatState(m);
+  const { label, color } = STATE_STYLE[state];
+  if (state === "paused" || state === "waiting" || !m.last_ping_at) {
+    // Resumed after a pause: it has pinged before, so it's the next ping we wait for
+    return { label: m.last_ping_at && state === "waiting" ? "Waiting for next ping" : label, color, nextExpected: null };
+  }
+  const nextMs = new Date(m.last_ping_at).getTime() + m.expected_interval_minutes * 60_000;
+  return { label, color, nextExpected: new Date(nextMs).toLocaleString() };
 }
 
 export function HeartbeatTab({ applicationId }: { applicationId: string }) {
@@ -91,7 +88,7 @@ export function HeartbeatTab({ applicationId }: { applicationId: string }) {
             Heartbeat Monitors
           </CardTitle>
           <CardDescription className="text-xs">
-            Use this to know if a scheduled job or background worker stops running. Your job pings a link each time it runs. If a ping is late, PULSE alerts you.
+            Use this to know if a scheduled job or background worker stops running. Your job pings a link each time it runs. If a ping doesn't arrive in time (interval plus grace), PULSE alerts you, usually within 10 minutes. You also hear when it starts again.
           </CardDescription>
         </CardHeader>
         <CardContent>

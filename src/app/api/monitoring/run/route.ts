@@ -7,6 +7,8 @@ import {
 } from "@/lib/monitoring/engine";
 import { runHealthCheck, recordHealthCheckResult } from "@/lib/monitoring/health-check";
 import { getActiveMaintenance } from "@/lib/monitoring/maintenance";
+import { checkMissedHeartbeats } from "@/lib/monitoring/heartbeats";
+import { runDueFlowChecks } from "@/lib/flow-checks/run";
 import type { ApplicationRecord } from "@/lib/supabase/types";
 
 export const dynamic = "force-dynamic";
@@ -88,6 +90,13 @@ export async function POST(request: NextRequest) {
 
     // Apps in a maintenance window are skipped: no checks, so no alerts and no effect on uptime
     const maintenance = await getActiveMaintenance(supabaseAdmin);
+
+    // Heartbeats and login checks run alongside the uptime checks and can't break them
+    const extras = Promise.allSettled([
+      checkMissedHeartbeats(supabaseAdmin, maintenance),
+      runDueFlowChecks(supabaseAdmin, maintenance),
+    ]);
+
     const allApps = (apps || []) as ApplicationRecord[];
     const enabledApps = allApps.filter((a) => !maintenance.has(`${a.id}:${a.user_id}`));
     let succeededCount = 0;
@@ -123,6 +132,11 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    const [heartbeats, flows] = await extras;
+    for (const r of [heartbeats, flows]) {
+      if (r.status === "rejected") console.error("[Monitoring] Extra check failed:", r.reason);
+    }
+
     // 4. Mark job completed
     await supabaseAdmin
       .from("monitoring_jobs")
@@ -141,6 +155,8 @@ export async function POST(request: NextRequest) {
       idempotencyKey,
       totalApps: enabledApps.length,
       inMaintenance: allApps.length - enabledApps.length,
+      missedHeartbeats: heartbeats.status === "fulfilled" ? heartbeats.value : null,
+      flowChecks: flows.status === "fulfilled" ? flows.value.processed : null,
       succeededCount,
       failedCount,
     });

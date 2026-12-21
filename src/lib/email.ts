@@ -49,6 +49,7 @@ export async function sendEmail(
       method: "POST",
       headers: getBrevoHeaders(),
       body: JSON.stringify(body),
+      signal: AbortSignal.timeout(8000),
     });
 
     if (!res.ok) {
@@ -73,12 +74,18 @@ export function buildAlertEmail(opts: {
   severity: string;
   findings: string[];
   dashboardUrl: string;
+  /** Replaces the default "Security Alert" heading. HTML: escape it first. */
+  heading?: string;
+  /** Replaces the default "new security findings" line. Empty hides it. */
+  intro?: string;
 }) {
   const severityColor =
     opts.severity === "critical"
       ? "#dc2626"
       : opts.severity === "high"
         ? "#ea580c"
+        : opts.heading && opts.severity === "low"
+          ? "#16a34a"
         : "#ca8a04";
 
   const findingsList = opts.findings
@@ -93,11 +100,11 @@ export function buildAlertEmail(opts: {
   <div style="max-width:600px;margin:40px auto;background:#1e293b;border-radius:12px;overflow:hidden;">
     <div style="background:${severityColor};padding:20px 32px;">
       <h1 style="margin:0;font-size:20px;color:#fff;">
-        🚨 ${opts.severity.toUpperCase()} Security Alert — ${opts.appName}
+        ${opts.heading ?? `🚨 ${opts.severity.toUpperCase()} Security Alert — ${opts.appName}`}
       </h1>
     </div>
     <div style="padding:32px;">
-      <p style="margin-top:0;">Pulse detected new security findings for <strong>${opts.appName}</strong>:</p>
+      <p style="margin-top:0;">${opts.intro ?? `Pulse detected new security findings for <strong>${opts.appName}</strong>:`}</p>
       <ul style="padding-left:20px;line-height:1.8;">
         ${findingsList}
       </ul>
@@ -108,8 +115,8 @@ export function buildAlertEmail(opts: {
         </a>
       </div>
       <p style="margin-top:28px;font-size:12px;color:#94a3b8;">
-        You are receiving this because you have security alerts enabled in Pulse.<br/>
-        Pulse · <a href="${opts.dashboardUrl}/settings" style="color:#60a5fa;">Manage notifications</a>
+        You are receiving this because alert emails are on in Pulse.<br/>
+        Pulse · <a href="${opts.dashboardUrl.split("/dashboard")[0]}/dashboard/settings" style="color:#60a5fa;">Manage notifications</a>
       </p>
     </div>
   </div>
