@@ -28,7 +28,7 @@ export interface VerifyCheck {
 type Result<T> = { success: true; data: T } | { success: false; error: string };
 
 const BROWSER_FAMILIES = ["Chrome", "Chromium", "Firefox", "Safari", "Edge", "Opera"];
-const SERVER_FAMILIES = ["Node.js", "Python"];
+const SERVER_FAMILIES = ["Node.js", "Python", "PHP"];
 const MAX_HTML_BYTES = 500_000;
 
 async function getOwnedApp(applicationId: string) {
@@ -131,6 +131,8 @@ export async function detectFramework(applicationId: string): Promise<Result<Det
     /csrftoken=|csrfmiddlewaretoken/.test(page.cookies + html)
   ) {
     framework = "python";
+  } else if (page.poweredBy.includes("php") || /phpsessid=|laravel_session=/i.test(page.cookies) || html.includes("/wp-content/")) {
+    framework = "php";
   } else if (/id=["']root["']/.test(html) && (/\/assets\/index-[\w-]+\.js/.test(html) || /\/static\/js\/main\.[\w]+\.js/.test(html))) {
     framework = "react";
   }

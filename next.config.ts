@@ -40,6 +40,9 @@ const common = [
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  async redirects() {
+    return [{ source: "/signup", destination: "/register", permanent: true }];
+  },
   async rewrites() {
     // Versioned SDK URLs: /sdk/v1/pulse.js always serves the latest v1 build.
     // A breaking change ships as /sdk/v2/ so existing sites never break.

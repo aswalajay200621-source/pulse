@@ -6,7 +6,7 @@
  * strings here and never depends on what the user's toolchain supports.
  */
 
-export type Framework = "nextjs-app" | "nextjs-pages" | "react" | "express" | "python" | "html";
+export type Framework = "nextjs-app" | "nextjs-pages" | "react" | "express" | "python" | "php" | "html";
 
 export const FRAMEWORKS: { id: Framework; label: string; hint: string }[] = [
   { id: "nextjs-app", label: "Next.js (App Router)", hint: "Has an app/ folder. Next.js 15+ for server errors." },
@@ -14,6 +14,7 @@ export const FRAMEWORKS: { id: Framework; label: string; hint: string }[] = [
   { id: "react", label: "React (Vite / Create React App)", hint: "Browser errors only." },
   { id: "express", label: "Node.js / Express", hint: "Server errors, plus browser errors if it serves pages." },
   { id: "python", label: "Python (Django / Flask / FastAPI)", hint: "Server errors, plus browser errors if it serves pages." },
+  { id: "php", label: "PHP / Laravel", hint: "Server errors, plus browser errors if it serves pages." },
   { id: "html", label: "Any other website", hint: "One script tag. Browser errors only." },
 ];
 
@@ -26,7 +27,7 @@ export interface SetupStep {
   /** Where the code goes, in plain words */
   where: string;
   code: string;
-  lang: "tsx" | "ts" | "js" | "html" | "py" | "bash";
+  lang: "tsx" | "ts" | "js" | "html" | "py" | "php" | "bash";
 }
 
 export interface SetupOptions {
@@ -275,6 +276,39 @@ def pulse_health(request):
 urlpatterns += [path("api/health", pulse_health)]
 `;
 
+const PHP_DOWNLOAD = `curl -o pulse_sdk.php __PULSE_ORIGIN__/sdk/v1/pulse_sdk_php.txt`;
+
+const PHP_INIT = `// The key is a public ingest key: it can only send error reports.
+require_once __DIR__ . '/pulse_sdk.php';
+Pulse::init(['key' => '__PULSE_KEY__', 'endpoint_origin' => '__PULSE_ORIGIN__']);
+
+// Laravel only: put the two lines above at the top of bootstrap/app.php (use
+// dirname(__DIR__) . '/pulse_sdk.php' for the path), and add this inside withExceptions():
+// $exceptions->report(function (\\Throwable $e) { Pulse::captureException($e); });
+`;
+
+const PHP_HEALTH = `<?php
+// Pulse "Verify setup" calls /api/health?pulse_verify=1 to check server error reporting.
+// Use the version for this project.
+
+// Plain PHP: new file api/health/index.php
+require_once __DIR__ . '/../../pulse_sdk.php';
+Pulse::init(['key' => '__PULSE_KEY__', 'endpoint_origin' => '__PULSE_ORIGIN__']);
+if (($_GET['pulse_verify'] ?? '') === '1') {
+    Pulse::verifyFromHealth();
+}
+header('Content-Type: application/json');
+echo json_encode(['status' => 'ok']);
+
+// Laravel: add to routes/web.php
+Route::get('/api/health', function () {
+    if (request('pulse_verify') === '1') {
+        Pulse::verifyFromHealth();
+    }
+    return response()->json(['status' => 'ok']);
+});
+`;
+
 export function buildSetupSteps(framework: Framework, o: SetupOptions): SetupStep[] {
   let steps: SetupStep[];
   switch (framework) {
@@ -314,6 +348,14 @@ export function buildSetupSteps(framework: Framework, o: SetupOptions): SetupSte
         { title: "Browser errors (only if this app serves HTML pages)", where: "The base template, inside <head>", code: HTML_SCRIPT, lang: "html" },
       ];
       break;
+    case "php":
+      steps = [
+        { title: "Download the Pulse PHP file", where: "Run in the project folder (next to index.php; Laravel: next to artisan)", code: PHP_DOWNLOAD, lang: "bash" },
+        { title: "Server errors", where: "Top of the file every request goes through (usually index.php), or bootstrap/app.php in Laravel", code: PHP_INIT, lang: "php" },
+        { title: "Health check", where: "Plain PHP: new file api/health/index.php. Laravel: routes/web.php", code: PHP_HEALTH, lang: "php" },
+        { title: "Browser errors (only if this app serves HTML pages)", where: "The shared header or layout template, inside <head>", code: HTML_SCRIPT, lang: "html" },
+      ];
+      break;
     case "html":
     default:
       steps = [
@@ -337,6 +379,9 @@ export function buildSetupPrompt(framework: Framework, o: SetupOptions): string 
     "- Do not install any packages. Do not change the key.",
     ...(framework === "python"
       ? ["- Some steps show Flask, FastAPI and Django versions: use only the one for this project's framework.", "- If curl is not available, download the file from the same URL another way. Do not write it yourself."]
+      : []),
+    ...(framework === "php"
+      ? ["- Some steps show plain PHP and Laravel versions: use only the one for this project.", "- If curl is not available, download the file from the same URL another way. Do not write it yourself."]
       : []),
     "- When done, list every file you created or changed.",
     "",

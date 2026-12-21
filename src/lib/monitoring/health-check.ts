@@ -9,6 +9,7 @@
 import { validateApplicationUrl } from "@/lib/security/url-validator";
 import { scrubString } from "@/lib/errors/scrubber";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { createAlert } from "@/lib/alerts/create";
 
 export interface HealthCheckResult {
   status: "healthy" | "unhealthy" | "timeout" | "error";
@@ -174,7 +175,7 @@ export async function recordHealthCheckResult(
           .update({ status: "resolved", resolved_at: new Date().toISOString() })
           .eq("id", openIncident.id);
 
-        await supabaseAdmin.from("alerts").insert({
+        await createAlert(supabaseAdmin, {
           user_id: userId,
           application_id: applicationId,
           severity: "low",
@@ -209,7 +210,7 @@ export async function recordHealthCheckResult(
       });
 
       if (!incErr) {
-        await supabaseAdmin.from("alerts").insert({
+        await createAlert(supabaseAdmin, {
           user_id: userId,
           application_id: applicationId,
           severity: "high",

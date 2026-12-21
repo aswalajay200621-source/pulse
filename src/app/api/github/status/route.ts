@@ -3,6 +3,7 @@ import crypto from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { fetchRepoStatus } from "@/lib/github/build-status";
 import { isGitHubAppConfigured } from "@/lib/github/app";
+import { createAlert } from "@/lib/alerts/create";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -131,7 +132,7 @@ async function handleRepoAlerts(
     const prevBuildOk = !failConclusions.includes(existing?.last_run_conclusion || "none");
     const lastBuildAlert = existing?.build_alerted_at;
     if (buildFailed && prevBuildOk && (!lastBuildAlert || lastBuildAlert < dayAgo)) {
-      await supabaseAdmin.from("alerts").insert({
+      await createAlert(supabaseAdmin, {
         user_id: repo.user_id,
         application_id: repo.application_id,
         severity: "high",
@@ -145,7 +146,7 @@ async function handleRepoAlerts(
 
     // Build recovery
     if (!buildFailed && failConclusions.includes(existing?.last_run_conclusion || "")) {
-      await supabaseAdmin.from("alerts").insert({
+      await createAlert(supabaseAdmin, {
         user_id: repo.user_id,
         application_id: repo.application_id,
         severity: "low",
@@ -159,7 +160,7 @@ async function handleRepoAlerts(
     const prevDeployOk = !failDeploys.includes(existing?.last_deploy_state || "");
     const lastDeployAlert = existing?.deploy_alerted_at;
     if (deployFailed && prevDeployOk && (!lastDeployAlert || lastDeployAlert < dayAgo)) {
-      await supabaseAdmin.from("alerts").insert({
+      await createAlert(supabaseAdmin, {
         user_id: repo.user_id,
         application_id: repo.application_id,
         severity: "high",
@@ -175,7 +176,7 @@ async function handleRepoAlerts(
     const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
     const lastNoTestsAlert = existing?.no_tests_alerted_at;
     if (!statusData.testsPresent && (!lastNoTestsAlert || lastNoTestsAlert < weekAgo)) {
-      await supabaseAdmin.from("alerts").insert({
+      await createAlert(supabaseAdmin, {
         user_id: repo.user_id,
         application_id: repo.application_id,
         severity: "medium",

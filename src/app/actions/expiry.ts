@@ -13,6 +13,7 @@ import type {
   ExpiryCategory,
   ExpiryItemRecord,
 } from "@/lib/supabase/types";
+import { createAlert } from "@/lib/alerts/create";
 
 export async function getExpiryOverviewData(): Promise<{
   items?: ExpiryItemRecord[];
@@ -301,7 +302,7 @@ async function maybeRecordReminder(
   });
 
   if (!error && item.application_id) {
-    await supabase.from("alerts").insert({
+    await createAlert(supabase, {
       user_id: userId,
       application_id: item.application_id,
       severity: threshold === "expired" || threshold === "1d" ? "critical" : "medium",

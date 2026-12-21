@@ -1,0 +1,413 @@
+<?php
+/**
+ * Pulse PHP SDK v1.0.0 - server-side error reporting. PHP 7.4+, no dependencies.
+ *
+ * Download it into your project:
+ *     curl -o pulse_sdk.php https://pulse-woad-nine.vercel.app/sdk/v1/pulse_sdk_php.txt
+ *
+ * Basic use (first lines of index.php, or wherever your app starts):
+ *     require_once __DIR__ . '/pulse_sdk.php';
+ *     Pulse::init(['key' => 'pk_...', 'release' => '1.4.2', 'environment' => 'production']);
+ *
+ * Uncaught exceptions and fatal errors are then reported automatically.
+ * For errors you catch yourself:
+ *     try { ... } catch (\Throwable $e) { Pulse::captureException($e); }
+ *
+ * Laravel (bootstrap/app.php, inside withExceptions):
+ *     $exceptions->report(function (\Throwable $e) { Pulse::captureException($e); });
+ *
+ * Check setup:
+ *     PULSE_INGEST_KEY=pk_... php pulse_sdk.php --verify
+ *
+ * The key (pk_) can only send error reports. Pulse removes emails, tokens and other secrets
+ * before storing. Function arguments, request bodies, headers and cookies are never sent.
+ */
+
+if (!class_exists('Pulse', false)) {
+
+final class Pulse
+{
+    const VERSION = '1.0.0';
+    const DEFAULT_ORIGIN = 'https://pulse-woad-nine.vercel.app';
+    const MAX_CRUMBS = 30;
+    const MAX_PER_REQUEST = 10;
+    const CONTEXT_FRAMES = 5;
+    const FATAL = [E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR, E_USER_ERROR];
+
+    /** @var array|null */
+    private static $cfg = null;
+    /** @var array */
+    private static $crumbs = [];
+    /** @var array */
+    private static $pending = [];
+    /** @var array */
+    private static $seen = [];
+    /** @var int */
+    private static $sent = 0;
+    /** @var bool */
+    private static $hooked = false;
+    /** @var string|null Freed on out-of-memory errors so there is room to report them */
+    private static $reserve = null;
+
+    /**
+     * Options: key, release, environment, endpoint_origin, capture_unhandled (default true),
+     * before_send (callable: return the changed payload, or null to drop it).
+     */
+    public static function init(array $options = []): void
+    {
+        $key = $options['key'] ?? (self::env('PULSE_INGEST_KEY') ?? self::env('PULSE_KEY'));
+        if (!$key) {
+            error_log('[Pulse] init() needs a key (pk_...)');
+            return;
+        }
+        $origin = $options['endpoint_origin'] ?? (self::env('PULSE_ENDPOINT') ?? self::DEFAULT_ORIGIN);
+        $release = $options['release'] ?? self::env('PULSE_RELEASE');
+        $environment = $options['environment'] ?? self::env('PULSE_ENVIRONMENT');
+        self::$cfg = [
+            'key' => trim((string) $key),
+            'endpoint' => rtrim((string) $origin, '/') . '/api/ingest/error',
+            'release' => $release !== null ? self::cut((string) $release, 100) : null,
+            'environment' => $environment !== null ? self::cut((string) $environment, 40) : null,
+            'before_send' => $options['before_send'] ?? null,
+        ];
+        if (!self::$hooked) {
+            self::$hooked = true;
+            self::$reserve = str_repeat('x', 65536);
+            if ($options['capture_unhandled'] ?? true) {
+                self::installHandlers();
+            }
+            register_shutdown_function([self::class, 'flush']);
+        }
+    }
+
+    public static function addBreadcrumb(string $type, string $message, string $level = 'info'): void
+    {
+        self::$crumbs[] = [
+            't' => (int) round(microtime(true) * 1000),
+            'type' => self::cut($type, 20),
+            'message' => self::cut($message, 300),
+            'level' => in_array($level, ['info', 'warning', 'error'], true) ? $level : 'info',
+        ];
+        if (count(self::$crumbs) > self::MAX_CRUMBS) {
+            array_shift(self::$crumbs);
+        }
+    }
+
+    /** Report an exception. Never throws. It is sent when the request ends (or on flush()). */
+    public static function captureException(\Throwable $error, ?string $route = null, bool $handled = true): void
+    {
+        try {
+            $name = self::className($error);
+            $message = $error->getMessage() !== '' ? $error->getMessage() : $name;
+            self::enqueue($name, $message, self::formatStack($error), $route, $handled);
+        } catch (\Throwable $e) {
+            // Error reporting must never break the app
+        }
+    }
+
+    public static function captureMessage(string $message, ?string $route = null): void
+    {
+        try {
+            self::enqueue('Message', $message, 'Message: ' . self::cut($message, 200), $route, true);
+        } catch (\Throwable $e) {
+        }
+    }
+
+    /**
+     * For your /api/health route: when Pulse's "Verify setup" calls it with ?pulse_verify=1,
+     * send one test event (at most once a minute, no alert emails).
+     */
+    public static function verifyFromHealth(): void
+    {
+        if (self::$cfg === null) {
+            return;
+        }
+        $marker = sys_get_temp_dir() . '/pulse_verify_' . md5(self::$cfg['key']);
+        $last = @filemtime($marker);
+        if ($last !== false && time() - $last < 60) {
+            return;
+        }
+        @touch($marker);
+        self::post(self::payload('PulseVerify', 'Pulse server setup verified', 'PulseVerify: Pulse server setup verified', '/api/health', true) + ['isTest' => true]);
+    }
+
+    /** Send everything waiting. Runs by itself at the end of each request. */
+    public static function flush(): void
+    {
+        if (!self::$pending) {
+            return;
+        }
+        // With PHP-FPM, let the visitor's response finish first so Pulse never slows the page down
+        if (function_exists('fastcgi_finish_request')) {
+            @fastcgi_finish_request();
+        }
+        $queue = self::$pending;
+        self::$pending = [];
+        foreach ($queue as $payload) {
+            // If Pulse can't be reached, stop: waiting for each one would hold up the worker
+            if (self::post($payload) === null) {
+                break;
+            }
+        }
+    }
+
+    // -----------------------------------------------------------------------
+    // Automatic capture
+    // -----------------------------------------------------------------------
+
+    private static function installHandlers(): void
+    {
+        $previous = set_exception_handler(null);
+        restore_exception_handler();
+        set_exception_handler(function (\Throwable $e) use ($previous) {
+            self::captureException($e, null, false);
+            if ($previous) {
+                $previous($e);
+                return;
+            }
+            // Behave as PHP does without a handler: log it, answer 500, exit code 255
+            error_log('PHP Fatal error:  Uncaught ' . $e);
+            if (PHP_SAPI !== 'cli' && !headers_sent()) {
+                http_response_code(500);
+            }
+            if (filter_var(ini_get('display_errors'), FILTER_VALIDATE_BOOLEAN)) {
+                echo 'PHP Fatal error:  Uncaught ' . (PHP_SAPI === 'cli' ? $e : htmlspecialchars((string) $e)) . PHP_EOL;
+            }
+            exit(255);
+        });
+
+        // Fatal errors (out of memory, parse errors) never reach an exception handler
+        register_shutdown_function(function () {
+            self::$reserve = null;
+            $err = error_get_last();
+            if (!$err || !in_array($err['type'], self::FATAL, true)) {
+                return;
+            }
+            $message = explode("\n", $err['message'])[0];
+            if (strpos($message, 'Uncaught ') === 0) {
+                return; // already reported as an exception
+            }
+            $stack = 'FatalError: ' . $message . "\n    at {main} (" . self::shortPath($err['file']) . ':' . $err['line'] . ')';
+            self::enqueue('FatalError', $message, $stack, null, false);
+        });
+    }
+
+    // -----------------------------------------------------------------------
+    // Building the report
+    // -----------------------------------------------------------------------
+
+    private static function enqueue(string $name, string $message, string $stack, ?string $route, bool $handled): void
+    {
+        if (self::$cfg === null || self::$sent >= self::MAX_PER_REQUEST) {
+            return;
+        }
+        $signature = md5($name . '|' . $message . '|' . substr($stack, 0, 300));
+        if (isset(self::$seen[$signature])) {
+            return;
+        }
+        $payload = self::payload($name, $message, $stack, $route, $handled);
+        if (is_callable(self::$cfg['before_send'])) {
+            try {
+                $payload = call_user_func(self::$cfg['before_send'], $payload);
+            } catch (\Throwable $e) {
+                // keep the original payload
+            }
+            if (!is_array($payload)) {
+                return;
+            }
+        }
+        self::$seen[$signature] = true;
+        self::$sent++;
+        self::$pending[] = $payload;
+    }
+
+    private static function payload(string $name, string $message, string $stack, ?string $route, bool $handled): array
+    {
+        return array_filter([
+            'name' => self::cut($name, 200),
+            'message' => self::cut($message, 1000),
+            'stack' => self::cut($stack, 10000),
+            'route' => self::cut($route ?? self::currentRoute(), 500),
+            'release' => self::$cfg['release'],
+            'environment' => self::$cfg['environment'],
+            'userAgent' => 'php/' . PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION,
+            'breadcrumbs' => self::$crumbs,
+            'handled' => $handled,
+            'sdk' => 'pulse-php/' . self::VERSION,
+        ], function ($v) {
+            return $v !== null;
+        });
+    }
+
+    private static function currentRoute(): string
+    {
+        if (PHP_SAPI === 'cli' || empty($_SERVER['REQUEST_URI'])) {
+            return '/server';
+        }
+        // The path only: query strings can hold tokens and personal data
+        return explode('?', (string) $_SERVER['REQUEST_URI'], 2)[0];
+    }
+
+    /** Newest frame first, "at func (file.php:line)", so Pulse groups PHP errors like the others. */
+    private static function formatStack(\Throwable $error): string
+    {
+        $lines = [self::className($error) . ': ' . $error->getMessage()];
+        $file = $error->getFile();
+        $line = $error->getLine();
+        $shown = 0;
+        $trace = $error->getTrace();
+        for ($i = 0; $i <= count($trace); $i++) {
+            $frame = $trace[$i] ?? null;
+            // Each trace entry names the function that was running at the PREVIOUS file and line
+            $func = $frame === null ? '{main}' : ($frame['class'] ?? '') . ($frame['type'] ?? '') . $frame['function'];
+            if ($file !== null) {
+                $lines[] = '    at ' . self::cleanName($func) . ' (' . self::shortPath($file) . ':' . $line . ')';
+                if ($shown < self::CONTEXT_FRAMES) {
+                    $shown++;
+                    $source = self::sourceLine($file, (int) $line);
+                    if ($source !== '') {
+                        $lines[] = '      > ' . $source;
+                    }
+                }
+            }
+            $file = $frame['file'] ?? null;
+            $line = $frame['line'] ?? 0;
+        }
+        return implode("\n", $lines);
+    }
+
+    private static function className($object): string
+    {
+        return self::cleanName(get_class($object));
+    }
+
+    /** Anonymous classes carry a NUL byte and a full server path in their name: drop both. */
+    private static function cleanName(string $name): string
+    {
+        return (string) preg_replace('/\0[^\s:>]*(?::\d+\$[0-9a-f]+)?/', '', $name);
+    }
+
+    private static function sourceLine(string $file, int $line): string
+    {
+        if ($line < 1 || !is_file($file) || !is_readable($file) || filesize($file) > 1048576) {
+            return '';
+        }
+        try {
+            $f = new \SplFileObject($file);
+            $f->seek($line - 1);
+            return self::cut(trim((string) $f->current()), 200);
+        } catch (\Throwable $e) {
+            return '';
+        }
+    }
+
+    private static function shortPath(string $file): string
+    {
+        $f = str_replace('\\', '/', $file);
+        $i = strpos($f, '/vendor/');
+        if ($i !== false) {
+            return substr($f, $i + 1);
+        }
+        $cwd = str_replace('\\', '/', (string) getcwd());
+        // Web requests often run from public/, so step up to the project folder
+        $root = preg_replace('#/(public|public_html|web)$#', '', $cwd);
+        if ($root !== '' && strpos($f, $root . '/') === 0) {
+            return substr($f, strlen($root) + 1);
+        }
+        return implode('/', array_slice(explode('/', $f), -3));
+    }
+
+    /** Cut to a length without splitting a UTF-8 character. */
+    private static function cut(string $s, int $max): string
+    {
+        if (strlen($s) <= $max) {
+            return $s;
+        }
+        return (string) preg_replace('/[\xC0-\xFF][\x80-\xBF]*$/', '', substr($s, 0, $max));
+    }
+
+    private static function env(string $name): ?string
+    {
+        $v = $_ENV[$name] ?? getenv($name);
+        return $v === false || $v === null || $v === '' ? null : (string) $v;
+    }
+
+    // -----------------------------------------------------------------------
+    // Sending
+    // -----------------------------------------------------------------------
+
+    /** @return int|null HTTP status, or null when Pulse could not be reached */
+    private static function post(array $payload): ?int
+    {
+        try {
+            $body = json_encode($payload, JSON_INVALID_UTF8_SUBSTITUTE | JSON_UNESCAPED_SLASHES);
+            if ($body === false) {
+                return null;
+            }
+            if (strlen($body) > 60000) {
+                $payload['breadcrumbs'] = array_slice($payload['breadcrumbs'] ?? [], -10);
+                $body = json_encode($payload, JSON_INVALID_UTF8_SUBSTITUTE | JSON_UNESCAPED_SLASHES);
+            }
+            $headers = [
+                'Content-Type: application/json',
+                'x-pulse-key: ' . self::$cfg['key'],
+                'User-Agent: pulse-php/' . self::VERSION . ' php/' . PHP_VERSION,
+            ];
+
+            if (function_exists('curl_init')) {
+                $ch = curl_init(self::$cfg['endpoint']);
+                curl_setopt_array($ch, [
+                    CURLOPT_POST => true,
+                    CURLOPT_POSTFIELDS => $body,
+                    CURLOPT_HTTPHEADER => $headers,
+                    CURLOPT_RETURNTRANSFER => true,
+                    CURLOPT_CONNECTTIMEOUT => 2,
+                    CURLOPT_TIMEOUT => 3,
+                ]);
+                curl_exec($ch);
+                $status = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+                return $status > 0 ? $status : null;
+            }
+
+            $context = stream_context_create(['http' => [
+                'method' => 'POST',
+                'header' => implode("\r\n", $headers),
+                'content' => $body,
+                'timeout' => 3,
+                'ignore_errors' => true,
+            ]]);
+            $stream = @fopen(self::$cfg['endpoint'], 'r', false, $context);
+            if (!$stream) {
+                return null;
+            }
+            $meta = stream_get_meta_data($stream);
+            fclose($stream);
+            return preg_match('#^HTTP/\S+ (\d{3})#', (string) ($meta['wrapper_data'][0] ?? ''), $m) ? (int) $m[1] : null;
+        } catch (\Throwable $e) {
+            return null;
+        }
+    }
+
+    /** @internal php pulse_sdk.php --verify */
+    public static function verifyCli(): int
+    {
+        self::init(['capture_unhandled' => false]);
+        if (self::$cfg === null) {
+            echo "Set PULSE_INGEST_KEY first.\n";
+            return 1;
+        }
+        $status = self::post(self::payload('PulseVerify', 'Pulse PHP setup verified', 'PulseVerify: Pulse PHP setup verified', '/pulse-verify', true) + ['isTest' => true]);
+        if ($status === 200 || $status === 202) {
+            echo "OK - Pulse received the test event. Open the Errors tab to see it.\n";
+            return 0;
+        }
+        echo 'Failed (status ' . ($status ?? 'no answer') . "). Check the key and your internet connection.\n";
+        return 1;
+    }
+}
+
+}
+
+if (PHP_SAPI === 'cli' && isset($argv[0], $argv[1]) && $argv[1] === '--verify' && realpath($argv[0]) === __FILE__) {
+    exit(Pulse::verifyCli());
+}

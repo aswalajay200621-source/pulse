@@ -12,6 +12,7 @@ import { HealthCheckTab } from "@/components/code-health/health-check-tab";
 import { CodeHealthCard } from "@/components/code-health/code-health-card";
 import { HealthScoreCard } from "@/components/code-health/health-score-card";
 import { StatusPageTab } from "@/components/code-health/status-page-tab";
+import { MaintenanceTab } from "@/components/code-health/maintenance-tab";
 import { HeartbeatTab } from "@/components/code-health/heartbeat-tab";
 import { ProtectionLevelsView } from "@/components/code-health/protection-levels-view";
 import { ApplicationRecord } from "@/lib/supabase/types";
@@ -37,7 +38,7 @@ function GithubIcon({ className }: { className?: string }) {
   );
 }
 
-type TabId = "overview" | "deep-scan" | "errors" | "performance" | "health-check" | "heartbeat" | "status-page" | "protection";
+type TabId = "overview" | "deep-scan" | "errors" | "performance" | "health-check" | "heartbeat" | "maintenance" | "status-page" | "protection";
 
 const TABS: { id: TabId; label: string }[] = [
   { id: "overview", label: "Overview" },
@@ -47,6 +48,7 @@ const TABS: { id: TabId; label: string }[] = [
   { id: "performance", label: "Performance" },
   { id: "health-check", label: "Health Check" },
   { id: "heartbeat", label: "Heartbeat" },
+  { id: "maintenance", label: "Maintenance" },
   { id: "status-page", label: "Status Page" },
 ];
 
@@ -205,6 +207,10 @@ export default function ApplicationDetailsPage() {
           initialPath={dbApp?.health_check_path ?? null}
           initialEnabled={dbApp?.health_check_enabled ?? false}
         />
+      )}
+
+      {activeTab === "maintenance" && (
+        <MaintenanceTab applicationId={appId} />
       )}
 
       {activeTab === "heartbeat" && (

@@ -9,6 +9,7 @@ import {
   type PublicDailyBar,
   type PublicOverallStatus,
 } from "@/lib/status-page";
+import { windowState } from "@/lib/monitoring/maintenance";
 import { checkPublicRateLimit } from "@/lib/public-rate-limit";
 import type { MonitoringCheckRecord } from "@/lib/supabase/types";
 
@@ -20,14 +21,14 @@ async function getPublicStatusData(slug: string) {
   const supabaseAdmin = createAdminClient();
   const { data: page } = await supabaseAdmin
     .from("status_pages")
-    .select("application_id, is_public, title, allow_indexing")
+    .select("application_id, user_id, is_public, title, allow_indexing")
     .eq("slug", slug)
     .maybeSingle();
 
   if (!page || !page.is_public) return null;
 
   const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
-  const [{ websiteChecks, healthChecks }, incidentsRes, hcIncidentsRes] = await Promise.all([
+  const [{ websiteChecks, healthChecks }, incidentsRes, hcIncidentsRes, maintenanceRes] = await Promise.all([
     fetchAllChecksSince(
       supabaseAdmin,
       [page.application_id],
@@ -47,6 +48,16 @@ async function getPublicStatusData(slug: string) {
       .eq("application_id", page.application_id)
       .order("started_at", { ascending: false })
       .limit(10),
+    // Running now, or starting within 7 days
+    supabaseAdmin
+      .from("maintenance_windows")
+      .select("title, starts_at, ends_at")
+      .eq("application_id", page.application_id)
+      .eq("user_id", page.user_id)
+      .gt("ends_at", new Date().toISOString())
+      .lte("starts_at", new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString())
+      .order("starts_at", { ascending: true })
+      .limit(5),
   ]);
 
   const { checks, incidents: mergedIncidents, overallStatus } = mergeAppMonitoringData(
@@ -85,6 +96,7 @@ async function getPublicStatusData(slug: string) {
 
   return {
     allowIndexing: Boolean(page.allow_indexing),
+    maintenance: maintenanceRes.data || [],
     payload: buildPublicStatusPayload({
       displayTitle: page.title,
       overallStatus,
@@ -128,16 +140,21 @@ export default async function PublicStatusPage({
   const res = await getPublicStatusData(slug);
   if (!res) notFound();
 
-  const { payload } = res;
-  const statusBanner =
-    payload.overallStatus === "operational"
+  const { payload, maintenance } = res;
+  const underMaintenance = maintenance.some((w) => windowState(w) === "active");
+  const utc = (iso: string) =>
+    new Date(iso).toLocaleString("en-US", { timeZone: "UTC", dateStyle: "medium", timeStyle: "short" });
+  const statusBanner = underMaintenance
+    ? "bg-blue-500/10 border-blue-500/30 text-blue-700 dark:text-blue-300"
+    : payload.overallStatus === "operational"
       ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-600 dark:text-emerald-400"
       : payload.overallStatus === "degraded"
       ? "bg-yellow-500/10 border-yellow-500/30 text-yellow-600 dark:text-yellow-400"
       : "bg-red-500/10 border-red-500/30 text-red-600 dark:text-red-400";
 
-  const statusText =
-    payload.overallStatus === "operational"
+  const statusText = underMaintenance
+    ? "Scheduled Maintenance in Progress"
+    : payload.overallStatus === "operational"
       ? "All Systems Operational"
       : payload.overallStatus === "degraded"
       ? "Partial Outage"
@@ -154,6 +171,20 @@ export default async function PublicStatusPage({
         <div className={`rounded-xl border p-4 font-semibold text-sm ${statusBanner}`}>
           {statusText}
         </div>
+
+        {maintenance.length > 0 && (
+          <div className="rounded-xl border border-border/60 bg-card p-4 space-y-2">
+            <p className="text-xs font-semibold">Scheduled Maintenance</p>
+            {maintenance.map((w) => (
+              <div key={w.starts_at + w.title} className="flex flex-wrap justify-between gap-2 text-xs">
+                <span className="min-w-0 break-words">{w.title}</span>
+                <span className="text-muted-foreground">
+                  {utc(w.starts_at)} to {utc(w.ends_at)} UTC
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
 
         <div className="grid grid-cols-3 gap-3">
           {[

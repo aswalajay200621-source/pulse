@@ -1,0 +1,80 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { meetsMinSeverity, sendToChannel, type AlertSeverity, type MinSeverity } from "./channels";
+
+export interface NewAlert {
+  user_id: string;
+  application_id: string;
+  severity: AlertSeverity;
+  title: string;
+  description: string;
+}
+
+/**
+ * The one way to create an alert: saves it (Alerts page, bell) and then sends it to the
+ * owner's Slack / Discord if they connected them. Delivery problems never reach the caller.
+ */
+export async function createAlert(
+  client: SupabaseClient<any, any, any>,
+  alert: NewAlert
+): Promise<{ ok: boolean }> {
+  const { error } = await client.from("alerts").insert(alert);
+  if (error) {
+    console.error("[Alerts] Could not save alert:", error.message);
+    return { ok: false };
+  }
+  await deliverToChannels(alert);
+  return { ok: true };
+}
+
+async function deliverToChannels(alert: NewAlert): Promise<void> {
+  try {
+    const admin = createAdminClient();
+    const { data: channels } = await admin
+      .from("notification_channels")
+      .select("slack_webhook_url, discord_webhook_url, min_severity")
+      .eq("user_id", alert.user_id)
+      .maybeSingle();
+    if (!channels || (!channels.slack_webhook_url && !channels.discord_webhook_url)) return;
+    if (!meetsMinSeverity(alert.severity, channels.min_severity as MinSeverity)) return;
+
+    const { data: app } = await admin
+      .from("applications")
+      .select("name")
+      .eq("id", alert.application_id)
+      .maybeSingle();
+
+    const message = {
+      title: alert.title,
+      description: alert.description,
+      severity: alert.severity,
+      appName: app?.name ?? null,
+      link: `${appBaseUrl()}/dashboard/applications/${alert.application_id}`,
+    };
+    const sends = [];
+    if (channels.slack_webhook_url) sends.push(sendToChannel("slack", channels.slack_webhook_url, message));
+    if (channels.discord_webhook_url) sends.push(sendToChannel("discord", channels.discord_webhook_url, message));
+    for (const r of await Promise.all(sends)) if (!r.ok) console.error("[Alerts] Channel delivery failed:", r.error);
+  } catch (err) {
+    console.error("[Alerts] Channel delivery failed:", err instanceof Error ? err.message : "unknown");
+  }
+}
+
+export function appBaseUrl(): string {
+  return (process.env.NEXT_PUBLIC_APP_URL || "https://pulse-woad-nine.vercel.app").replace(/\/$/, "");
+}
+
+/** Email is on unless the user turned it off in Settings. If the lookup fails, send it anyway. */
+export async function emailEnabled(
+  admin: SupabaseClient<any, any, any>,
+  userId: string,
+  kind: "alerts" | "weekly" = "alerts"
+): Promise<boolean> {
+  const { data } = await admin
+    .from("notification_preferences")
+    .select("email_enabled, weekly_report_enabled")
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (!data) return true;
+  return kind === "weekly" ? data.weekly_report_enabled !== false : data.email_enabled !== false;
+}

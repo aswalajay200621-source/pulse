@@ -2,6 +2,7 @@ import { validateApplicationUrl } from "@/lib/security/url-validator";
 import type { ApplicationRecord } from "@/lib/supabase/types";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { sendEmail, buildAlertEmail } from "@/lib/email";
+import { createAlert, emailEnabled } from "@/lib/alerts/create";
 
 export const SLOW_RESPONSE_THRESHOLD_MS = 1500;
 export const DEFAULT_TIMEOUT_MS = 10000;
@@ -278,7 +279,7 @@ export async function recordCheckAndEvaluateHealth(
           ? `${hours} hour${hours > 1 ? "s" : ""}${mins > 0 ? ` ${mins} minute${mins > 1 ? "s" : ""}` : ""}`
           : `${totalMins} minute${totalMins > 1 ? "s" : ""}`;
 
-      await supabaseAdmin.from("alerts").insert({
+      await createAlert(supabaseAdmin, {
         user_id: app.user_id,
         application_id: app.id,
         severity: "low",
@@ -290,7 +291,7 @@ export async function recordCheckAndEvaluateHealth(
       try {
         const { data: userData } = await supabaseAdmin.auth.admin.getUserById(app.user_id);
         const ownerEmail = userData.user?.email;
-        if (ownerEmail) {
+        if (ownerEmail && (await emailEnabled(supabaseAdmin, app.user_id))) {
           const baseUrl = process.env.NEXT_PUBLIC_APP_URL ?? "https://pulse-woad-nine.vercel.app";
           const { htmlContent, textContent } = buildAlertEmail({
             appName: app.name,
@@ -328,7 +329,7 @@ export async function recordCheckAndEvaluateHealth(
   });
 
   if (!incidentErr) {
-    await supabaseAdmin.from("alerts").insert({
+    await createAlert(supabaseAdmin, {
       user_id: app.user_id,
       application_id: app.id,
       severity: "critical",
@@ -340,7 +341,7 @@ export async function recordCheckAndEvaluateHealth(
     try {
       const { data: userData } = await supabaseAdmin.auth.admin.getUserById(app.user_id);
       const ownerEmail = userData.user?.email;
-      if (ownerEmail) {
+      if (ownerEmail && (await emailEnabled(supabaseAdmin, app.user_id))) {
         const baseUrl = process.env.NEXT_PUBLIC_APP_URL ?? "https://pulse-woad-nine.vercel.app";
         const { htmlContent, textContent } = buildAlertEmail({
           appName: app.name,

@@ -18,6 +18,7 @@ import {
   type BountyStatus,
   type ClaimStatus,
 } from "@/lib/bounties/rules";
+import { createAlert } from "@/lib/alerts/create";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -143,7 +144,7 @@ async function moveClaim(id: string, from: ClaimStatus[], patch: Record<string, 
 async function alertOwner(b: BountyRecord, title: string, description: string) {
   if (!b.application_id) return;
   try {
-    await createAdminClient().from("alerts").insert({
+    await createAlert(createAdminClient(), {
       user_id: b.owner_id,
       application_id: b.application_id,
       severity: "low",

@@ -1,0 +1,204 @@
+"use client";
+
+import * as React from "react";
+import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { AlertCircle, CheckCircle2, Save } from "lucide-react";
+import {
+  connectChannel,
+  disconnectChannel,
+  getNotificationSettings,
+  saveNotificationSettings,
+  type NotificationSettings,
+} from "@/app/actions/notifications";
+import type { ChannelKind, MinSeverity } from "@/lib/alerts/channels";
+
+const HELP: Record<ChannelKind, { name: string; placeholder: string; how: string }> = {
+  slack: {
+    name: "Slack",
+    placeholder: "https://hooks.slack.com/services/...",
+    how: "In Slack: create an app at api.slack.com/apps, turn on Incoming Webhooks, add one to a channel, then copy its URL.",
+  },
+  discord: {
+    name: "Discord",
+    placeholder: "https://discord.com/api/webhooks/...",
+    how: "In Discord: open the channel's settings, then Integrations, Webhooks, New Webhook, Copy Webhook URL.",
+  },
+};
+
+function ChannelRow({ kind, connected, onChange }: { kind: ChannelKind; connected: boolean; onChange: (c: boolean) => void }) {
+  const [url, setUrl] = React.useState("");
+  const [busy, setBusy] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
+  const help = HELP[kind];
+
+  const run = async (fn: () => Promise<{ success: boolean; error?: string }>, next: boolean) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fn();
+      if (res.success) {
+        setUrl("");
+        onChange(next);
+      } else setError(res.error ?? "Something went wrong.");
+    } catch {
+      setError("Something went wrong. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="space-y-2 rounded-lg border border-border/60 p-3">
+      <div className="flex items-center justify-between gap-3">
+        <label htmlFor={`${kind}-webhook`} className="text-xs font-semibold text-foreground">{help.name}</label>
+        {connected && (
+          <span className="flex items-center gap-1 text-[11px] text-emerald-600 dark:text-emerald-400">
+            <CheckCircle2 className="h-3.5 w-3.5" /> Connected
+          </span>
+        )}
+      </div>
+      <div className="flex flex-col gap-2 sm:flex-row">
+        <Input
+          id={`${kind}-webhook`}
+          type="password"
+          autoComplete="off"
+          value={url}
+          onChange={(e) => setUrl(e.target.value)}
+          placeholder={connected ? "Paste a new URL to replace it" : help.placeholder}
+        />
+        <Button type="button" size="sm" className="h-9 shrink-0" disabled={busy || !url.trim()} onClick={() => run(() => connectChannel(kind, url), true)}>
+          {busy ? "Working…" : connected ? "Replace" : "Test and connect"}
+        </Button>
+        {connected && (
+          <Button type="button" size="sm" variant="outline" className="h-9 shrink-0" disabled={busy} onClick={() => run(() => disconnectChannel(kind), false)}>
+            Disconnect
+          </Button>
+        )}
+      </div>
+      <p className="text-[11px] text-muted-foreground">{help.how}</p>
+      {error && (
+        <p role="alert" className="flex items-center gap-1 text-xs text-red-500">
+          <AlertCircle className="h-3.5 w-3.5 shrink-0" /> {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function Toggle({ label, hint, checked, onChange }: { label: string; hint: string; checked: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <label className="flex cursor-pointer items-center justify-between gap-4 rounded-lg border border-border/60 p-3">
+      <span>
+        <span className="block text-xs font-semibold text-foreground">{label}</span>
+        <span className="block text-[11px] text-muted-foreground">{hint}</span>
+      </span>
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="h-4 w-4 rounded border-border" />
+    </label>
+  );
+}
+
+export function NotificationSettingsPanel() {
+  const [s, setS] = React.useState<NotificationSettings | null>(null);
+  const [error, setError] = React.useState<string | null>(null);
+  const [saving, setSaving] = React.useState(false);
+  const [saved, setSaved] = React.useState(false);
+
+  React.useEffect(() => {
+    let active = true;
+    getNotificationSettings()
+      .then((res) => {
+        if (!active) return;
+        if (res.data) setS(res.data);
+        else setError(res.error ?? "We couldn't load your notification settings.");
+      })
+      .catch(() => active && setError("We couldn't load your notification settings."));
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const patch = (p: Partial<NotificationSettings>) => {
+    setSaved(false);
+    setS((prev) => (prev ? { ...prev, ...p } : prev));
+  };
+
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!s) return;
+    setSaving(true);
+    setError(null);
+    try {
+      const res = await saveNotificationSettings({
+        emailAlerts: s.emailAlerts,
+        weeklyReport: s.weeklyReport,
+        minSeverity: s.minSeverity,
+      });
+      if (res.success) setSaved(true);
+      else setError(res.error ?? "We couldn't save your settings.");
+    } catch {
+      setError("We couldn't save your settings. Try again.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <form onSubmit={save}>
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base font-semibold">Notification Channels</CardTitle>
+          <CardDescription className="text-xs">Where Pulse tells you when something goes wrong</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {error && (
+            <p role="alert" className="flex items-center gap-1.5 text-xs text-red-500">
+              <AlertCircle className="h-4 w-4 shrink-0" /> {error}
+            </p>
+          )}
+          {!s && !error && <p className="text-xs text-muted-foreground">Loading…</p>}
+          {s && (
+            <>
+              <Toggle
+                label="Email alerts"
+                hint={`Downtime, recovery and serious security findings, sent to ${s.email}`}
+                checked={s.emailAlerts}
+                onChange={(v) => patch({ emailAlerts: v })}
+              />
+              <Toggle
+                label="Weekly report email"
+                hint="A summary of the last 7 days, every Monday"
+                checked={s.weeklyReport}
+                onChange={(v) => patch({ weeklyReport: v })}
+              />
+              <ChannelRow kind="slack" connected={s.slackConnected} onChange={(c) => patch({ slackConnected: c })} />
+              <ChannelRow kind="discord" connected={s.discordConnected} onChange={(c) => patch({ discordConnected: c })} />
+              <div className="space-y-1.5">
+                <label htmlFor="min-severity" className="text-xs font-medium text-foreground">
+                  Which alerts go to Slack and Discord
+                </label>
+                <select
+                  id="min-severity"
+                  value={s.minSeverity}
+                  onChange={(e) => patch({ minSeverity: e.target.value as MinSeverity })}
+                  className="h-9 w-full rounded-md border border-input bg-card px-3 text-xs text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                >
+                  <option value="low">All alerts, including &quot;back online&quot;</option>
+                  <option value="medium">Medium and above (no &quot;back online&quot;)</option>
+                  <option value="high">Only high and critical (no &quot;back online&quot;)</option>
+                </select>
+              </div>
+            </>
+          )}
+        </CardContent>
+        <CardFooter className="flex items-center justify-end gap-3 border-t border-border/60 pt-4">
+          {saved && <span role="status" className="text-xs text-emerald-600 dark:text-emerald-400">Saved</span>}
+          <Button type="submit" size="sm" className="gap-1.5" disabled={!s || saving}>
+            <Save className="h-3.5 w-3.5" /> {saving ? "Saving…" : "Save"}
+          </Button>
+        </CardFooter>
+      </Card>
+    </form>
+  );
+}

@@ -148,7 +148,11 @@ export async function probeApplicationNow(applicationId: string): Promise<{
 
   const checkResult = await safeFetchWithSsrfProtection(app.url);
   const admin = createAdminClient();
-  await recordCheckAndEvaluateHealth(admin, app as ApplicationRecord, checkResult, undefined, "website");
+  // During maintenance, show the result but don't record it (it could open an incident)
+  const { getActiveMaintenance } = await import("@/lib/monitoring/maintenance");
+  if (!(await getActiveMaintenance(admin, app.id)).has(`${app.id}:${user.id}`)) {
+    await recordCheckAndEvaluateHealth(admin, app as ApplicationRecord, checkResult, undefined, "website");
+  }
 
   return {
     success: true,

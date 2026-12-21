@@ -5,6 +5,7 @@ import { scanRepository } from "@/lib/security/repo-scanner";
 import { checkSecurityHeaders } from "@/lib/security/header-checker";
 import { sendEmail, buildAlertEmail } from "@/lib/email";
 import type { ApplicationRecord, GithubRepositoryRecord } from "@/lib/supabase/types";
+import { createAlert, emailEnabled } from "@/lib/alerts/create";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -293,7 +294,7 @@ export async function POST(request: NextRequest) {
           sevRank(newSeverity) <= sevRank(lastSecAlert.severity);
 
         if (!isDuplicate) {
-          await supabase.from("alerts").insert({
+          await createAlert(supabase, {
             user_id: app.user_id,
             application_id: app.id,
             severity: newSeverity,
@@ -311,7 +312,7 @@ export async function POST(request: NextRequest) {
 
           const ownerEmail = ownerProfile?.email ?? (await supabase.auth.admin.getUserById(app.user_id)).data.user?.email;
 
-          if (ownerEmail) {
+          if (ownerEmail && (await emailEnabled(supabase, app.user_id))) {
             const findings: string[] = [];
             if (criticalCount > 0) findings.push(`${criticalCount} critical severity finding${criticalCount > 1 ? "s" : ""}`);
             if (highCount > 0) findings.push(`${highCount} high severity finding${highCount > 1 ? "s" : ""}`);

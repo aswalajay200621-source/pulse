@@ -33,6 +33,9 @@ export default function LandingPage() {
             <a href="#audience" className="transition-colors hover:text-foreground">
               Who It's For
             </a>
+            <Link href="/pricing" className="transition-colors hover:text-foreground">
+              Pricing
+            </Link>
             <Link href="/dashboard" className="transition-colors hover:text-foreground">
               Dashboard Demo
             </Link>
@@ -123,7 +126,7 @@ export default function LandingPage() {
 
                 <div className="flex items-center justify-between text-xs text-muted-foreground border-t border-border/60 pt-3">
                   <span className="flex items-center gap-1.5">
-                    <CheckCircle className="h-3.5 w-3.5 text-emerald-500" /> All core nodes responsive across 6 continents
+                    <CheckCircle className="h-3.5 w-3.5 text-emerald-500" /> Website, backend and database checked separately
                   </span>
                   <span className="font-mono text-[11px]">Updated 30s ago</span>
                 </div>
@@ -204,7 +207,7 @@ export default function LandingPage() {
                 </div>
                 <h3 className="text-base font-semibold text-foreground">Weekly Executive Digest</h3>
                 <p className="mt-2 text-sm text-muted-foreground leading-relaxed">
-                  Clean, concise weekly PDF and email digests ready to share with your team, stakeholders, or clients.
+                  Clean, concise weekly email digests ready to share with your team, stakeholders, or clients.
                 </p>
               </div>
             </div>
@@ -250,7 +253,7 @@ export default function LandingPage() {
                 </div>
                 <h3 className="text-base font-semibold text-foreground">Rest Assured</h3>
                 <p className="mt-2 text-sm text-muted-foreground leading-relaxed">
-                  Get notified through Discord, Slack, SMS or email only when true incidents require your attention.
+                  Get notified by email, Slack or Discord only when true incidents require your attention.
                 </p>
               </div>
             </div>
@@ -334,6 +337,9 @@ export default function LandingPage() {
           </div>
 
           <div className="flex flex-wrap items-center justify-center gap-6 text-xs text-muted-foreground">
+            <Link href="/pricing" className="hover:text-foreground transition-colors">
+              Pricing
+            </Link>
             <Link href="/privacy" className="hover:text-foreground transition-colors">
               Privacy Policy
             </Link>

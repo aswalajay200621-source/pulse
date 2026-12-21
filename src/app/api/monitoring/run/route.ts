@@ -6,6 +6,7 @@ import {
   recordCheckAndEvaluateHealth,
 } from "@/lib/monitoring/engine";
 import { runHealthCheck, recordHealthCheckResult } from "@/lib/monitoring/health-check";
+import { getActiveMaintenance } from "@/lib/monitoring/maintenance";
 import type { ApplicationRecord } from "@/lib/supabase/types";
 
 export const dynamic = "force-dynamic";
@@ -85,7 +86,10 @@ export async function POST(request: NextRequest) {
       throw new Error(`Failed to load applications: ${appsError.message}`);
     }
 
-    const enabledApps = (apps || []) as ApplicationRecord[];
+    // Apps in a maintenance window are skipped: no checks, so no alerts and no effect on uptime
+    const maintenance = await getActiveMaintenance(supabaseAdmin);
+    const allApps = (apps || []) as ApplicationRecord[];
+    const enabledApps = allApps.filter((a) => !maintenance.has(`${a.id}:${a.user_id}`));
     let succeededCount = 0;
     let failedCount = 0;
 
@@ -136,6 +140,7 @@ export async function POST(request: NextRequest) {
       jobId: job.id,
       idempotencyKey,
       totalApps: enabledApps.length,
+      inMaintenance: allApps.length - enabledApps.length,
       succeededCount,
       failedCount,
     });

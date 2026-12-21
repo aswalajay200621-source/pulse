@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
+import { NotificationSettingsPanel } from "@/components/dashboard/notification-settings";
 import { GitHubIntegrationPanel } from "@/components/github/github-integration-panel";
 import { User, Bell, Sliders, Shield, Save, CheckCircle2, AlertCircle } from "lucide-react";
 
@@ -21,12 +22,6 @@ export default function SettingsPage() {
   const [fullName, setFullName] = React.useState("Alex Rivera");
   const [email, setEmail] = React.useState("alex@acmepay.io");
   const [company, setCompany] = React.useState("Acme Pay Inc.");
-
-  // Notification settings
-  const [emailAlerts, setEmailAlerts] = React.useState(true);
-  const [slackWebhook, setSlackWebhook] = React.useState("");
-  const [discordWebhook, setDiscordWebhook] = React.useState("");
-  const [downConsecutive, setDownConsecutive] = React.useState("2");
 
   // Account Preferences
   const [timezone, setTimezone] = React.useState("UTC (Coordinated Universal Time)");
@@ -210,81 +205,7 @@ export default function SettingsPage() {
 
         {/* NOTIFICATIONS TAB */}
         <TabsContent value="notifications">
-          <form onSubmit={handleSaveProfile}>
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-base font-semibold">Notification Channels</CardTitle>
-                <CardDescription className="text-xs">
-                  Where and when Pulse notifies your team during incidents
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-5">
-                <div className="flex items-center justify-between rounded-lg border border-border/60 p-3">
-                  <div>
-                    <p className="text-xs font-semibold text-foreground">
-                      Email Incident Notifications
-                    </p>
-                    <p className="text-[11px] text-muted-foreground">
-                      Send instantaneous alerts to {email} when endpoints fail
-                    </p>
-                  </div>
-                  <input
-                    type="checkbox"
-                    checked={emailAlerts}
-                    onChange={(e) => setEmailAlerts(e.target.checked)}
-                    className="h-4 w-4 rounded border-border"
-                  />
-                </div>
-
-                {/* Hidden until webhook delivery is wired
-                <div className="space-y-1.5">
-                  <label className="text-xs font-medium text-foreground">
-                    Slack Incoming Webhook URL
-                  </label>
-                  <Input
-                    value={slackWebhook}
-                    onChange={(e) => setSlackWebhook(e.target.value)}
-                    placeholder="https://hooks.slack.com/services/..."
-                  />
-                  <p className="text-[11px] text-muted-foreground">
-                    Direct incident escalation alerts into your team's on-call channel.
-                  </p>
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className="text-xs font-medium text-foreground">
-                    Discord Webhook URL (Optional)
-                  </label>
-                  <Input
-                    value={discordWebhook}
-                    onChange={(e) => setDiscordWebhook(e.target.value)}
-                    placeholder="https://discord.com/api/webhooks/..."
-                  />
-                </div>
-                */}
-
-                <div className="space-y-1.5">
-                  <label className="text-xs font-medium text-foreground">
-                    Incident Trigger Threshold
-                  </label>
-                  <select
-                    value={downConsecutive}
-                    onChange={(e) => setDownConsecutive(e.target.value)}
-                    className="h-9 w-full rounded-md border border-input bg-card px-3 text-xs text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                  >
-                    <option value="1">1 failed check (Immediate alert)</option>
-                    <option value="2">2 consecutive failed checks (Recommended)</option>
-                    <option value="3">3 consecutive failed checks</option>
-                  </select>
-                </div>
-              </CardContent>
-              <CardFooter className="border-t border-border/60 pt-4 flex justify-end">
-                <Button type="submit" size="sm" className="gap-1.5">
-                  <Save className="h-3.5 w-3.5" /> Save Alert Rules
-                </Button>
-              </CardFooter>
-            </Card>
-          </form>
+          <NotificationSettingsPanel />
         </TabsContent>
 
         {/* ACCOUNT PREFERENCES TAB */}

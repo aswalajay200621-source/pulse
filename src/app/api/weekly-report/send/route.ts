@@ -8,6 +8,7 @@ import crypto from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { sendEmail, buildWeeklyReportEmail } from "@/lib/email";
 import { buildWeeklyReportForUser } from "@/lib/reports/weekly";
+import { emailEnabled } from "@/lib/alerts/create";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -88,6 +89,8 @@ async function handle(request: NextRequest) {
 
   for (const report of reports) {
     try {
+      if (!(await emailEnabled(supabase, report.user_id, "weekly"))) continue; // turned off in Settings
+
       // Get user email
       const { data: userData } = await supabase.auth.admin.getUserById(report.user_id);
       const ownerEmail = userData.user?.email;

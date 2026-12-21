@@ -110,6 +110,7 @@ export function extractBrowserFamily(ua: string): string {
   if (ua2.includes("opera") || ua2.includes("opr/")) return "Opera";
   if (ua2.includes("node")) return "Node.js";
   if (ua2.includes("python")) return "Python";
+  if (/(^|[^a-z])php\//.test(ua2)) return "PHP";
   if (ua2.includes("curl")) return "curl";
   return "Other";
 }

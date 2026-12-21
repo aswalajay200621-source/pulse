@@ -4,6 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { scrubString, scrubSecrets, scrubRoute, scrubStack, extractBrowserFamily } from "@/lib/errors/scrubber";
 import { computeFingerprint, deriveSeverity } from "@/lib/errors/fingerprint";
 import { symbolicateStack } from "@/lib/errors/symbolicate";
+import { createAlert } from "@/lib/alerts/create";
 
 export const dynamic = "force-dynamic";
 
@@ -227,7 +228,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     }).eq("id", groupId);
 
     if (reopened) {
-      await supabaseAdmin.from("alerts").insert({
+      await createAlert(supabaseAdmin, {
         user_id: ingestKey.user_id,
         application_id: ingestKey.application_id,
         severity: "high",
@@ -338,7 +339,7 @@ async function handleAlerts(
 
   // Alert a: new error group (once per day per group)
   if (isNewGroup) {
-    await supabaseAdmin.from("alerts").insert({
+    await createAlert(supabaseAdmin, {
       user_id: ingestKey.user_id,
       application_id: ingestKey.application_id,
       severity: "medium",
@@ -361,7 +362,7 @@ async function handleAlerts(
     const key = String(threshold);
     const lastAlertedAt = alertedThresholds[key];
     if (count24h >= threshold && (!lastAlertedAt || lastAlertedAt < dayAgo)) {
-      await supabaseAdmin.from("alerts").insert({
+      await createAlert(supabaseAdmin, {
         user_id: ingestKey.user_id,
         application_id: ingestKey.application_id,
         severity: threshold >= 100 ? "high" : "medium",
