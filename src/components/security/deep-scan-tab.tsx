@@ -92,7 +92,7 @@ export function DeepScanTab({
     setError(null);
     setMessage(null);
     const res = await checkDomainVerification(applicationId, method);
-    if (!res.verified) setError("We couldn't confirm the site is yours. Check the file or DNS record and try again.");
+    if (!res.verified) setError("We couldn't confirm the site is yours. Check the file or the domain setting and try again.");
     else {
       setMessage("Confirmed. This lasts 30 days.");
       await load();
@@ -170,7 +170,7 @@ export function DeepScanTab({
           {isVerified ? (
             <div className="flex items-center gap-2 text-emerald-500 font-medium">
               <CheckCircle2 className="h-4 w-4" />
-              Verified ({verification?.method}) until{" "}
+              Confirmed until{" "}
               {new Date(verification!.expires_at!).toLocaleDateString()}
             </div>
           ) : !verification ? (
@@ -182,20 +182,21 @@ export function DeepScanTab({
               <div className="rounded-md border border-border bg-muted/30 p-3 font-mono text-[11px] break-all">
                 Your code: {verification.token}
               </div>
+              <p className="text-muted-foreground">Choose one way. Not sure how? Send this box to whoever built your site.</p>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <div className="rounded-md border border-border/60 p-3 space-y-2">
-                  <div className="font-semibold">Option A: add a small file to your site</div>
+                  <div className="font-semibold">Option A: add a small file to your site (easiest)</div>
                   <p className="text-muted-foreground">
-                    Put the code in a file at <code>/.well-known/pulse-verify.txt</code> on {hostname}.
+                    Make a text file with only this code in it. Upload it so it opens at <code className="break-all">{hostname}/.well-known/pulse-verify.txt</code>
                   </p>
                   <Button size="sm" variant="outline" onClick={() => handleCheckVerify("well_known")} disabled={busy}>
                     Check the file
                   </Button>
                 </div>
                 <div className="rounded-md border border-border/60 p-3 space-y-2">
-                  <div className="font-semibold">Option B: add a DNS record (where you manage your domain)</div>
+                  <div className="font-semibold">Option B: change a setting where you bought your domain</div>
                   <p className="text-muted-foreground">
-                    Add a TXT record named <code>_pulse-verify.{hostname}</code> with the code as its value.
+                    Log in there and open the DNS settings. Add a record of type TXT, name it <code className="break-all">_pulse-verify.{hostname}</code>, and paste the code as its value. It can take an hour to work.
                   </p>
                   <Button size="sm" variant="outline" onClick={() => handleCheckVerify("dns_txt")} disabled={busy}>
                     Check the record

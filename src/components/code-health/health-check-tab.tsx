@@ -1,6 +1,6 @@
 "use client";
 
-import { describeStatusCode, plainMessage } from "@/lib/plain-words";
+import { explainBackendFailure, plainMessage } from "@/lib/plain-words";
 import * as React from "react";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -98,7 +98,7 @@ app.get('/api/health', async (req, res) => {
                 </p>
                 <p className="text-xs text-muted-foreground">
                   Last checked {timeAgo(latest.checked_at)}
-                  {latest.status_code && ` · ${describeStatusCode(latest.status_code)}`}
+                  
                   {initialPath &&
                     ` · ${
                       initialPath.startsWith("http://") || initialPath.startsWith("https://")
@@ -108,8 +108,8 @@ app.get('/api/health', async (req, res) => {
                 </p>
               </div>
             </div>
-            {latest.error_message && (
-              <p className="mt-2 text-xs text-red-500 font-medium">{plainMessage(latest.error_message)}</p>
+            {latest.status !== "healthy" && (
+              <p className="mt-2 text-xs text-red-500 font-medium">{explainBackendFailure(latest.status_code, latest.response_excerpt) || plainMessage(latest.error_message || "No answer")}</p>
             )}
             {latest.response_excerpt && (
               <details className="mt-3">
@@ -117,8 +117,8 @@ app.get('/api/health', async (req, res) => {
                   Details for your developer
 </summary>
                 <pre className="mt-2 text-[10px] font-mono bg-muted/40 rounded p-2 overflow-x-auto whitespace-pre-wrap max-h-24">
-                  {latest.response_excerpt}
-                </pre>
+                  {latest.status_code ? `Status code: ${latest.status_code}\n` : ""}{latest.response_excerpt}
+</pre>
               </details>
             )}
           </CardContent>
@@ -195,7 +195,7 @@ app.get('/api/health', async (req, res) => {
                     <div className="flex items-center gap-2">
                       <span className={cfg.color}>{cfg.icon}</span>
                       <span className="font-medium">{cfg.label}</span>
-                      {r.status_code && <span className="text-muted-foreground">{describeStatusCode(r.status_code)}</span>}
+                      {r.status !== "healthy" && <span className="text-muted-foreground">{explainBackendFailure(r.status_code, r.response_excerpt) || plainMessage(r.error_message || "")}</span>}
                     </div>
                     <span className="text-muted-foreground">{timeAgo(r.checked_at)}</span>
                   </div>

@@ -61,7 +61,7 @@ export async function getAppMap(applicationId: string): Promise<{ data?: AppMapD
     mine("monitoring_checks", "id, application_id, status, status_code, response_time, error_message, is_slow, checked_at")
       .gte("checked_at", dayAgo).order("checked_at", { ascending: false }).limit(500),
     mine("monitoring_incidents", "last_error, started_at").eq("status", "open").order("started_at", { ascending: false }).limit(1),
-    mine("health_check_results", "status, status_code, error_message, checked_at").order("checked_at", { ascending: false }).limit(1),
+    mine("health_check_results", "status, status_code, error_message, response_excerpt, checked_at").order("checked_at", { ascending: false }).limit(1),
     count("error_groups").eq("status", "open"),
     mine("error_groups", "title").eq("status", "open").order("last_seen", { ascending: false }).limit(1),
     count("ingest_keys").eq("kind", "ingest").is("revoked_at", null),

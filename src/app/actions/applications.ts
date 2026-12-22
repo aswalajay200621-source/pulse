@@ -23,7 +23,7 @@ export async function getApplications(): Promise<ActionResult<ApplicationRecord[
   if (!isSupabaseConfigured()) {
     return {
       success: false,
-      error: "Supabase credentials are not configured.",
+      error: "Pulse isn't connected to its database yet.",
       data: [],
     };
   }
@@ -61,7 +61,7 @@ export async function getApplications(): Promise<ActionResult<ApplicationRecord[
  */
 export async function getApplicationById(id: string): Promise<ActionResult<ApplicationRecord>> {
   if (!isSupabaseConfigured()) {
-    return { success: false, error: "Supabase credentials are not configured." };
+    return { success: false, error: "Pulse isn't connected to its database yet." };
   }
 
   try {
@@ -105,7 +105,7 @@ export async function createApplication(input: {
   if (!isSupabaseConfigured()) {
     return {
       success: false,
-      error: "Supabase credentials are not configured. Please add them to .env.local.",
+      error: "Pulse isn't connected to its database yet.",
     };
   }
 
@@ -134,10 +134,10 @@ export async function createApplication(input: {
         githubRepo.startsWith("http") ? githubRepo : `https://${githubRepo}`
       );
       if (!parsedGithub.hostname.includes("github.com")) {
-        return { success: false, error: "GitHub repository URL must point to github.com." };
+        return { success: false, error: "The GitHub link must start with github.com." };
       }
     } catch {
-      return { success: false, error: "Invalid GitHub repository URL format." };
+      return { success: false, error: "That GitHub link doesn't look right." };
     }
   }
 
@@ -212,7 +212,7 @@ export async function updateApplication(
   }
 ): Promise<ActionResult<ApplicationRecord>> {
   if (!isSupabaseConfigured()) {
-    return { success: false, error: "Supabase credentials are not configured." };
+    return { success: false, error: "Pulse isn't connected to its database yet." };
   }
 
   const updatePayload: Partial<ApplicationRecord> = {
@@ -245,11 +245,11 @@ export async function updateApplication(
       try {
         const parsed = new URL(trimmed.startsWith("http") ? trimmed : `https://${trimmed}`);
         if (!parsed.hostname.includes("github.com")) {
-          return { success: false, error: "GitHub repository URL must point to github.com." };
+          return { success: false, error: "The GitHub link must start with github.com." };
         }
         updatePayload.github_repository_url = parsed.toString();
       } catch {
-        return { success: false, error: "Invalid GitHub repository URL format." };
+        return { success: false, error: "That GitHub link doesn't look right." };
       }
     } else {
       updatePayload.github_repository_url = null;
@@ -323,7 +323,7 @@ export async function updateApplication(
  */
 export async function deleteApplication(id: string): Promise<ActionResult> {
   if (!isSupabaseConfigured()) {
-    return { success: false, error: "Supabase credentials are not configured." };
+    return { success: false, error: "Pulse isn't connected to its database yet." };
   }
 
   try {

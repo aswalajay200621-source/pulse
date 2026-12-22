@@ -4,7 +4,7 @@ import jitiPkg from "jiti";
 
 const root = path.resolve(import.meta.dirname, "..");
 const load = jitiPkg(import.meta.filename, { alias: { "@": path.join(root, "src") } });
-const { describeStatusCode, explainError, plainMessage, severityCounts, severityLabel } = load("../src/lib/plain-words.ts");
+const { blamesDatabase, explainBackendFailure, describeStatusCode, explainError, plainMessage, severityCounts, severityLabel } = load("../src/lib/plain-words.ts");
 const { explainFinding } = load("../src/lib/explanations/engine.ts");
 const { EXPLANATION_RULES } = load("../src/lib/explanations/rules.ts");
 
@@ -15,7 +15,7 @@ const is = (name, got, want) => {
   else { failed++; console.log("FAIL", name, "\n  got ", got, "\n  want", want); }
 };
 
-is("503", describeStatusCode(503), "The server is on, but can't handle visitors right now (code 503)");
+is("503", describeStatusCode(503), "The server is paused, overloaded or being updated (code 503)");
 is("unknown 5xx", describeStatusCode(521), "Something went wrong on the server (code 521)");
 is("unknown 4xx", describeStatusCode(418), "The site answered with an error (code 418)");
 is("severity", severityLabel("critical"), "Urgent");
@@ -34,6 +34,18 @@ for (const m of ["Server error (503)", "Page not found (404)", "New error group 
 
 is("code error explained", explainError("TypeError: Cannot read properties of undefined (reading 'id')"), "The app expected some information, but it was missing.");
 is("unknown error", explainError("Oops"), null);
+
+// Backend check: name the database when it's the cause
+const down = "Your app's database is paused or down";
+is("page names the database", explainBackendFailure(503, '{"status":"error","database":"unreachable"}'), down);
+is("nested answer", explainBackendFailure(500, '{"database":{"status":"down"}}'), down);
+is("plain text", explainBackendFailure(500, "Error: could not connect to database"), down);
+is("503, no reason given", explainBackendFailure(503, null), "Your app's database is probably paused or down");
+is("database fine", explainBackendFailure(503, '{"status":"error","database":"ok","mail":"down"}'), "Your database works, but another part of your backend is failing");
+is("hosting's own page", explainBackendFailure(503, "<!DOCTYPE html><title>Service unavailable</title>"), "Your backend is switched off or overloaded");
+is("web page instead of an answer", explainBackendFailure(200, "<!doctype html>").startsWith("Pulse couldn't find"), true);
+is("no answer at all", explainBackendFailure(null, null), null);
+is("unrelated error", blamesDatabase("Something went wrong"), false);
 
 // Every explanation: no unexplained jargon in the parts everyone reads
 const jargon = /\b(HTTP|TLS|HSTS|CSP|XSS|CORS|RDAP|MIME|SSRF|endpoint|header|payload|dependenc\w+|credential\w*|environment variable|query parameter|vulnerabilit\w+)\b/;

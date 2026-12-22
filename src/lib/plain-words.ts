@@ -15,8 +15,8 @@ export function explainStatusCode(code: number): string {
     case 504: return "The server took too long to answer";
     case 429: return "Too many visits at once, so the site turned us away";
     case 500: return "Something broke on the server";
-    case 502: return "The server is on, but the app behind it isn't answering";
-    case 503: return "The server is on, but can't handle visitors right now";
+    case 502: return "The app isn't answering. It may be switched off";
+    case 503: return "The server is paused, overloaded or being updated";
   }
   return code >= 500 ? "Something went wrong on the server" : "The site answered with an error";
 }
@@ -91,11 +91,46 @@ const ERRORS: [RegExp, string][] = [
   [/unexpected token|unexpected end of json|is not valid json|jsondecodeerror/i, "The app got an answer it couldn't read, often an error page instead of data."],
   [/quotaexceeded|out of memory|heap/i, "The app ran out of space or memory."],
   [/hydrat/i, "The page looked different on the server and in the browser. It usually still works, but may flicker."],
-  [/unauthori[sz]ed|forbidden|jwt|permission denied/i, "Someone was refused access. Their login may have expired."],
+  [/unauthori[sz]ed|forbidden|jwt|permission denied/i, "Someone was refused access. Their login may have expired."],  [/^referenceerror/i, "The code uses something that doesn't exist. This is usually a typing mistake or a missing piece."],
+  [/^syntaxerror/i, "There is a mistake in the code, so the browser couldn't run it."],
+  [/^rangeerror|maximum call stack/i, "The code got stuck repeating itself, or used a number that is out of range."],
+  [/^typeerror/i, "The code tried to do something that isn't possible with the information it had."],
   [/duplicate key|violates|constraint|syntax error at or near|relation .* does not exist/i, "The database refused a change the app tried to make."],
 ];
 
 /** One everyday sentence for a common code error, or null when Pulse can't tell what it means. */
 export function explainError(title: string): string | null {
   return ERRORS.find(([pattern]) => pattern.test(title))?.[1] ?? null;
+}
+
+const DB = "database|db|supabase|postgres\\w*|mongo\\w*|mysql|firebase|firestore";
+const DB_FINE = new RegExp(`"(?:${DB})"\\s*:\\s*"?(?:ok|up|healthy|connected|online|true)\\b`, "i");
+const DB_BROKEN = [
+  new RegExp(`"(?:${DB})"\\s*:\\s*(?:"[^"]+"|false|\\{[^}]*"(?:down|error|unhealthy|unreachable|failed)")`, "i"),
+  new RegExp(`\\b(?:${DB})\\b[^.<{}]{0,60}(?:paused|unreachable|unavailable|\\bdown\\b|offline|fail|error|timed? ?out|not respond|refused)`, "i"),
+  new RegExp(`(?:fail|error|could not|couldn't|cannot|can't|unable)[^.<{}]{0,40}\\b(?:${DB})\\b`, "i"),
+];
+
+export const DATABASE_DOWN = "Your app's database is paused or down";
+
+/** True when an app's own error answer names its database as the broken part. */
+export function blamesDatabase(body: string | null | undefined): boolean {
+  return !!body && !DB_FINE.test(body) && DB_BROKEN.some((pattern) => pattern.test(body));
+}
+
+/**
+ * Why a failed backend check failed. The check page exists to report on the database, so a 503
+ * from it nearly always means the database; "probably" goes away when the page says so itself.
+ */
+export function explainBackendFailure(statusCode: number | null | undefined, body: string | null | undefined): string | null {
+  if (blamesDatabase(body)) return DATABASE_DOWN;
+  if (!statusCode) return null;
+  const isPage = /^\s*<(?:!doctype|html)/i.test(body ?? "");
+  if (statusCode === 404 || (isPage && statusCode < 400)) return "Pulse couldn't find your backend check page. The address may be wrong, or the page isn't live yet";
+  if (statusCode < 300) return "Your backend answered, but says something is wrong";
+  if (body && DB_FINE.test(body)) return "Your database works, but another part of your backend is failing";
+  if (statusCode === 503) return isPage ? "Your backend is switched off or overloaded" : "Your app's database is probably paused or down";
+  if (statusCode === 502 || statusCode === 504) return "Your backend isn't answering. It may be switched off";
+  if (statusCode >= 500) return "Your backend has an error. A database problem is a common cause";
+  return explainStatusCode(statusCode);
 }

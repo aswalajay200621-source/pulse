@@ -42,13 +42,13 @@ export default function WorksWithPage() {
       <section className="space-y-2">
         <h2 className="text-base font-semibold">What Pulse does not cover</h2>
         <ul className="text-sm text-muted-foreground space-y-1 list-disc list-inside">
-          <li>Deep server-side performance profiling or APM traces</li>
-          <li>Log aggregation or log-based alerting</li>
-          <li>Multi-step automatic browser tests (e.g., Playwright flows)</li>
-          <li>On-call scheduling and escalation policy management</li>
-          <li>Real user monitoring (RUM) or Core Web Vitals at scale</li>
-          <li>Alerting via phone call or SMS</li>
-          <li>Infrastructure-level metrics (CPU, memory, disk)</li>
+          <li>Finding out which line of code makes your server slow</li>
+          <li>Collecting and searching your server&apos;s logs</li>
+          <li>Clicking through your site like a real person</li>
+          <li>Deciding who gets woken up at night</li>
+          <li>Detailed visitor speed reports for very busy sites</li>
+          <li>Alerts by phone call or text message</li>
+          <li>How full or busy your server is</li>
         </ul>
       </section>
 
@@ -56,22 +56,17 @@ export default function WorksWithPage() {
       <section className="space-y-2 rounded-lg border border-border/60 p-4">
         <h2 className="text-base font-semibold">Pulse + UptimeRobot</h2>
         <p className="text-sm text-muted-foreground">
-          UptimeRobot is a mature uptime-monitoring service with SMS and phone-call
-          alerts and very short check intervals (every 5 minutes on the free tier).
-          Pulse adds SSL/domain expiry tracking, security-header scanning, error
-          capture, and GitHub health — things UptimeRobot does not do.
+          UptimeRobot checks whether your site is working, every 5 minutes on the free plan, and can call or text you. Pulse also looks at safety, errors, expiry dates and your code on GitHub.
         </p>
         <p className="text-sm text-muted-foreground">
-          <strong>Use together when:</strong> you need sub-5-minute alerting or
-          phone-call escalation from UptimeRobot, while Pulse handles the broader
-          security and health picture.
+          <strong>Use together when:</strong> you want very fast alerts or phone calls from UptimeRobot, and Pulse for everything else.
         </p>
         <div className="rounded-md bg-muted/40 p-3 text-xs space-y-1">
-          <p className="font-medium">Exporting from UptimeRobot:</p>
+          <p className="font-medium">Move your sites from UptimeRobot:</p>
           <ol className="list-decimal list-inside space-y-0.5 text-muted-foreground">
             <li>Log in → <em>My Monitors</em></li>
             <li>Click <em>Bulk Actions</em> → <em>Export Monitors</em></li>
-            <li>Download the CSV, then paste the URL column into Pulse&apos;s Bulk Import</li>
+            <li>Open the downloaded file and paste the web addresses into Pulse, under Import</li>
           </ol>
         </div>
       </section>
@@ -80,23 +75,16 @@ export default function WorksWithPage() {
       <section className="space-y-2 rounded-lg border border-border/60 p-4">
         <h2 className="text-base font-semibold">Pulse + Better Stack (Uptime)</h2>
         <p className="text-sm text-muted-foreground">
-          Better Stack Uptime offers uptime monitoring, incident management,
-          on-call scheduling, and status pages. It is a more complete on-call
-          product. Pulse is simpler and free, targeting solo developers or small
-          teams who want a quick health overview without configuring escalation
-          policies.
+          Better Stack checks your site and helps bigger teams decide who fixes what, and when. Pulse is simpler and free during the beta, for people working alone or in small teams.
         </p>
         <p className="text-sm text-muted-foreground">
-          <strong>Use together when:</strong> your team already uses Better Stack
-          for on-call, but you also want Pulse&apos;s security-header and
-          certificate-expiry checks in one dashboard.
+          <strong>Use together when:</strong> your team already uses Better Stack, but you also want safety checks and expiry reminders.
         </p>
         <div className="rounded-md bg-muted/40 p-3 text-xs space-y-1">
-          <p className="font-medium">Exporting from Better Stack Uptime:</p>
+          <p className="font-medium">Move your sites from Better Stack:</p>
           <ol className="list-decimal list-inside space-y-0.5 text-muted-foreground">
-            <li>Go to <em>Monitors</em> in the sidebar</li>
-            <li>Use the Better Stack API (<code>/api/v2/monitors</code>) to list all monitors as JSON — the free tier includes API access</li>
-            <li>Extract the <code>url</code> field from each monitor and paste into Pulse&apos;s Bulk Import</li>
+            <li>Open <em>Monitors</em> in the sidebar</li>
+            <li>Copy the web address of each site and paste them into Pulse, under Import</li>
           </ol>
         </div>
       </section>
@@ -105,28 +93,17 @@ export default function WorksWithPage() {
       <section className="space-y-2 rounded-lg border border-border/60 p-4">
         <h2 className="text-base font-semibold">Pulse + Sentry</h2>
         <p className="text-sm text-muted-foreground">
-          Sentry specialises in runtime error tracking, performance monitoring,
-          and release health across your code. Pulse&apos;s built-in error capture
-          is intentionally lightweight — it surfaces error groups in one dashboard
-          alongside uptime and security data, so you don&apos;t need a separate tab for
-          basic error awareness. For complex, high-volume error triage, Sentry&apos;s
-          filtering, source maps, and performance tools go much further.
+          Sentry finds errors in your app and gives developers a lot of detail about each one. Pulse also shows errors, more simply, next to whether your app is working and safe. If you have a big app with many errors, Sentry goes much deeper.
         </p>
         <p className="text-sm text-muted-foreground">
-          <strong>Use together when:</strong> you want Sentry&apos;s full error
-          pipeline but also want Pulse&apos;s uptime, SSL, and domain expiry checks in
-          a single lightweight dashboard.
+          <strong>Use together when:</strong> you want Sentry&apos;s detail on errors, and Pulse to watch whether your app works, is safe and isn&apos;t about to expire.
         </p>
       </section>
 
       {/* General note */}
       <section className="text-sm text-muted-foreground space-y-1">
         <p>
-          There is no technical integration between Pulse and these services —
-          they run independently. The comparison above is based on each
-          product&apos;s publicly documented free-tier capabilities as of the last
-          review date above. Features change; always check the current docs before
-          deciding.
+          Pulse isn&apos;t connected to these services. They run side by side. Their features and prices change, so check their websites before you decide.
         </p>
         <p>
           Have a tool you&apos;d like to see covered here?{" "}

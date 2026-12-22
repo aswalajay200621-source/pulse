@@ -10,7 +10,7 @@ export async function GET(request: Request) {
 
   if (!isGitHubAppConfigured()) {
     return NextResponse.redirect(
-      `${origin}/dashboard/settings?tab=github&error=GitHub App is not configured. Please add GITHUB_APP_ID, GITHUB_APP_SLUG, and GITHUB_APP_PRIVATE_KEY to .env.local`
+      `${origin}/dashboard/settings?tab=github&error=GitHub isn't ready on this Pulse site yet.`
     );
   }
 

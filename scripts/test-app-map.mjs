@@ -54,6 +54,7 @@ is("paused", "monitoring", app({ monitoring_enabled: false }), "off", "Paused");
 is("scheduler stopped is not 'ok'", "monitoring", { checks: [{ status: "online", response_time: 200, checked_at: ago(180) }] }, "warn", "Checks are late");
 is("no checks on an old app", "monitoring", { checks: [] }, "warn", "No recent checks");
 is("no checks on a new app", "monitoring", { ...app({ created_at: ago(5) }), checks: [] }, "info", "Starting");
+check("backend 503 names the database", get("health-check", { healthChecks: [{ status: "unhealthy", status_code: 503, error_message: null, response_excerpt: '{"database":"unreachable"}', checked_at: ago(1) }] }).detail === "Your app's database is paused or down");
 is("backend 503", "health-check", { healthChecks: [{ status: "unhealthy", status_code: 503, error_message: null, checked_at: ago(1) }] }, "bad", "Not working");
 is("backend not set up", "health-check", app({ health_check_enabled: false }), "off");
 is("open errors", "errors", { openErrors: 3, latestError: { title: "TypeError" } }, "warn", "3 to fix");

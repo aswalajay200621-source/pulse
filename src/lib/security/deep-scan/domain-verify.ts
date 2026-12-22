@@ -58,8 +58,8 @@ export async function verifyDomainOwnership(
     if (flat.includes(expectedToken)) {
       return { verified: true };
     }
-    return { verified: false, error: `We found the DNS record, but the code doesn't match, for ${txtHost}.` };
+    return { verified: false, error: `We found the domain setting, but the code in it doesn't match. We looked at ${txtHost}.` };
   } catch {
-    return { verified: false, error: `We couldn't find the DNS record yet. New records can take an hour to appear. We looked at _pulse-verify.${parsed.hostname}.` };
+    return { verified: false, error: `We couldn't find the domain setting yet. It can take an hour to appear. We looked at _pulse-verify.${parsed.hostname}.` };
   }
 }

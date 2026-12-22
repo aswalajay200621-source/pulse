@@ -105,7 +105,7 @@ export function GitHubIntegrationPanel() {
 
     const res = await disconnectGitHubInstallation(status.installation.installation_id);
     if (res.success) {
-      setMessage("GitHub installation disconnected successfully.");
+      setMessage("GitHub disconnected.");
       await fetchData();
     } else {
       setErrorMessage(res.error || "Failed to disconnect.");
@@ -164,16 +164,20 @@ export function GitHubIntegrationPanel() {
           <div className="flex items-start gap-2.5">
             <AlertTriangle className="h-4 w-4 text-amber-500 shrink-0 mt-0.5" />
             <div className="space-y-1.5">
-              <p className="font-semibold text-sm">GitHub App Configuration Notice</p>
+              <p className="font-semibold text-sm">GitHub isn&apos;t ready on this Pulse site yet</p>
               <p className="text-muted-foreground dark:text-amber-300/90 leading-relaxed">
-                To connect real GitHub repositories, register a GitHub App on GitHub with read-only <strong>Contents</strong> and <strong>Metadata</strong> permissions, then add the credentials to your <code className="font-mono bg-amber-500/20 px-1 py-0.5 rounded">.env.local</code>:
+                The person who runs Pulse has to turn it on first. Everything else in Pulse works without it.
               </p>
+              <details>
+              <summary className="cursor-pointer font-medium">Steps for the person who runs Pulse</summary>
+              <p className="my-1.5 leading-relaxed">Create a GitHub App with read-only <strong>Contents</strong> and <strong>Metadata</strong> access, then add these settings to the server:</p>
               <div className="font-mono text-[10px] bg-amber-500/20 p-2.5 rounded text-amber-950 dark:text-amber-100 space-y-0.5">
                 <div>GITHUB_APP_ID=123456</div>
                 <div>GITHUB_APP_SLUG=pulse-health-monitor</div>
                 <div>GITHUB_APP_PRIVATE_KEY="-----BEGIN RSA PRIVATE KEY-----\n..."</div>
                 <div>GITHUB_APP_WEBHOOK_SECRET=your-webhook-secret</div>
               </div>
+              </details>
             </div>
           </div>
         </div>
@@ -189,7 +193,7 @@ export function GitHubIntegrationPanel() {
               </div>
               <div>
                 <CardTitle className="text-base font-semibold">
-                  GitHub App Integration
+                  GitHub
                 </CardTitle>
                 <CardDescription className="text-xs">
                   Let Pulse look at your code for leaked passwords and packages with security problems
@@ -239,7 +243,7 @@ export function GitHubIntegrationPanel() {
                       </span>
                     </div>
                     <p className="text-[11px] text-muted-foreground font-mono">
-                      Installation ID: {installation.installation_id} • Connected {new Date(installation.installed_at).toLocaleDateString()}
+                      Connected {new Date(installation.installed_at).toLocaleDateString()}
                     </p>
                   </div>
                 </div>
@@ -253,7 +257,7 @@ export function GitHubIntegrationPanel() {
                     className="gap-1.5 text-xs h-8"
                   >
                     <RefreshCw className={`h-3 w-3 ${syncing ? "animate-spin" : ""}`} />
-                    {syncing ? "Syncing..." : "Refresh projects"}
+                    {syncing ? "Refreshing..." : "Refresh projects"}
                   </Button>
 
                   <Button
@@ -292,8 +296,8 @@ export function GitHubIntegrationPanel() {
                 <a href="/api/github/connect">
                   <Button className="gap-2">
                     <GithubIcon className="h-4 w-4" />
-                    Connect GitHub App
-                  </Button>
+                    Connect GitHub
+</Button>
                 </a>
               </div>
             </div>
@@ -319,7 +323,7 @@ export function GitHubIntegrationPanel() {
           <CardContent className="p-0">
             {repos.length === 0 ? (
               <div className="p-8 text-center text-xs text-muted-foreground">
-                No projects found. Click <strong>"Refresh projects"</strong> above or check your GitHub App installation permissions.
+                No projects found. Click <strong>"Refresh projects"</strong> above or check on GitHub which projects Pulse may see.
               </div>
             ) : (
               <div className="overflow-x-auto">
@@ -327,9 +331,9 @@ export function GitHubIntegrationPanel() {
                   <thead className="border-y border-border/70 bg-muted/40 font-mono text-[11px] uppercase text-muted-foreground">
                     <tr>
                       <th className="py-2.5 px-4 font-medium">Project</th>
-                      <th className="py-2.5 px-4 font-medium">Visibility</th>
-                      <th className="py-2.5 px-4 font-medium">Branch</th>
-                      <th className="py-2.5 px-4 font-medium">Associated Pulse App</th>
+                      <th className="py-2.5 px-4 font-medium">Public or private</th>
+                      <th className="py-2.5 px-4 font-medium">Version checked</th>
+                      <th className="py-2.5 px-4 font-medium">Your app in Pulse</th>
                       <th className="py-2.5 px-4 font-medium text-right">Actions</th>
                     </tr>
                   </thead>

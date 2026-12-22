@@ -48,7 +48,7 @@ export default function RegisterPage() {
 
     if (!isSupabaseConfigured()) {
       setErrorMsg(
-        "Supabase credentials are not configured yet. Please configure NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY in your .env.local file."
+        "Pulse isn't fully set up yet, so this doesn't work. If you run this site, connect its database first."
       );
       return;
     }
@@ -93,7 +93,7 @@ export default function RegisterPage() {
 
     if (!isSupabaseConfigured()) {
       setErrorMsg(
-        "Supabase credentials are not configured yet. Configure NEXT_PUBLIC_SUPABASE_URL in .env.local first."
+        "Pulse isn't fully set up yet, so this doesn't work. If you run this site, connect its database first."
       );
       return;
     }

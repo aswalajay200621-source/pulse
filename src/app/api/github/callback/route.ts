@@ -44,13 +44,13 @@ export async function GET(request: Request) {
 
   if (!storedState || storedState !== stateParam) {
     return NextResponse.redirect(
-      `${destination}&error=CSRF validation failed: State token mismatch or expired request.`
+      `${destination}&error=That took too long or was interrupted. Please connect GitHub again.`
     );
   }
 
   if (!isGitHubAppConfigured()) {
     return NextResponse.redirect(
-      `${destination}&error=GitHub App credentials are not configured on the server.`
+      `${destination}&error=GitHub isn't ready on this Pulse site yet.`
     );
   }
 

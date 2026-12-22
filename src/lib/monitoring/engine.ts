@@ -3,7 +3,7 @@ import type { ApplicationRecord } from "@/lib/supabase/types";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { sendEmail, buildAlertEmail } from "@/lib/email";
 import { escapeHtml } from "@/lib/alerts/notify-owner";
-import { describeStatusCode } from "@/lib/plain-words";
+import { blamesDatabase, DATABASE_DOWN, describeStatusCode } from "@/lib/plain-words";
 import { createAlert, emailEnabled } from "@/lib/alerts/create";
 
 export const SLOW_RESPONSE_THRESHOLD_MS = 1500;
@@ -163,7 +163,7 @@ export async function safeFetchWithSsrfProtection(
         statusCode: response.status,
         responseTimeMs: elapsed,
         isSlow,
-        errorMessage: describeStatusCode(response.status),
+        errorMessage: blamesDatabase(failureBody) ? DATABASE_DOWN : describeStatusCode(response.status),
         responseSnippet: failureBody ? failureBody.slice(0, 400) : null,
       };
     } catch (err: unknown) {

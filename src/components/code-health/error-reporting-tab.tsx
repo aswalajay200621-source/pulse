@@ -382,9 +382,9 @@ next build && node scripts/pulse-sourcemaps.mjs \\
                   </div>
 
                   {eventsLoading ? (
-                    <div className="text-xs text-muted-foreground text-center py-4">Loading events...</div>
+                    <div className="text-xs text-muted-foreground text-center py-4">Loading...</div>
                   ) : events.length === 0 ? (
-                    <p className="text-xs text-muted-foreground text-center py-4">No recent events.</p>
+                    <p className="text-xs text-muted-foreground text-center py-4">It hasn&apos;t happened recently.</p>
                   ) : (
                     <div className="space-y-2">
                       {events.slice(0, 5).map((ev) => {
@@ -411,9 +411,12 @@ next build && node scripts/pulse-sourcemaps.mjs \\
                               )}
                             </div>
                             {ev.stack_excerpt && (
-                              <pre className="text-[10px] font-mono bg-muted/50 rounded p-2 overflow-x-auto whitespace-pre-wrap break-all max-h-48">
-                                {minified ? ev.raw_stack_excerpt : ev.stack_excerpt}
-                              </pre>
+                              <details>
+                                <summary className="cursor-pointer text-[11px] text-muted-foreground hover:text-foreground">Details for your developer</summary>
+                                <pre className="mt-1.5 text-[10px] font-mono bg-muted/50 rounded p-2 overflow-x-auto whitespace-pre-wrap break-all max-h-48">
+                                  {minified ? ev.raw_stack_excerpt : ev.stack_excerpt}
+                                </pre>
+                              </details>
                             )}
                             <div className="flex items-center gap-3">
                               {ev.raw_stack_excerpt && (
@@ -429,7 +432,7 @@ next build && node scripts/pulse-sourcemaps.mjs \\
                                   className="text-[10px] text-muted-foreground hover:text-foreground underline-offset-2 hover:underline"
                                   onClick={() => setShowCrumbs((m) => ({ ...m, [ev.id]: !m[ev.id] }))}
                                 >
-                                  {showCrumbs[ev.id] ? "Hide" : "Show"} breadcrumbs ({crumbs.length})
+                                  {showCrumbs[ev.id] ? "Hide" : "Show"} what they did before the error ({crumbs.length})
                                 </button>
                               )}
                             </div>

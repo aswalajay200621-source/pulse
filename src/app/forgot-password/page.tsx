@@ -31,7 +31,7 @@ export default function ForgotPasswordPage() {
 
     if (!isSupabaseConfigured()) {
       setErrorMsg(
-        "Supabase credentials are not configured yet. Please configure NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY in your .env.local file."
+        "Pulse isn't fully set up yet, so this doesn't work. If you run this site, connect its database first."
       );
       return;
     }
@@ -137,7 +137,7 @@ export default function ForgotPasswordPage() {
                   </Button>
 
                   <p className="text-center text-xs text-muted-foreground">
-                    Remember your credentials?{" "}
+                    Remember your password?{" "}
                     <Link
                       href="/login"
                       className="font-medium text-foreground underline-offset-4 hover:underline"

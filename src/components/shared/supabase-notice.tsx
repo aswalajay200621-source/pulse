@@ -19,10 +19,10 @@ export function SupabaseNotice() {
         <AlertTriangle className="h-4 w-4 shrink-0 text-amber-500 mt-0.5" />
         <div className="space-y-1">
           <p className="font-semibold text-amber-800 dark:text-amber-200">
-            Supabase Credentials Required
+            Pulse isn&apos;t fully set up yet
           </p>
           <p className="text-[11px] leading-relaxed text-muted-foreground dark:text-amber-300/80">
-            Real Supabase authentication is active. To enable live sign-in and registration, configure your actual credentials in <code className="rounded bg-amber-500/20 px-1 py-0.5 font-mono text-amber-900 dark:text-amber-100">.env.local</code>:
+            Signing in won&apos;t work until the person who runs Pulse connects its database. They need to add these to <code className="rounded bg-amber-500/20 px-1 py-0.5 font-mono text-amber-900 dark:text-amber-100">.env.local</code>:
           </p>
           <div className="font-mono text-[10px] text-amber-900/90 dark:text-amber-200/90 bg-amber-500/20 p-2 rounded">
             NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co<br />

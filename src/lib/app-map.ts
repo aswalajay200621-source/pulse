@@ -1,6 +1,6 @@
 import { heartbeatState } from "@/lib/monitoring/heartbeat-state";
 import { calculateMonitoringStats } from "@/lib/monitoring/stats";
-import { describeStatusCode, plainMessage, severityLabel } from "@/lib/plain-words";
+import { explainBackendFailure, plainMessage, severityLabel } from "@/lib/plain-words";
 import type { ApplicationRecord, MonitoringCheckRecord } from "@/lib/supabase/types";
 
 /**
@@ -55,7 +55,7 @@ export interface AppMapInput {
   app: ApplicationRecord;
   checks: MonitoringCheckRecord[] | null;
   openIncidents: { last_error: string | null; started_at: string }[] | null;
-  healthChecks: { status: string; status_code: number | null; error_message: string | null; checked_at: string }[] | null;
+  healthChecks: { status: string; status_code: number | null; error_message: string | null; response_excerpt?: string | null; checked_at: string }[] | null;
   openErrors: number | null;
   latestError: { title: string } | null;
   activeKeys: number | null;
@@ -109,7 +109,7 @@ function healthCheck(i: AppMapInput): Summary {
   const last = i.healthChecks[0];
   if (!last) return s("info", "Starting", "The first check runs soon");
   if (last.status === "healthy") return s("ok", "Working", "Your backend answers normally");
-  return s("bad", "Not working", last.status_code && last.status_code >= 300 ? describeStatusCode(last.status_code) : plain(last.error_message) || "No answer");
+  return s("bad", "Not working", explainBackendFailure(last.status_code, last.response_excerpt) || plain(last.error_message) || "No answer");
 }
 
 function errors(i: AppMapInput): Summary {

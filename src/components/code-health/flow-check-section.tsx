@@ -236,7 +236,7 @@ export function FlowCheckSection({
               />
             </div>
             <div>
-              <label className="block font-medium mb-1">Login POST URL</label>
+              <label className="block font-medium mb-1">Address the login form sends to</label>
               <Input
                 value={loginUrl}
                 onChange={(e) => setLoginUrl(e.target.value)}
@@ -246,14 +246,14 @@ export function FlowCheckSection({
               />
             </div>
             <div>
-              <label className="block font-medium mb-1">Content type</label>
+              <label className="block font-medium mb-1">How the login is sent</label>
               <select
                 value={contentType}
                 onChange={(e) => setContentType(e.target.value as "json" | "form")}
                 className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs"
               >
-                <option value="json">JSON (application/json)</option>
-                <option value="form">Form (application/x-www-form-urlencoded)</option>
+                <option value="json">As data (JSON), most modern apps</option>
+                <option value="form">As a classic web form</option>
               </select>
             </div>
             <div>
@@ -266,7 +266,7 @@ export function FlowCheckSection({
               />
             </div>
             <div>
-              <label className="block font-medium mb-1">Email field name</label>
+              <label className="block font-medium mb-1">Name of the email field</label>
               <Input
                 value={emailField}
                 onChange={(e) => setEmailField(e.target.value)}
