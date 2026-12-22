@@ -1,12 +1,10 @@
 "use client";
 
 import * as React from "react";
-import { ArrowRight, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { timeAgo } from "@/components/bounties/shared";
-import { Button } from "@/components/ui/button";
 import type { AppMapData } from "@/app/actions/app-map";
-import type { BranchId, BranchState, MapActivity, MapBranch, MapItem } from "@/lib/app-map";
+import type { BranchId, BranchState, MapActivity, MapBranch } from "@/lib/app-map";
 
 export type PanelId = BranchId | "score";
 export type MapFilter = "all" | "failing";
@@ -28,7 +26,7 @@ const VALUE: Record<BranchState, string> = {
   unknown: "text-muted-foreground",
 };
 export const STATE_TEXT: Record<BranchState, string> = { ...VALUE, ok: "text-foreground", info: "text-foreground" };
-const TONE: Record<MapItem["tone"], string> = { bad: DOT.bad, warn: DOT.warn, ok: DOT.ok, info: DOT.info };
+const TONE: Record<MapActivity["tone"], string> = { bad: DOT.bad, warn: DOT.warn, ok: DOT.ok, info: DOT.info };
 
 // Worst first on each side, so what needs attention is always at the top
 const RANK: Record<BranchState, number> = { bad: 0, warn: 1, unknown: 2, ok: 3, info: 4, off: 4 };
@@ -72,96 +70,21 @@ function Lines({ branches, side, active }: { branches: MapBranch[]; side: "left"
   );
 }
 
-function when(at: string): string {
-  return new Date(at).getTime() > Date.now() ? new Date(at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : timeAgo(at);
-}
-
-/** Response times as thin bars; a failed check is a full-height red one. */
-function ResponseBars({ points }: { points: AppMapData["responseTimes"] }) {
-  const last = points.slice(-40);
-  if (last.length < 2) return null;
-  const max = Math.max(...last.map((p) => p.ms ?? 0), 1);
-  return (
-    <div>
-      <div aria-hidden className="flex h-10 items-end gap-px">
-        {last.map((p, i) => (
-          <span key={i} className={cn("min-w-0 flex-1 rounded-sm", p.ms == null ? "bg-rose-500" : "bg-primary/70")} style={{ height: p.ms == null ? "100%" : `${Math.max(8, (p.ms / max) * 100)}%` }} />
-        ))}
-      </div>
-      <p className="mt-1 text-[11px] text-muted-foreground">Response time, last {last.length} checks</p>
-    </div>
-  );
-}
-
-function BranchPopup({ id, branch, up, data, onOpen, onClose }: { id: string; branch: MapBranch; up: boolean; data: AppMapData; onOpen: (id: PanelId) => void; onClose: () => void }) {
-  return (
-    <div id={id} role="group" aria-label={`${branch.label} details`} data-side={branch.side} data-up={up || undefined} className="app-map-popup rounded-lg border border-border bg-popover p-3.5 text-left text-popover-foreground shadow-xl">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-[13px] font-semibold">
-            {branch.label} <span className={cn("ml-1 font-mono text-xs font-medium", VALUE[branch.state])}>{branch.value}</span>
-          </p>
-          {branch.detail !== branch.items[0]?.text && <p className="mt-0.5 line-clamp-3 break-words text-xs text-muted-foreground">{branch.detail}</p>}
-        </div>
-        <button type="button" onClick={onClose} aria-label="Close details" className="-mr-1.5 -mt-1.5 shrink-0 rounded-md p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-          <X className="h-3.5 w-3.5" />
-        </button>
-      </div>
-
-      {(branch.id === "monitoring" || branch.facts.length > 0 || branch.items.length > 0) && (
-        <div className="mt-3 space-y-3">
-          {branch.id === "monitoring" && <ResponseBars points={data.responseTimes} />}
-          {branch.facts.length > 0 && (
-            <dl className="space-y-1.5 text-xs">
-              {branch.facts.map((f) => (
-                <div key={f.label} className="flex justify-between gap-4">
-                  <dt className="text-muted-foreground">{f.label}</dt>
-                  <dd className="font-mono">{f.at ? when(f.at) : f.value}</dd>
-                </div>
-              ))}
-            </dl>
-          )}
-          {branch.items.length > 0 && (
-            <ul className="space-y-2 text-xs">
-              {branch.items.map((item, i) => (
-                <li key={i} className="flex items-start gap-2">
-                  <span aria-hidden className={cn("mt-[5px] h-1.5 w-1.5 shrink-0 rounded-full", TONE[item.tone])} />
-                  <span className="line-clamp-2 min-w-0 flex-1 break-words">{item.text}</span>
-                  <span className="shrink-0 text-muted-foreground">{[item.note, item.at && when(item.at)].filter(Boolean).join(" ")}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      )}
-
-      <Button size="sm" variant="outline" onClick={() => onOpen(branch.id)} className="mt-3 w-full gap-1.5">
-        {branch.state === "off" ? "Open and set up" : "Open full details"} <ArrowRight className="h-3.5 w-3.5" />
-      </Button>
-    </div>
-  );
-}
-
-function Branch({ branch, index, count, open, lit, data, onToggle, onHover, onOpen }: {
+function Branch({ branch, index, count, lit, onHover, onOpen }: {
   branch: MapBranch;
   index: number;
   count: number;
-  open: boolean;
   lit: boolean;
-  data: AppMapData;
-  onToggle: () => void;
   onHover: (id: BranchId | null) => void;
   onOpen: (id: PanelId) => void;
 }) {
   const quiet = isQuiet(branch.state);
-  const popupId = `branch-${branch.id}`;
   return (
-    <li className="app-map-branch" data-side={branch.side} data-branch={open ? "open" : undefined} style={{ "--bend": `${bend(index, count)}px` } as React.CSSProperties}>
+    <li className="app-map-branch" data-side={branch.side} style={{ "--bend": `${bend(index, count)}px` } as React.CSSProperties}>
       <button
         type="button"
-        aria-expanded={open}
-        aria-controls={open ? popupId : undefined}
-        onClick={onToggle}
+        aria-haspopup="dialog"
+        onClick={() => onOpen(branch.id)}
         onMouseEnter={() => onHover(branch.id)}
         onMouseLeave={() => onHover(null)}
         onFocus={() => onHover(branch.id)}
@@ -176,7 +99,6 @@ function Branch({ branch, index, count, open, lit, data, onToggle, onHover, onOp
           <span className={cn("ml-2 shrink-0 font-mono text-xs", VALUE[branch.state])}>{branch.value}</span>
         )}
       </button>
-      {open && <BranchPopup id={popupId} branch={branch} up={index >= 4} data={data} onOpen={onOpen} onClose={onToggle} />}
     </li>
   );
 }
@@ -224,30 +146,7 @@ export function MapFilterToggle({ value, onChange }: { value: MapFilter; onChang
 
 export function AppMap({ data, filter, onOpen }: { data: AppMapData; filter: MapFilter; onOpen: (id: PanelId) => void }) {
   const [hovered, setHovered] = React.useState<BranchId | null>(null);
-  const [openId, setOpenId] = React.useState<BranchId | null>(null);
-
-  React.useEffect(() => {
-    if (!openId) return;
-    // While the full panel is open on top, its own Esc and clicks must not close the popup behind it
-    const covered = () => document.querySelector("dialog[open]") !== null;
-    const onPointer = (e: PointerEvent) => {
-      if (!covered() && !(e.target as Element).closest?.('[data-branch="open"]')) setOpenId(null);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || covered()) return;
-      document.querySelector<HTMLElement>('[data-branch="open"] > button')?.focus();
-      setOpenId(null);
-    };
-    document.addEventListener("pointerdown", onPointer);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("pointerdown", onPointer);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [openId]);
-
   const { app, score } = data;
-  const active = hovered ?? openId;
   const pick = (side: "left" | "right") =>
     data.branches.filter((b) => b.side === side && (filter === "all" || isFailing(b))).sort((a, b) => RANK[a.state] - RANK[b.state]);
   const left = pick("left");
@@ -265,10 +164,7 @@ export function AppMap({ data, filter, onOpen }: { data: AppMapData; filter: Map
               branch={b}
               index={i}
               count={items.length}
-              open={openId === b.id}
-              lit={active === b.id}
-              data={data}
-              onToggle={() => setOpenId((prev) => (prev === b.id ? null : b.id))}
+              lit={hovered === b.id}
               onHover={setHovered}
               onOpen={onOpen}
             />
@@ -299,8 +195,8 @@ export function AppMap({ data, filter, onOpen }: { data: AppMapData; filter: Map
         </div>
         {list(left, "left", "Is it working?")}
         {list(right, "right", "Is it safe and up to date?")}
-        <Lines branches={left} side="left" active={active} />
-        <Lines branches={right} side="right" active={active} />
+        <Lines branches={left} side="left" active={hovered} />
+        <Lines branches={right} side="right" active={hovered} />
       </div>
       <ActivityList items={data.activity} onOpen={onOpen} />
     </div>

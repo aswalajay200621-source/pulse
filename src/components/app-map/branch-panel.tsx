@@ -167,7 +167,7 @@ function SecurityPanel({ data, onChanged }: { data: AppMapData; onChanged: () =>
         <Button size="sm" onClick={scan} disabled={running} className="gap-1.5">
           <RefreshCw className={cn("h-3.5 w-3.5", running && "animate-spin")} /> {running ? "Scanning..." : "Run scan"}
         </Button>
-        <p role="status" className="text-xs text-muted-foreground">{message}</p>
+        <p role="status" className="text-xs text-muted-foreground">{message || (data.lastScanAt && `Last scan ${timeAgo(data.lastScanAt)}`)}</p>
       </div>
       {data.findings.length ? (
         <ul className="divide-y divide-border/60 rounded-lg border border-border/60 bg-card">
@@ -239,7 +239,7 @@ function PanelBody({ id, data, onChanged }: { id: PanelId; data: AppMapData; onC
   }
 }
 
-/** Slides over the map. A native dialog, so Esc, focus and the backdrop work by themselves. */
+/** Opens over the middle of the map. A native dialog, so Esc, focus and the backdrop work by themselves. */
 export function BranchPanel({ id, data, onClose, onChanged }: { id: PanelId; data: AppMapData; onClose: () => void; onChanged: () => void }) {
   const ref = React.useRef<HTMLDialogElement>(null);
   React.useEffect(() => {
@@ -259,20 +259,20 @@ export function BranchPanel({ id, data, onClose, onChanged }: { id: PanelId; dat
       aria-labelledby="branch-panel-title"
       onClose={onClose}
       onClick={(e) => e.target === ref.current && ref.current?.close()}
-      className="app-map-panel m-0 ml-auto h-dvh max-h-none w-full max-w-4xl border-l border-border bg-background p-0 text-foreground backdrop:bg-black/60"
+      className="app-map-panel !m-auto w-[calc(100%-1.5rem)] max-w-3xl overflow-hidden rounded-xl border border-border bg-background p-0 text-foreground shadow-2xl backdrop:bg-black/60"
     >
-      <div className="flex min-h-full flex-col">
-        <header className="sticky top-0 z-10 flex items-center justify-between gap-4 border-b border-border bg-background px-5 py-4">
+      <div className="flex max-h-[85dvh] flex-col">
+        <header className="flex shrink-0 items-start justify-between gap-4 border-b border-border px-5 py-4">
           <div className="min-w-0">
-            <h2 id="branch-panel-title" className="text-base font-semibold">{id === "score" ? "Health score" : branch?.label}</h2>
-            <p className="truncate text-xs text-muted-foreground">
-              {data.app.name}
-              {branch && <>, <span className={STATE_TEXT[branch.state]}>{branch.value}</span></>}
-            </p>
+            <h2 id="branch-panel-title" className="text-base font-semibold">
+              {id === "score" ? "Health score" : branch?.label}
+              {branch && <span className={cn("ml-2 text-sm font-medium", STATE_TEXT[branch.state])}>{branch.value}</span>}
+            </h2>
+            <p className="mt-0.5 line-clamp-2 break-words text-xs text-muted-foreground">{branch?.detail || data.app.name}</p>
           </div>
           <Button size="sm" variant="outline" onClick={() => ref.current?.close()} className="gap-1.5"><X className="h-3.5 w-3.5" /> Close</Button>
         </header>
-        <div className="flex-1 p-5"><PanelBody key={id} id={id} data={data} onChanged={onChanged} /></div>
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-5"><PanelBody key={id} id={id} data={data} onChanged={onChanged} /></div>
       </div>
     </dialog>
   );

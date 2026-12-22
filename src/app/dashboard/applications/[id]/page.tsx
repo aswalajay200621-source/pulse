@@ -123,6 +123,7 @@ export default function ApplicationDetailsPage() {
 
       {data && panel && (
         <BranchPanel
+          key={panel}
           id={panel}
           data={data}
           onChanged={load}

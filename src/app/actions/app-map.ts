@@ -34,6 +34,7 @@ export interface AppMapData {
   responseTimes: { at: string; ms: number | null }[];
   alerts: AppMapAlert[];
   findings: AppMapFinding[];
+  lastScanAt: string | null;
   expiries: { name: string; category: string; days_remaining: number | null; expiry_date: string | null }[];
   domainVerified: boolean;
 }
@@ -135,6 +136,7 @@ export async function getAppMap(applicationId: string): Promise<{ data?: AppMapD
       responseTimes: (input.checks ?? []).map((c) => ({ at: c.checked_at, ms: c.status === "down" ? null : c.response_time })).reverse(),
       alerts: rows(alerts) ?? [],
       findings: (plainFindings ?? []).filter((f) => f.source !== "deep_scan").map(({ id, severity, title, affected_resource }) => ({ id, severity, title, affected_resource })),
+      lastScanAt: rows(scans)?.[0]?.scanned_at ?? null,
       expiries: rows(expiries) ?? [],
       domainVerified: Boolean(protection.data?.domainVerified),
     },
