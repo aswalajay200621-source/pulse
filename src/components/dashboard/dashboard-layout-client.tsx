@@ -11,8 +11,6 @@ import { Input } from "@/components/ui/input";
 import {
   LayoutDashboard,
   Layers,
-  Activity,
-  ShieldCheck,
   Bell,
   FileText,
   Settings,
@@ -41,9 +39,6 @@ interface NavItem {
 const navItems: NavItem[] = [
   { title: "Overview", href: "/dashboard", icon: LayoutDashboard },
   { title: "My Applications", href: "/dashboard/applications", icon: Layers },
-  { title: "Monitoring", href: "/dashboard/monitoring", icon: Activity },
-  { title: "Security Scans", href: "/dashboard/security", icon: ShieldCheck },
-  { title: "Alerts", href: "/dashboard/alerts", icon: Bell },
   { title: "Reports", href: "/dashboard/reports", icon: FileText },
   { title: "Bounties", href: "/dashboard/bounties", icon: HandCoins },
   { title: "Settings", href: "/dashboard/settings", icon: Settings },
@@ -54,7 +49,6 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [collapsed, setCollapsed] = React.useState(false);
   const [mobileOpen, setMobileOpen] = React.useState(false);
-  const [notificationsOpen, setNotificationsOpen] = React.useState(false);
   const [userMenuOpen, setUserMenuOpen] = React.useState(false);
   const [searchOpen, setSearchOpen] = React.useState(false);
   const [searchQuery, setSearchQuery] = React.useState("");
@@ -64,7 +58,6 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   const [userName, setUserName] = React.useState<string>("");
   const [appCount, setAppCount] = React.useState<number>(0);
   const [unreadAlertsCount, setUnreadAlertsCount] = React.useState<number>(0);
-  const [openFindingsCount, setOpenFindingsCount] = React.useState<number>(0);
   const [signingOut, setSigningOut] = React.useState(false);
 
   const supabase = createClient();
@@ -105,17 +98,6 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
           const userAppIds = (appsRes.data || []).map((a: { id: string }) => a.id);
           setAppCount(userAppIds.length);
           setUnreadAlertsCount(alertsRes.count ?? 0);
-
-          if (userAppIds.length > 0) {
-            const { count: findingsCount } = await supabase
-              .from("security_findings")
-              .select("id", { count: "exact", head: true })
-              .in("application_id", userAppIds)
-              .eq("status", "open");
-            setOpenFindingsCount(findingsCount ?? 0);
-          } else {
-            setOpenFindingsCount(0);
-          }
         }
       } catch {
         // Fallback to default demo name if unconfigured
@@ -140,7 +122,6 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   // Close mobile sidebar and dropdowns on route change
   React.useEffect(() => {
     setMobileOpen(false);
-    setNotificationsOpen(false);
     setUserMenuOpen(false);
     setSearchOpen(false);
   }, [pathname]);
@@ -154,7 +135,6 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
       }
       if (e.key === "Escape") {
         setSearchOpen(false);
-        setNotificationsOpen(false);
         setUserMenuOpen(false);
       }
     };
@@ -249,15 +229,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
             const badgeValue =
               item.href === "/dashboard/applications"
                 ? `${appCount}/3`
-                : item.href === "/dashboard/security"
-                  ? openFindingsCount > 0
-                    ? openFindingsCount
-                    : undefined
-                  : item.href === "/dashboard/alerts"
-                    ? unreadAlertsCount > 0
-                      ? unreadAlertsCount
-                      : undefined
-                    : item.badge;
+                : item.badge;
 
             return (
               <Link
@@ -361,55 +333,20 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
               </kbd>
             </button>
 
-            {/* Notifications Menu */}
-            <div className="relative">
-              <button
-                onClick={() => {
-                  setNotificationsOpen(!notificationsOpen);
-                  setUserMenuOpen(false);
-                }}
-                className="relative flex h-8 w-8 items-center justify-center rounded-md border border-border/70 bg-card text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"
-                title="Notifications"
-              >
-                <Bell className="h-4 w-4" />
-                {unreadAlertsCount > 0 && (
-                  <span className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-rose-500 ring-2 ring-background" />
-                )}
-              </button>
-
-              {notificationsOpen && (
-                <div className="absolute right-0 mt-2 w-80 sm:w-96 rounded-xl border border-border/80 bg-card shadow-xl z-50 p-3 animate-in fade-in-0 zoom-in-95">
-                  <div className="flex items-center justify-between border-b border-border/60 pb-2 mb-2 px-1">
-                    <span className="text-xs font-semibold text-foreground">
-                      Recent alerts
-                    </span>
-                    <Link
-                      href="/dashboard/alerts"
-                      className="text-[11px] text-muted-foreground hover:text-foreground"
-                    >
-                      View all ({unreadAlertsCount})
-                    </Link>
-                  </div>
-                  <div className="space-y-1.5 max-h-72 overflow-y-auto">
-                    {[].map((a: { id: string; title: string; timestamp: string; appName?: string }) => (
-                      <Link
-                        key={a.id}
-                        href="/dashboard/alerts"
-                        className="block rounded-lg p-2 hover:bg-muted/50 transition-colors border border-transparent hover:border-border/60 text-left"
-                      >
-                        <div className="flex items-center justify-between text-[11px] mb-1">
-                          <span className="font-semibold text-foreground truncate max-w-[180px]">
-                            {a.appName}
-                          </span>
-                          <span className="text-muted-foreground font-mono">{a.timestamp}</span>
-                        </div>
-                        <p className="text-xs text-muted-foreground line-clamp-1">{a.title}</p>
-                      </Link>
-                    ))}
-                  </div>
-                </div>
+            {/* Alerts */}
+            <Link
+              href="/dashboard/alerts"
+              aria-label={unreadAlertsCount > 0 ? `Alerts, ${unreadAlertsCount} unread` : "Alerts"}
+              title="Alerts"
+              className="relative flex h-8 w-8 items-center justify-center rounded-md border border-border/70 bg-card text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+            >
+              <Bell className="h-4 w-4" />
+              {unreadAlertsCount > 0 && (
+                <span className="absolute -right-1.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-semibold text-white">
+                  {unreadAlertsCount > 99 ? "99+" : unreadAlertsCount}
+                </span>
               )}
-            </div>
+            </Link>
 
             {/* Theme Toggle */}
             <ThemeToggle />
@@ -419,7 +356,6 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
               <button
                 onClick={() => {
                   setUserMenuOpen(!userMenuOpen);
-                  setNotificationsOpen(false);
                 }}
                 className="flex items-center gap-2 rounded-md border border-border/70 bg-card p-1 sm:px-2 sm:py-1 text-xs hover:bg-accent transition-colors"
               >
