@@ -1,5 +1,6 @@
 "use client";
 
+import { plainMessage } from "@/lib/plain-words";
 import * as React from "react";
 import Link from "next/link";
 import {
@@ -92,7 +93,7 @@ export default function DashboardPage() {
             Pulse Overview
           </h1>
           <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
-            Unified application health, security posture, and expiry status.
+            How all your apps are doing, in one place.
           </p>
         </div>
         <Button
@@ -119,25 +120,25 @@ export default function DashboardPage() {
       {/* Real KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard
-          title="Applications Monitored"
+          title="Apps watched"
           value={String(data?.totalApps ?? 0)}
           subtitle={`${data?.onlineApps ?? 0} online · ${data?.downApps ?? 0} down · ${data?.warningApps ?? 0} warnings`}
           icon={<Activity className="h-4 w-4 text-emerald-500" />}
         />
         <StatCard
-          title="Open Security Findings"
+          title="Security issues to fix"
           value={String(data?.openFindings ?? 0)}
-          subtitle={`${data?.criticalFindings ?? 0} critical severity`}
+          subtitle={`${data?.criticalFindings ?? 0} urgent`}
           icon={<ShieldAlert className="h-4 w-4 text-rose-500" />}
         />
         <StatCard
-          title="Upcoming Expiries"
+          title="Expiring soon"
           value={String(data?.upcomingExpiriesCount ?? 0)}
-          subtitle="SSL, domain & credentials"
+          subtitle="Certificates, web addresses, keys"
           icon={<Clock className="h-4 w-4 text-amber-500" />}
         />
         <StatCard
-          title="Latest Security Scan"
+          title="Last security scan"
           value={
             data?.latestScanAt
               ? new Date(data.latestScanAt).toLocaleDateString()
@@ -154,7 +155,7 @@ export default function DashboardPage() {
           <div>
             <CardTitle className="text-sm font-semibold">Applications</CardTitle>
             <CardDescription className="text-xs">
-              Live status, 24h uptime, latency, and open security findings
+              Is it working, how fast is it, and is it safe?
             </CardDescription>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -180,7 +181,7 @@ export default function DashboardPage() {
             >
               <option value="all">All Statuses</option>
               <option value="online">Online</option>
-              <option value="degraded">Degraded</option>
+              <option value="degraded">Slow</option>
               <option value="down">Down</option>
               <option value="pending">Pending</option>
             </select>
@@ -204,12 +205,12 @@ export default function DashboardPage() {
                     <th className="py-2.5 px-4 font-medium">Status</th>
                     <th className="py-2.5 px-4 font-medium">
                       <button onClick={() => toggleSort("uptime")} className="inline-flex items-center gap-1">
-                        Uptime (24h) <ArrowUpDown className="h-3 w-3" />
+                        Time online (24h) <ArrowUpDown className="h-3 w-3" />
                       </button>
                     </th>
                     <th className="py-2.5 px-4 font-medium">
                       <button onClick={() => toggleSort("latency")} className="inline-flex items-center gap-1">
-                        Response Time <ArrowUpDown className="h-3 w-3" />
+                        Speed <ArrowUpDown className="h-3 w-3" />
                       </button>
                     </th>
                     <th className="py-2.5 px-4 font-medium">Security</th>
@@ -329,7 +330,7 @@ export default function DashboardPage() {
         </CardContent>
       </Card>
 
-      {/* Bottom Grid: Recent Alerts & Upcoming Expiries */}
+      {/* Bottom Grid: Recent Alerts & Expiring soon */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <Card>
           <CardHeader className="pb-3">
@@ -341,8 +342,8 @@ export default function DashboardPage() {
             ) : (
               data?.recentAlerts.slice(0, 5).map((alert) => (
                 <div key={alert.id} className="rounded-md border border-border/60 p-2.5 text-xs">
-                  <div className="font-medium text-foreground">{alert.title}</div>
-                  <div className="text-muted-foreground mt-0.5">{alert.description}</div>
+                  <div className="font-medium text-foreground">{plainMessage(alert.title)}</div>
+                  <div className="text-muted-foreground mt-0.5">{plainMessage(alert.description || "")}</div>
                 </div>
               ))
             )}
@@ -351,11 +352,11 @@ export default function DashboardPage() {
 
         <Card>
           <CardHeader className="pb-3">
-            <CardTitle className="text-sm font-semibold">Expiry Watchlist</CardTitle>
+            <CardTitle className="text-sm font-semibold">Running out soon</CardTitle>
           </CardHeader>
           <CardContent className="space-y-2.5">
             {(data?.upcomingExpiries ?? []).length === 0 ? (
-              <div className="text-xs text-muted-foreground">No expiry items tracked yet.</div>
+              <div className="text-xs text-muted-foreground">No expiry dates yet.</div>
             ) : (
               data?.upcomingExpiries.map((item) => (
                 <div key={item.id} className="flex items-center justify-between rounded-md border border-border/60 p-2.5 text-xs">

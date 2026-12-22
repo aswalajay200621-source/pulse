@@ -116,7 +116,7 @@ export async function checkSecurityHeaders(
   if (!validation.valid || !validation.normalizedUrl) {
     return {
       findings: [],
-      errorMessage: validation.error || "URL failed SSRF validation.",
+      errorMessage: validation.error || "Pulse can't check this address because it isn't public.",
     };
   }
 
@@ -145,7 +145,7 @@ export async function checkSecurityHeaders(
     return {
       findings: [],
       errorMessage: isTimeout
-        ? `Security header check timed out after ${timeoutMs}ms.`
+        ? "Your site took too long to answer."
         : `Could not reach the application: ${err instanceof Error ? err.message : "Network error"}`,
     };
   }

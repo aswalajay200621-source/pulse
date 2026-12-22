@@ -69,9 +69,9 @@ export function HealthScoreCard({ applicationId }: Props) {
     <Card className="border-border/60">
       <CardHeader className="pb-3 flex flex-row items-center justify-between gap-4">
         <div>
-          <CardTitle className="text-sm font-semibold">Application Health Score</CardTitle>
+          <CardTitle className="text-sm font-semibold">Health score</CardTitle>
           <CardDescription className="text-xs">
-            Deterministic score (0–100) based on active monitoring, security, expiry, and code health
+            From 0 to 100. Higher is better. It looks at whether your app works, is safe and is up to date
           </CardDescription>
         </div>
         <div className="flex items-center gap-3">

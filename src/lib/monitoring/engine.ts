@@ -2,6 +2,8 @@ import { validateApplicationUrl } from "@/lib/security/url-validator";
 import type { ApplicationRecord } from "@/lib/supabase/types";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { sendEmail, buildAlertEmail } from "@/lib/email";
+import { escapeHtml } from "@/lib/alerts/notify-owner";
+import { describeStatusCode } from "@/lib/plain-words";
 import { createAlert, emailEnabled } from "@/lib/alerts/create";
 
 export const SLOW_RESPONSE_THRESHOLD_MS = 1500;
@@ -32,12 +34,6 @@ export interface KeywordRule {
   mode: "contains" | "not_contains";
 }
 
-function formatPlainFailureReason(status: number): string {
-  if (status === 404) return "Page not found (404)";
-  if (status >= 500) return `Server error (${status})`;
-  return `Site returned an error (${status})`;
-}
-
 export async function safeFetchWithSsrfProtection(
   targetUrl: string,
   timeoutMs: number = DEFAULT_TIMEOUT_MS,
@@ -56,7 +52,7 @@ export async function safeFetchWithSsrfProtection(
         statusCode: null,
         responseTimeMs: null,
         isSlow: false,
-        errorMessage: validation.error || "URL failed SSRF security validation.",
+        errorMessage: validation.error || "Pulse can't check this address because it isn't public.",
       };
     }
 
@@ -89,7 +85,7 @@ export async function safeFetchWithSsrfProtection(
             statusCode: response.status,
             responseTimeMs: elapsed,
             isSlow: elapsed > SLOW_RESPONSE_THRESHOLD_MS,
-            errorMessage: `Redirect (${response.status}) missing Location header.`,
+            errorMessage: "The site tried to send us to another page, but didn't say which one",
           };
         }
 
@@ -101,7 +97,7 @@ export async function safeFetchWithSsrfProtection(
             statusCode: response.status,
             responseTimeMs: elapsed,
             isSlow: elapsed > SLOW_RESPONSE_THRESHOLD_MS,
-            errorMessage: `Exceeded maximum redirect limit (${maxRedirects}).`,
+            errorMessage: "The site kept sending us from page to page and never loaded",
           };
         }
 
@@ -115,7 +111,7 @@ export async function safeFetchWithSsrfProtection(
             statusCode: response.status,
             responseTimeMs: Date.now() - startTime,
             isSlow: false,
-            errorMessage: "Invalid redirect Location URL.",
+            errorMessage: "The site tried to send us to an address that doesn't work",
           };
         }
         continue;
@@ -136,7 +132,7 @@ export async function safeFetchWithSsrfProtection(
               statusCode: response.status,
               responseTimeMs: elapsed,
               isSlow,
-              errorMessage: `Expected word "${keywordRule.value.trim()}" not found on page`,
+              errorMessage: `The page loaded, but the word "${keywordRule.value.trim()}" was missing`,
             };
           }
           if (keywordRule.mode === "not_contains" && found) {
@@ -146,7 +142,7 @@ export async function safeFetchWithSsrfProtection(
               statusCode: response.status,
               responseTimeMs: elapsed,
               isSlow,
-              errorMessage: `Error word "${keywordRule.value.trim()}" found on page`,
+              errorMessage: `The page loaded, but shows the error word "${keywordRule.value.trim()}"`,
             };
           }
         }
@@ -167,7 +163,7 @@ export async function safeFetchWithSsrfProtection(
         statusCode: response.status,
         responseTimeMs: elapsed,
         isSlow,
-        errorMessage: formatPlainFailureReason(response.status),
+        errorMessage: describeStatusCode(response.status),
         responseSnippet: failureBody ? failureBody.slice(0, 400) : null,
       };
     } catch (err: unknown) {
@@ -195,12 +191,12 @@ export async function safeFetchWithSsrfProtection(
     statusCode: null,
     responseTimeMs: Date.now() - startTime,
     isSlow: false,
-    errorMessage: "Too many redirects",
+    errorMessage: "The site kept sending us from page to page and never loaded",
   };
 }
 
 /**
- * False-alarm protection: when a check fails, wait ~30s and re-check once.
+ * False-alarm protection: when a check fails, wait 10 seconds and re-check once.
  * Only returns DOWN if the retry also fails.
  */
 export async function checkWithRetry(
@@ -297,7 +293,9 @@ export async function recordCheckAndEvaluateHealth(
             appName: app.name,
             appUrl: app.url,
             severity: "low",
-            findings: [`${app.name} was down for ${durationText} and is working again.`],
+            heading: `✅ ${escapeHtml(app.name)} is back online`,
+            intro: "Good news:",
+            findings: [`${escapeHtml(app.name)} was down for ${durationText} and is working again.`],
             dashboardUrl: `${baseUrl}/dashboard/applications/${app.id}`,
           });
           await sendEmail({
@@ -334,7 +332,7 @@ export async function recordCheckAndEvaluateHealth(
       application_id: app.id,
       severity: "critical",
       title: `${app.name} is down`,
-      description: `Pulse checked your app twice (30 seconds apart) and it failed both times: ${reason}.`,
+      description: `Pulse checked twice in a row and it failed both times. Reason: ${reason}.`,
     });
 
     // Send one alert email when incident opens
@@ -347,9 +345,11 @@ export async function recordCheckAndEvaluateHealth(
           appName: app.name,
           appUrl: app.url,
           severity: "critical",
+          heading: `🚨 ${escapeHtml(app.name)} is down`,
+          intro: "People can't use your app right now.",
           findings: [
-            `Reason: ${reason}`,
-            `What to do next: Check if your server is running or if your database is paused.`,
+            `What we saw: ${escapeHtml(reason)}`,
+            "What to do: check that your hosting is running and your database isn't paused. If you just released a change, go back to the previous version.",
           ],
           dashboardUrl: `${baseUrl}/dashboard/applications/${app.id}`,
         });

@@ -53,7 +53,7 @@ export function SnapshotView({ snapshot }: { snapshot: ErrorSnapshot }) {
         <span><b className="text-foreground">{snapshot.count24h}</b> in the last 24h (when posted)</span>
         {snapshot.route && <span>Page: <code>{snapshot.route}</code></span>}
         {snapshot.browsers.length > 0 && <span>Browsers: {snapshot.browsers.join(", ")}</span>}
-        {snapshot.environment && <span>Env: {snapshot.environment}</span>}
+        {snapshot.environment && <span>Where it runs: {snapshot.environment}</span>}
         {snapshot.symbolicated && <span className="text-emerald-600 dark:text-emerald-400">Source-mapped</span>}
       </div>
       {snapshot.stack && (

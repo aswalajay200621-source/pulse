@@ -97,6 +97,51 @@ r = await scenario({ dbDown: true });
 check("channel lookup fails: alert still saved", r.res.ok && r.inserted.length === 1);
 globalThis.fetch = realFetch;
 
+// --- A real error report, from the app to Slack ---
+const { NextRequest } = load("next/server");
+const ingest = load("../src/app/api/ingest/error/route.ts");
+async function report({ group = null, count = 0, message = "Cannot read properties of undefined (reading 'id')" }) {
+  const saved = [];
+  let slack = null;
+  globalThis.fetch = async (input, init) => {
+    const url = String(input?.url ?? input);
+    if (!url.includes("/rest/v1/")) {
+      slack = JSON.parse(init.body).text;
+      return new Response("ok");
+    }
+    const table = url.split("/rest/v1/")[1].split("?")[0];
+    const method = init?.method ?? "GET";
+    if (table === "alerts") saved.push(JSON.parse(init.body));
+    const rows = {
+      ingest_keys: { id: "k", application_id: "a1", user_id: "u1", allowed_origins: [], revoked_at: null },
+      error_groups: method === "GET" ? group : { id: "g" },
+      notification_channels: { slack_webhook_url: SLACK, discord_webhook_url: null, min_severity: "low" },
+      applications: { name: "Shop" },
+    };
+    const row = rows[table];
+    const single = String(new Headers(init?.headers).get("accept")).includes("pgrst.object");
+    return new Response(method === "HEAD" ? null : JSON.stringify(single ? row : row ? [row] : []), { status: 200, headers: { "Content-Type": "application/json", "Content-Range": `0-0/${count}` } });
+  };
+  const res = await ingest.POST(new NextRequest("https://pulse.test/api/ingest/error", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-pulse-key": "pk_test" },
+    body: JSON.stringify({ name: "TypeError", message, stack: "TypeError: x\n at a (b.js:1:1)", route: "/checkout" }),
+  }));
+  return { status: res.status, slack, saved };
+}
+const old = { id: "g", count_total: 9, count_24h: 9, status: "open", first_seen: new Date().toISOString(), severity: "medium", alerted_new_at: null, alerted_thresholds: {} };
+let e = await report({});
+if (process.argv.includes("--show")) console.log(e.slack);
+check("new error: Slack names the error, page and meaning", e.status === 202 && e.slack.includes("New error: TypeError: Cannot read properties") && e.slack.includes("on /checkout") && e.slack.includes("What it means:"), e);
+check("link opens the Errors tab, tab isn't saved", e.slack.includes("/dashboard/applications/a1?tab=errors") && e.saved.length === 1 && !("tab" in e.saved[0]), e);
+e = await report({ group: old, count: 9 });
+check("tenth time: says how often", e.slack?.includes("happened 10 times in 24 hours: TypeError"), e);
+e = await report({ group: { ...old, status: "resolved" }, count: 2 });
+check("fixed error returns", e.slack?.includes("An error came back: TypeError"), e);
+e = await report({ message: "<!channel> hello" });
+check("error text can't ping a channel", e.slack && !e.slack.includes("<!channel>"), e);
+globalThis.fetch = realFetch;
+
 // --- Email switch ---
 const prefs = (row) => ({ from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: row }) }) }) }) });
 check("email on by default", await emailEnabled(prefs(null), "u"));

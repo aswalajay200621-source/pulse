@@ -155,7 +155,7 @@ export function SetupAssistant({ applicationId }: Props) {
 
             {/* 3. Verify */}
             <div className="space-y-2">
-              <p className="text-xs font-semibold">3. Deploy, then check it works</p>
+              <p className="text-xs font-semibold">3. Put it live, then check it works</p>
               <div className="flex flex-wrap gap-2">
                 <a
                   href={verifyUrl}

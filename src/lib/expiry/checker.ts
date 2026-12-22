@@ -43,7 +43,7 @@ export async function inspectTlsCertificate(rawUrl: string): Promise<ExpiryInspe
       expiryDate: null,
       daysRemaining: null,
       issuer: null,
-      errorMessage: validation.error || "URL failed SSRF validation.",
+      errorMessage: validation.error || "Pulse can't check this address because it isn't public.",
     };
   }
 
@@ -66,7 +66,7 @@ export async function inspectTlsCertificate(rawUrl: string): Promise<ExpiryInspe
       expiryDate: null,
       daysRemaining: null,
       issuer: null,
-      errorMessage: "Application URL does not use HTTPS.",
+      errorMessage: "Your site doesn't use a secure (https) address, so it has no certificate.",
     };
   }
 
@@ -92,7 +92,7 @@ export async function inspectTlsCertificate(rawUrl: string): Promise<ExpiryInspe
               expiryDate: null,
               daysRemaining: null,
               issuer: null,
-              errorMessage: "No TLS certificate returned by server.",
+              errorMessage: "Your server didn't show a security certificate.",
             });
             return;
           }
@@ -128,7 +128,7 @@ export async function inspectTlsCertificate(rawUrl: string): Promise<ExpiryInspe
             expiryDate: null,
             daysRemaining: null,
             issuer: null,
-            errorMessage: err instanceof Error ? err.message : "Failed to parse TLS certificate.",
+            errorMessage: err instanceof Error ? err.message : "We couldn't read the security certificate.",
           });
         }
       }
@@ -141,7 +141,7 @@ export async function inspectTlsCertificate(rawUrl: string): Promise<ExpiryInspe
         expiryDate: null,
         daysRemaining: null,
         issuer: null,
-        errorMessage: "TLS handshake timed out after 8000ms.",
+        errorMessage: "Your server took too long to answer.",
       });
     });
 
@@ -152,7 +152,7 @@ export async function inspectTlsCertificate(rawUrl: string): Promise<ExpiryInspe
         expiryDate: null,
         daysRemaining: null,
         issuer: null,
-        errorMessage: err.message || "TLS connection failed.",
+        errorMessage: err.message || "We couldn't open a secure connection to your site.",
       });
     });
   });
@@ -170,7 +170,7 @@ export async function inspectDomainRdap(rawUrl: string): Promise<ExpiryInspectio
       expiryDate: null,
       daysRemaining: null,
       issuer: null,
-      errorMessage: validation.error || "URL failed SSRF validation.",
+      errorMessage: validation.error || "Pulse can't check this address because it isn't public.",
     };
   }
 
@@ -203,7 +203,7 @@ export async function inspectDomainRdap(rawUrl: string): Promise<ExpiryInspectio
         expiryDate: null,
         daysRemaining: null,
         issuer: null,
-        errorMessage: "RDAP not supported for this TLD or domain not found.",
+        errorMessage: "We can't look up the expiry date for this kind of domain.",
       };
     }
 
@@ -213,7 +213,7 @@ export async function inspectDomainRdap(rawUrl: string): Promise<ExpiryInspectio
         expiryDate: null,
         daysRemaining: null,
         issuer: null,
-        errorMessage: "RDAP rate limit reached; try again later.",
+        errorMessage: "Too many lookups right now. Try again later.",
       };
     }
 
@@ -223,7 +223,7 @@ export async function inspectDomainRdap(rawUrl: string): Promise<ExpiryInspectio
         expiryDate: null,
         daysRemaining: null,
         issuer: null,
-        errorMessage: `RDAP returned HTTP ${res.status}.`,
+        errorMessage: "The domain lookup didn't work. Try again later.",
       };
     }
 
@@ -241,7 +241,7 @@ export async function inspectDomainRdap(rawUrl: string): Promise<ExpiryInspectio
         expiryDate: null,
         daysRemaining: null,
         issuer: null,
-        errorMessage: "Domain expiry date is redacted or unavailable in RDAP.",
+        errorMessage: "The company you bought the domain from doesn't make the date public.",
       };
     }
 
@@ -264,8 +264,8 @@ export async function inspectDomainRdap(rawUrl: string): Promise<ExpiryInspectio
       issuer: null,
       errorMessage:
         err instanceof Error && err.name === "AbortError"
-          ? "RDAP lookup timed out."
-          : "RDAP lookup unavailable.",
+          ? "The domain lookup took too long. Try again later."
+          : "The domain lookup isn't working right now.",
     };
   }
 }

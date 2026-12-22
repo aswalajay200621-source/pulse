@@ -54,11 +54,11 @@ is("paused", "monitoring", app({ monitoring_enabled: false }), "off", "Paused");
 is("scheduler stopped is not 'ok'", "monitoring", { checks: [{ status: "online", response_time: 200, checked_at: ago(180) }] }, "warn", "Checks are late");
 is("no checks on an old app", "monitoring", { checks: [] }, "warn", "No recent checks");
 is("no checks on a new app", "monitoring", { ...app({ created_at: ago(5) }), checks: [] }, "info", "Starting");
-is("backend 503", "health-check", { healthChecks: [{ status: "unhealthy", status_code: 503, error_message: null, checked_at: ago(1) }] }, "bad", "Failing");
+is("backend 503", "health-check", { healthChecks: [{ status: "unhealthy", status_code: 503, error_message: null, checked_at: ago(1) }] }, "bad", "Not working");
 is("backend not set up", "health-check", app({ health_check_enabled: false }), "off");
-is("open errors", "errors", { openErrors: 3, latestError: { title: "TypeError" } }, "warn", "3 open");
+is("open errors", "errors", { openErrors: 3, latestError: { title: "TypeError" } }, "warn", "3 to fix");
 is("no key", "errors", { activeKeys: 0 }, "off", "Not set up");
-is("slow page", "performance", { perf: { views: 3, lcp_p75: 5200 } }, "warn", "5.2 s load");
+is("slow page", "performance", { perf: { views: 3, lcp_p75: 5200 } }, "warn", "Loads in 5.2 s");
 is("no page loads", "performance", { perf: { views: 0, lcp_p75: null } }, "off");
 is("missed heartbeat", "heartbeat", { heartbeats: [{ ...good.heartbeats[0], status: "down", last_ping_at: ago(60) }] }, "bad", "1 missed");
 is("one failed login is a warning", "login-check", { flows: [{ name: "l", last_status: "failing", consecutive_failures: 1 }] }, "warn");
@@ -73,7 +73,7 @@ is("never scanned is not 'no issues'", "security", { scans: [] }, "off", "Not sc
 is("failed scan is not 'no issues'", "security", { scans: [{ id: "s", scan_status: "failed", scanned_at: ago(1), findings_count: 0 }] }, "warn");
 is("SSL in 5 days", "expiry", { expiries: [{ category: "ssl_certificate", name: "SSL", days_remaining: 5 }] }, "bad", "5 days left");
 is("expired", "expiry", { expiries: [{ category: "domain", name: "D", days_remaining: -1 }] }, "bad", "Expired");
-is("build failing", "code", { repo: { repository_full_name: "me/shop", last_run_conclusion: "failure" } }, "warn", "Build failing");
+is("build failing", "code", { repo: { repository_full_name: "me/shop", last_run_conclusion: "failure" } }, "warn", "Last update failed");
 is("no repo", "code", { repoLinked: false, repo: null }, "off");
 is("status page off", "status-page", { statusPage: null }, "off");
 

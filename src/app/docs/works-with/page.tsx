@@ -4,7 +4,7 @@ import Link from "next/link";
 export const metadata: Metadata = {
   title: "Works With — Pulse",
   description:
-    "How Pulse complements uptime monitors, error trackers, and observability tools — and when to use them together.",
+    "How Pulse works next to tools like UptimeRobot, Better Stack and Sentry.",
 };
 
 export default function WorksWithPage() {
@@ -26,15 +26,15 @@ export default function WorksWithPage() {
       <section className="space-y-2">
         <h2 className="text-base font-semibold">What Pulse covers</h2>
         <ul className="text-sm text-muted-foreground space-y-1 list-disc list-inside">
-          <li>HTTP/HTTPS uptime checks (periodic external checks)</li>
-          <li>Response-time tracking and 24 h / 7 d / 30 d uptime history</li>
-          <li>SSL certificate expiry monitoring</li>
-          <li>Domain registration expiry monitoring</li>
-          <li>Basic security header scanning</li>
-          <li>Client-side error capture via a lightweight JS snippet</li>
-          <li>GitHub Actions build-status integration</li>
-          <li>Weekly digest emails with a health summary</li>
-          <li>An opt-in public status page per application</li>
+          <li>Checks that your site is working</li>
+          <li>How fast it answers, and how often it was online</li>
+          <li>Reminders before your security certificate runs out</li>
+          <li>Reminders before your web address runs out</li>
+          <li>Basic safety checks</li>
+          <li>Errors your visitors run into</li>
+          <li>Alerts when a code update on GitHub fails</li>
+          <li>A weekly summary by email</li>
+          <li>A public status page for each app, if you want one</li>
         </ul>
       </section>
 

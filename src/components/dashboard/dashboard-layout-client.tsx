@@ -381,7 +381,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                 <div className="absolute right-0 mt-2 w-80 sm:w-96 rounded-xl border border-border/80 bg-card shadow-xl z-50 p-3 animate-in fade-in-0 zoom-in-95">
                   <div className="flex items-center justify-between border-b border-border/60 pb-2 mb-2 px-1">
                     <span className="text-xs font-semibold text-foreground">
-                      Recent Incident Notifications
+                      Recent alerts
                     </span>
                     <Link
                       href="/dashboard/alerts"

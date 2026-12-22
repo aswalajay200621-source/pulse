@@ -18,12 +18,12 @@ const HELP: Record<ChannelKind, { name: string; placeholder: string; how: string
   slack: {
     name: "Slack",
     placeholder: "https://hooks.slack.com/services/...",
-    how: "In Slack: create an app at api.slack.com/apps, turn on Incoming Webhooks, add one to a channel, then copy its URL.",
+    how: "Get a message in Slack when your app goes down or your users hit a new error. In Slack: create an app at api.slack.com/apps, turn on Incoming Webhooks, choose a channel, then copy the link and paste it here.",
   },
   discord: {
     name: "Discord",
     placeholder: "https://discord.com/api/webhooks/...",
-    how: "In Discord: open the channel's settings, then Integrations, Webhooks, New Webhook, Copy Webhook URL.",
+    how: "Get a message in Discord when your app goes down or your users hit a new error. In Discord: open the channel's settings, then Integrations, Webhooks, New Webhook, Copy Webhook URL. Paste it here.",
   },
 };
 
@@ -162,7 +162,7 @@ export function NotificationSettingsPanel() {
             <>
               <Toggle
                 label="Email alerts"
-                hint={`Downtime, recovery and serious security findings, sent to ${s.email}`}
+                hint={`When your app goes down, comes back or has a serious security issue. Sent to ${s.email}`}
                 checked={s.emailAlerts}
                 onChange={(v) => patch({ emailAlerts: v })}
               />
@@ -185,8 +185,8 @@ export function NotificationSettingsPanel() {
                   className="h-9 w-full rounded-md border border-input bg-card px-3 text-xs text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                 >
                   <option value="low">All alerts, including &quot;back online&quot;</option>
-                  <option value="medium">Medium and above (no &quot;back online&quot;)</option>
-                  <option value="high">Only high and critical (no &quot;back online&quot;)</option>
+                  <option value="medium">Moderate and up, including new errors (no &quot;back online&quot;)</option>
+                  <option value="high">Only serious and urgent (new errors are left out)</option>
                 </select>
               </div>
             </>

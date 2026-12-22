@@ -1,5 +1,6 @@
 "use client";
 
+import { plainMessage } from "@/lib/plain-words";
 import * as React from "react";
 import { getAlerts, markAlertRead, markAllAlertsRead } from "@/app/actions/alerts";
 import type { AlertRecord } from "@/lib/supabase/types";
@@ -63,7 +64,7 @@ export default function AlertsPage() {
             )}
           </div>
           <p className="text-sm text-muted-foreground mt-1">
-            Real problems found on your apps — downtime, slow loading, or security issues.
+            Real problems found on your apps — being down, being slow, or not being safe.
           </p>
         </div>
 
@@ -136,7 +137,7 @@ export default function AlertsPage() {
           {filteredAlerts.map((alert) => {
             const isRecovery =
               alert.title.toLowerCase().includes("back online") ||
-              alert.title.toLowerCase().includes("recovered");
+              /recovered|working again|running again|building normally/i.test(plainMessage(alert.title));
             return (
             <Card
               key={alert.id}
@@ -148,7 +149,7 @@ export default function AlertsPage() {
                     : "border-border bg-card/60"
               }`}
             >
-              <CardContent className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <CardContent className="p-5 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div className="space-y-1.5">
                   <div className="flex flex-wrap items-center gap-2.5">
                     <StatusBadge
@@ -163,8 +164,8 @@ export default function AlertsPage() {
                       }
                     />
                     <h2 className="text-sm font-semibold text-foreground">
-                      {alert.title}
-                    </h2>
+                      {plainMessage(alert.title)}
+</h2>
                     {!alert.is_read && (
                       <span className="rounded bg-rose-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-rose-400">
                         NEW
@@ -173,8 +174,8 @@ export default function AlertsPage() {
                   </div>
                   {alert.description && (
                     <p className="text-sm text-muted-foreground">
-                      {alert.description}
-                    </p>
+                      {plainMessage(alert.description)}
+</p>
                   )}
                   <p className="text-xs text-muted-foreground">
                     {new Date(alert.created_at).toLocaleString()}

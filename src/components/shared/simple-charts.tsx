@@ -40,7 +40,7 @@ export function UptimeBarStrip({
         <span>30 days ago</span>
         <span className="text-emerald-500 dark:text-emerald-400 font-medium">
           {bars.length > 0
-            ? `${Math.round((bars.filter((b) => b.status === "up").length / bars.length) * 100)}% Uptime`
+            ? `${Math.round((bars.filter((b) => b.status === "up").length / bars.length) * 100)}% online`
             : "No data yet"}
         </span>
         <span>Today</span>

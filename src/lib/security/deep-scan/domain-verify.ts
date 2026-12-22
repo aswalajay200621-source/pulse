@@ -1,3 +1,4 @@
+import { describeStatusCode } from "@/lib/plain-words";
 import dns from "node:dns/promises";
 import crypto from "node:crypto";
 import { validateApplicationUrl } from "@/lib/security/url-validator";
@@ -22,7 +23,7 @@ export async function verifyDomainOwnership(
     const verifyUrl = `${parsed.origin}/.well-known/pulse-verify.txt`;
     const checkValidation = await validateApplicationUrl(verifyUrl);
     if (!checkValidation.valid) {
-      return { verified: false, error: "SSRF validation failed for verification URL." };
+      return { verified: false, error: "Pulse can't check this address because it isn't public." };
     }
 
     const controller = new AbortController();
@@ -36,16 +37,16 @@ export async function verifyDomainOwnership(
       });
       clearTimeout(timer);
       if (!res.ok) {
-        return { verified: false, error: `Verification file returned HTTP ${res.status}.` };
+        return { verified: false, error: `We couldn't open the file on your site: ${describeStatusCode(res.status)}.` };
       }
       const text = (await res.text()).trim();
       if (text.includes(expectedToken)) {
         return { verified: true };
       }
-      return { verified: false, error: "Verification token not found in /.well-known/pulse-verify.txt." };
+      return { verified: false, error: "We opened the file, but the code inside doesn't match." };
     } catch {
       clearTimeout(timer);
-      return { verified: false, error: "Could not fetch /.well-known/pulse-verify.txt." };
+      return { verified: false, error: "We couldn't open /.well-known/pulse-verify.txt on your site." };
     }
   }
 
@@ -57,8 +58,8 @@ export async function verifyDomainOwnership(
     if (flat.includes(expectedToken)) {
       return { verified: true };
     }
-    return { verified: false, error: `Token not found in DNS TXT record for ${txtHost}.` };
+    return { verified: false, error: `We found the DNS record, but the code doesn't match, for ${txtHost}.` };
   } catch {
-    return { verified: false, error: `No DNS TXT record found at _pulse-verify.${parsed.hostname}.` };
+    return { verified: false, error: `We couldn't find the DNS record yet. New records can take an hour to appear. We looked at _pulse-verify.${parsed.hostname}.` };
   }
 }

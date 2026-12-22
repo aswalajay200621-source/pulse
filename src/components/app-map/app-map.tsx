@@ -207,7 +207,7 @@ function ActivityList({ items, onOpen }: { items: MapActivity[]; onOpen: (id: Pa
 export function MapFilterToggle({ value, onChange }: { value: MapFilter; onChange: (value: MapFilter) => void }) {
   return (
     <div role="group" aria-label="Branches to show" className="inline-flex rounded-lg border border-border p-0.5">
-      {([["all", "Topology"], ["failing", "Failing only"]] as const).map(([id, label]) => (
+      {([["all", "Show all"], ["failing", "Failing only"]] as const).map(([id, label]) => (
         <button
           key={id}
           type="button"
@@ -297,8 +297,8 @@ export function AppMap({ data, filter, onOpen }: { data: AppMapData; filter: Map
             <p className={cn("mt-1.5 font-mono text-xs", scoreColor)}>{score == null ? "No score yet" : `Score ${score}/100`}</p>
           </div>
         </div>
-        {list(left, "left", "Runtime & Infra")}
-        {list(right, "right", "Security & Delivery")}
+        {list(left, "left", "Is it working?")}
+        {list(right, "right", "Is it safe and up to date?")}
         <Lines branches={left} side="left" active={active} />
         <Lines branches={right} side="right" active={active} />
       </div>

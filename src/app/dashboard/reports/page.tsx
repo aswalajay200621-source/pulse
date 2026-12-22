@@ -44,7 +44,7 @@ export default function WeeklyReportsPage() {
       setSelected(res.report);
       setMessage(
         res.duplicate
-          ? `Report for ${res.report.period_key} already exists (duplicate prevented).`
+          ? `Report for ${res.report.period_key} already exists.`
           : `Generated weekly report for ${res.report.period_key}.`
       );
       await loadReports();
@@ -57,10 +57,10 @@ export default function WeeklyReportsPage() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-border/60 pb-5 print:hidden">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-foreground">
-            Weekly Health & Security Reports
+            Weekly reports
           </h1>
           <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
-            Automated weekly summaries built from real monitoring, security, and expiry records.
+            A short summary of how your apps did each week.
           </p>
         </div>
 
@@ -104,7 +104,7 @@ export default function WeeklyReportsPage() {
         <Card className="print:hidden">
           <CardHeader className="pb-3">
             <CardTitle className="text-sm font-semibold">Report History</CardTitle>
-            <CardDescription className="text-xs">Select a period to inspect</CardDescription>
+            <CardDescription className="text-xs">Choose a week</CardDescription>
           </CardHeader>
           <CardContent className="space-y-2">
             {loading ? (
@@ -132,7 +132,7 @@ export default function WeeklyReportsPage() {
                     </span>
                   </div>
                   <div className="text-[11px] text-muted-foreground mt-1">
-                    {rep.apps_monitored} apps · {rep.new_findings} new findings
+                    {rep.apps_monitored} apps · {rep.new_findings} new issues
                   </div>
                 </button>
               ))
@@ -162,23 +162,23 @@ export default function WeeklyReportsPage() {
               <div className="space-y-5 text-xs">
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                   <div className="rounded-md border border-border/60 p-3">
-                    <div className="text-muted-foreground">Apps Monitored</div>
+                    <div className="text-muted-foreground">Apps watched</div>
                     <div className="text-lg font-bold mt-1">{selected.apps_monitored}</div>
                   </div>
                   <div className="rounded-md border border-border/60 p-3">
-                    <div className="text-muted-foreground">Uptime</div>
+                    <div className="text-muted-foreground">Time online</div>
                     <div className="text-lg font-bold mt-1">
                       {selected.uptime_percentage !== null ? `${selected.uptime_percentage}%` : "No data"}
                     </div>
                   </div>
                   <div className="rounded-md border border-border/60 p-3">
-                    <div className="text-muted-foreground">Avg Response Time</div>
+                    <div className="text-muted-foreground">Average speed</div>
                     <div className="text-lg font-bold mt-1">
                       {selected.avg_response_time !== null ? `${selected.avg_response_time} ms` : "—"}
                     </div>
                   </div>
                   <div className="rounded-md border border-border/60 p-3">
-                    <div className="text-muted-foreground">Incidents / Recoveries</div>
+                    <div className="text-muted-foreground">Outages / fixed</div>
                     <div className="text-lg font-bold mt-1">
                       {selected.downtime_incidents} / {selected.recovery_events}
                     </div>
@@ -187,17 +187,17 @@ export default function WeeklyReportsPage() {
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div className="rounded-md border border-border/60 p-3">
-                    <div className="text-muted-foreground">New Security Findings</div>
+                    <div className="text-muted-foreground">New security issues</div>
                     <div className="text-base font-bold mt-1">{selected.new_findings}</div>
                   </div>
                   <div className="rounded-md border border-border/60 p-3">
-                    <div className="text-muted-foreground">Resolved Findings</div>
+                    <div className="text-muted-foreground">Security issues fixed</div>
                     <div className="text-base font-bold mt-1 text-emerald-500">
                       {selected.resolved_findings}
                     </div>
                   </div>
                   <div className="rounded-md border border-border/60 p-3">
-                    <div className="text-muted-foreground">Upcoming Expiries</div>
+                    <div className="text-muted-foreground">Expiring soon</div>
                     <div className="text-base font-bold mt-1 text-amber-500">
                       {selected.upcoming_expiries}
                     </div>
@@ -205,7 +205,7 @@ export default function WeeklyReportsPage() {
                 </div>
 
                 <div>
-                  <div className="font-semibold text-foreground mb-2">Recommended Actions</div>
+                  <div className="font-semibold text-foreground mb-2">What to do next</div>
                   <ul className="space-y-1.5">
                     {(selected.recommended_actions || []).map((action, idx) => (
                       <li key={idx} className="flex items-start gap-2 text-muted-foreground">

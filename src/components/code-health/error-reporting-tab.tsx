@@ -1,5 +1,6 @@
 "use client";
 
+import { describeStatusCode, severityLabel, explainError } from "@/lib/plain-words";
 import * as React from "react";
 import Link from "next/link";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
@@ -116,7 +117,7 @@ export function ErrorReportingTab({ applicationId, applicationUrl }: Props) {
     const keyToUse = (testKey || newKeyData?.rawKey || "").trim();
     if (!keyToUse) {
       setTestStatus("error");
-      setTestMessage("Paste your full ingest key first (shown once when created).");
+      setTestMessage("Paste your full key first. It was shown once, when you made it.");
       return;
     }
     setTestStatus("sending");
@@ -130,7 +131,7 @@ export function ErrorReportingTab({ applicationId, applicationUrl }: Props) {
         },
         body: JSON.stringify({
           name: "PulseTestError",
-          message: "[TEST] Pulse test error — safe to resolve",
+          message: "[TEST] Pulse test error — you can ignore this",
           stack: "Error: [TEST] Pulse test error\n    at sendTestError (pulse-dashboard:1:1)",
           route: "/pulse-test",
           isTest: true,
@@ -142,25 +143,25 @@ export function ErrorReportingTab({ applicationId, applicationUrl }: Props) {
         await loadData();
       } else if (res.status === 401) {
         setTestStatus("error");
-        setTestMessage("Wrong or revoked ingest key (401).");
+        setTestMessage("This key is wrong or has been turned off.");
       } else if (res.status === 403) {
         setTestStatus("error");
-        setTestMessage("Blocked origin (403) — check allowed origins on this key.");
+        setTestMessage("This key isn't allowed to be used from this website.");
       } else if (res.status === 429) {
         setTestStatus("error");
-        setTestMessage("Rate limited (429) — too many events, try again shortly.");
+        setTestMessage("Too many tests at once. Wait a minute and try again.");
       } else {
         setTestStatus("error");
-        setTestMessage(`Failed with HTTP ${res.status}.`);
+        setTestMessage(`It didn't work: ${describeStatusCode(res.status)}.`);
       }
     } catch {
       setTestStatus("error");
-      setTestMessage("Network error while sending test event.");
+      setTestMessage("We couldn't send the test. Check your internet connection.");
     }
   };
 
   const handleRevokeKey = async (keyId: string) => {
-    if (!confirm("Revoke this key? Apps using it will stop sending error reports.")) return;
+    if (!confirm("Turn off this key? Apps using it will stop sending error reports.")) return;
     await revokeIngestKey(keyId);
     setKeys((prev) => prev.filter((k) => k.id !== keyId));
   };
@@ -176,13 +177,13 @@ export function ErrorReportingTab({ applicationId, applicationUrl }: Props) {
   };
 
   const handleRevokeUploadKey = async (keyId: string) => {
-    if (!confirm("Revoke this upload key? Builds using it will stop uploading source maps.")) return;
+    if (!confirm("Turn off this upload key? Your app will stop sending its code maps.")) return;
     await revokeIngestKey(keyId);
     setUploadKeys((prev) => prev.filter((k) => k.id !== keyId));
   };
 
   const handleDeleteRelease = async (release: string) => {
-    if (!confirm(`Delete all source maps for release ${release}? New errors from it will show minified stacks.`)) return;
+    if (!confirm(`Delete the code maps for version ${release}? New errors from it will be harder to read.`)) return;
     const res = await deleteSourceMapRelease(applicationId, release);
     if (res.success) setMapReleases((prev) => prev.filter((r) => r.release !== release));
   };
@@ -258,7 +259,7 @@ next build && node scripts/pulse-sourcemaps.mjs \\
           onClick={() => setActiveSection("errors")}
           className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${activeSection === "errors" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}
         >
-          Error Groups
+          Errors
           {groups.filter((g) => g.status === "open").length > 0 && (
             <span className="ml-1.5 rounded-full bg-red-500 text-white text-[10px] px-1.5 py-0.5">
               {groups.filter((g) => g.status === "open").length}
@@ -281,9 +282,9 @@ next build && node scripts/pulse-sourcemaps.mjs \\
               <div>
                 <CardTitle className="text-sm font-semibold flex items-center gap-2">
                   <Bug className="h-4 w-4 text-muted-foreground" />
-                  Error Groups
+                  Errors
                 </CardTitle>
-                <CardDescription className="text-xs">Grouped by fingerprint, deduplicated</CardDescription>
+                <CardDescription className="text-xs">The same error is listed once, with how often it happened</CardDescription>
               </div>
               <Button size="sm" variant="ghost" onClick={loadData} className="h-7 w-7 p-0">
                 <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
@@ -296,7 +297,7 @@ next build && node scripts/pulse-sourcemaps.mjs \\
                 <div className="text-center py-8">
                   <CheckCircle2 className="mx-auto h-8 w-8 text-emerald-500 mb-2" />
                   <p className="text-xs text-muted-foreground">No errors reported yet.</p>
-                  <p className="text-xs text-muted-foreground mt-1">Set up the snippet to start tracking errors.</p>
+                  <p className="text-xs text-muted-foreground mt-1">Add the Pulse script to your app to see errors here. Open Setup &amp; Keys.</p>
                 </div>
               ) : (
                 <div className="space-y-2">
@@ -309,14 +310,14 @@ next build && node scripts/pulse-sourcemaps.mjs \\
                       <div className="flex items-start justify-between gap-2">
                         <span className="text-xs font-medium text-foreground line-clamp-2 flex-1">{group.title}</span>
                         <span className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold border ${SEVERITY_COLORS[group.severity] || ""}`}>
-                          {group.severity}
-                        </span>
+                          {severityLabel(group.severity)}
+</span>
                       </div>
                       <div className="flex items-center gap-2 mt-1.5 text-[11px] text-muted-foreground">
                         <span className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${STATUS_COLORS[group.status] || ""}`}>
-                          {group.status}
-                        </span>
-                        <span>{group.count_24h} in 24h</span>
+                          {group.status === "resolved" ? "fixed" : group.status}
+</span>
+                        <span>{group.count_24h} times in 24 hours</span>
                         <span>·</span>
                         <span>{timeAgo(group.last_seen)}</span>
                         {group.last_route && <span className="font-mono truncate max-w-[100px]">{group.last_route}</span>}
@@ -332,15 +333,15 @@ next build && node scripts/pulse-sourcemaps.mjs \\
           <Card className="border-border/60">
             <CardHeader className="pb-3">
               <CardTitle className="text-sm font-semibold">
-                {selectedGroup ? selectedGroup.title.slice(0, 60) : "Select an error group"}
+                {selectedGroup ? selectedGroup.title.slice(0, 60) : "Choose an error"}
               </CardTitle>
               {selectedGroup && (
-                <CardDescription className="text-xs font-mono">{selectedGroup.fingerprint.slice(0, 16)}…</CardDescription>
+                <CardDescription className="text-xs">{explainError(selectedGroup.title) ?? "Show the details below to your developer."}</CardDescription>
               )}
             </CardHeader>
             <CardContent>
               {!selectedGroup ? (
-                <p className="text-xs text-muted-foreground text-center py-8">Click an error group to see details.</p>
+                <p className="text-xs text-muted-foreground text-center py-8">Click an error to see what happened.</p>
               ) : (
                 <div className="space-y-3">
                   <div className="flex items-center gap-2">
@@ -351,8 +352,8 @@ next build && node scripts/pulse-sourcemaps.mjs \\
                       onClick={() => handleUpdateStatus(selectedGroup.id, "resolved")}
                       disabled={selectedGroup.status === "resolved"}
                     >
-                      <CheckCircle2 className="h-3 w-3 mr-1" />Resolve
-                    </Button>
+                      <CheckCircle2 className="h-3 w-3 mr-1" />Mark as fixed
+</Button>
                     <Button
                       size="sm"
                       variant="outline"
@@ -405,7 +406,7 @@ next build && node scripts/pulse-sourcemaps.mjs \\
                               )}
                               {ev.symbolicated && (
                                 <span className="rounded bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 px-1.5 py-0.5 text-[10px] font-medium">
-                                  Source-mapped
+                                  Readable code
                                 </span>
                               )}
                             </div>
@@ -420,7 +421,7 @@ next build && node scripts/pulse-sourcemaps.mjs \\
                                   className="text-[10px] text-muted-foreground hover:text-foreground underline-offset-2 hover:underline"
                                   onClick={() => setShowMinified((m) => ({ ...m, [ev.id]: !m[ev.id] }))}
                                 >
-                                  {minified ? "Show original source" : "Show minified stack"}
+                                  {minified ? "Show readable code" : "Show raw code"}
                                 </button>
                               )}
                               {crumbs.length > 0 && (
@@ -467,7 +468,7 @@ next build && node scripts/pulse-sourcemaps.mjs \\
               <CardContent className="p-4 space-y-2">
                 <p className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
                   <CheckCircle2 className="h-4 w-4" />
-                  Your ingest key — save it now, it will not be shown again
+                  Your key. Save it now, it won&apos;t be shown again
                 </p>
                 <div className="flex items-center gap-2">
                   <code className="flex-1 rounded bg-muted px-3 py-2 text-xs font-mono break-all">{newKeyData.rawKey}</code>
@@ -489,7 +490,7 @@ next build && node scripts/pulse-sourcemaps.mjs \\
               <div>
                 <CardTitle className="text-sm font-semibold flex items-center gap-2">
                   <KeyRound className="h-4 w-4 text-muted-foreground" />
-                  Ingest Keys
+                  Your keys
                 </CardTitle>
                 <CardDescription className="text-xs">
                   Keys are safe to use in browser code — they can only send reports, not read data.
@@ -515,8 +516,8 @@ next build && node scripts/pulse-sourcemaps.mjs \\
                         </p>
                       </div>
                       <Button size="sm" variant="ghost" className="h-7 text-xs text-destructive hover:text-destructive" onClick={() => handleRevokeKey(key.id)}>
-                        <XCircle className="h-3.5 w-3.5 mr-1" />Revoke
-                      </Button>
+                        <XCircle className="h-3.5 w-3.5 mr-1" />Turn off
+</Button>
                     </div>
                   ))}
                 </div>
@@ -530,10 +531,10 @@ next build && node scripts/pulse-sourcemaps.mjs \\
               <div>
                 <CardTitle className="text-sm font-semibold flex items-center gap-2">
                   <FileCode2 className="h-4 w-4 text-muted-foreground" />
-                  Source Maps
-                </CardTitle>
+                  Code maps
+</CardTitle>
                 <CardDescription className="text-xs">
-                  Upload source maps at build time to see original file names, line numbers and code in browser stack traces.
+                  For developers: upload source maps when you build your app, so errors point to the exact line in your code.
                 </CardDescription>
               </div>
               <Button size="sm" variant="outline" className="gap-1.5 h-8 shrink-0" onClick={handleCreateUploadKey} disabled={creatingUploadKey}>
@@ -545,7 +546,7 @@ next build && node scripts/pulse-sourcemaps.mjs \\
               {newUploadKey && (
                 <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 space-y-2">
                   <p className="text-xs font-semibold text-amber-700 dark:text-amber-300">
-                    Upload key — save it now as a secret env var (PULSE_UPLOAD_KEY). It will not be shown again.
+                    Upload key. Save it now as a secret setting called PULSE_UPLOAD_KEY. It won&apos;t be shown again.
                   </p>
                   <div className="flex items-center gap-2">
                     <code className="flex-1 rounded bg-muted px-3 py-2 text-xs font-mono break-all">{newUploadKey}</code>
@@ -555,7 +556,7 @@ next build && node scripts/pulse-sourcemaps.mjs \\
                     </Button>
                   </div>
                   <p className="text-[11px] text-muted-foreground">
-                    Unlike the pk_ ingest key, this key is secret: never put it in browser code or commit it.
+                    Keep this key secret. Never put it in your website&apos;s code or on GitHub.
                   </p>
                   <Button size="sm" variant="ghost" className="h-7 text-xs text-muted-foreground" onClick={() => setNewUploadKey(null)}>
                     I have saved it — dismiss
@@ -572,8 +573,8 @@ next build && node scripts/pulse-sourcemaps.mjs \\
                         <p className="text-[11px] text-muted-foreground">Upload key · created {new Date(key.created_at).toLocaleDateString()}</p>
                       </div>
                       <Button size="sm" variant="ghost" className="h-7 text-xs text-destructive hover:text-destructive" onClick={() => handleRevokeUploadKey(key.id)}>
-                        <XCircle className="h-3.5 w-3.5 mr-1" />Revoke
-                      </Button>
+                        <XCircle className="h-3.5 w-3.5 mr-1" />Turn off
+</Button>
                     </div>
                   ))}
                 </div>
@@ -584,7 +585,7 @@ next build && node scripts/pulse-sourcemaps.mjs \\
               <div className="space-y-2">
                 <p className="text-xs font-semibold text-foreground">Uploaded releases</p>
                 {mapReleases.length === 0 ? (
-                  <p className="text-[11px] text-muted-foreground">No source maps uploaded yet.</p>
+                  <p className="text-[11px] text-muted-foreground">No code maps yet.</p>
                 ) : (
                   mapReleases.map((r) => (
                     <div key={r.release} className="flex items-center justify-between rounded-lg border border-border/60 bg-muted/20 p-2.5">
@@ -611,7 +612,7 @@ next build && node scripts/pulse-sourcemaps.mjs \\
             <CardHeader className="pb-3">
               <CardTitle className="text-sm font-semibold">Send Test Error</CardTitle>
               <CardDescription className="text-xs">
-                Verify your ingest key works end-to-end. Test events are marked as tests and never trigger alert emails.
+                Check that your key works. A test never sends you an alert.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
@@ -620,7 +621,7 @@ next build && node scripts/pulse-sourcemaps.mjs \\
                   type="password"
                   value={testKey}
                   onChange={(e) => setTestKey(e.target.value)}
-                  placeholder="Paste full ingest key (pk_...)"
+                  placeholder="Paste your full key (pk_...)"
                   className="flex-1 rounded-md border border-border/60 bg-background px-3 py-1.5 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-primary/30"
                 />
                 <Button
@@ -654,7 +655,7 @@ next build && node scripts/pulse-sourcemaps.mjs \\
                 className="flex items-center justify-between w-full text-left"
                 onClick={() => setShowSnippets((s) => !s)}
               >
-                <CardTitle className="text-sm font-semibold">Integration Snippets</CardTitle>
+                <CardTitle className="text-sm font-semibold">Add Pulse to your app</CardTitle>
                 {showSnippets ? <ChevronDown className="h-4 w-4 text-muted-foreground" /> : <ChevronRight className="h-4 w-4 text-muted-foreground" />}
               </button>
             </CardHeader>
@@ -665,8 +666,7 @@ next build && node scripts/pulse-sourcemaps.mjs \\
                     <div className="rounded-lg border border-border/60 bg-muted/10 p-3 space-y-2">
                       <p className="text-xs font-semibold text-foreground">🌐 Browser (any site)</p>
                       <p className="text-[11px] text-muted-foreground">
-                        One script tag. Catches uncaught errors and promise rejections, and records the last 30 clicks,
-                        page changes, network calls and console errors as breadcrumbs. Never records what users type.
+                        One line to paste. It reports errors your visitors run into, with the last 30 things they did before it (like clicks and page changes). It never records what people type.
                       </p>
                       <pre className="text-[10px] font-mono bg-muted/50 rounded p-3 overflow-x-auto whitespace-pre-wrap">
                         {browserSnippet(newKeyData?.rawKey || displayKey.key_prefix + "••••")}
@@ -687,15 +687,15 @@ next build && node scripts/pulse-sourcemaps.mjs \\
                     <div className="rounded-lg border border-blue-500/20 bg-blue-500/5 p-3 space-y-1">
                       <p className="text-xs font-semibold text-blue-700 dark:text-blue-300">🔒 Security notes</p>
                       <ul className="text-[11px] text-muted-foreground space-y-0.5 list-disc list-inside">
-                        <li>The ingest key is safe to expose in browser code — it can only <em>send</em> reports, never read them.</li>
-                        <li>Restrict allowed origins in key settings to block third-party abuse.</li>
-                        <li>Never put real secrets or PII in error messages — Pulse scrubs common patterns but defence-in-depth matters.</li>
-                        <li>To rotate, create a new key, deploy it, then revoke the old one.</li>
+                        <li>It is safe for visitors to see this key. It can only <em>send</em> reports, never read them.</li>
+                        <li>You can limit a key to your own website, so nobody else can use it.</li>
+                        <li>Don&apos;t put passwords or personal details in error messages. Pulse removes most of them, but not everything.</li>
+                        <li>To replace a key: make a new one, put it in your app, then turn off the old one.</li>
                       </ul>
                     </div>
                   </>
                 ) : (
-                  <p className="text-xs text-muted-foreground">Create a key above to see the integration snippets.</p>
+                  <p className="text-xs text-muted-foreground">Create a key above to see what to paste.</p>
                 )}
               </CardContent>
             )}

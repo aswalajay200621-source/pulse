@@ -84,7 +84,7 @@ export function MaintenanceTab({ applicationId }: { applicationId: string }) {
             <CalendarClock className="h-4 w-4 text-muted-foreground" /> Schedule maintenance
           </CardTitle>
           <CardDescription className="text-xs">
-            Pulse stops uptime and health checks during this time, so planned work doesn&apos;t send alerts or lower your uptime.
+            Pulse stops checking during this time, so planned work doesn&apos;t send alerts or count as an outage.
           </CardDescription>
         </CardHeader>
         <CardContent>

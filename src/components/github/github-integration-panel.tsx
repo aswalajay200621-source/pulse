@@ -82,10 +82,10 @@ export function GitHubIntegrationPanel() {
 
     const res = await syncGitHubRepositories(status.installation.installation_id);
     if (res.success) {
-      setMessage(`Successfully refreshed ${res.count} repositories from GitHub.`);
+      setMessage(`Successfully refreshed ${res.count} projects from GitHub.`);
       await fetchData();
     } else {
-      setErrorMessage(res.error || "Failed to sync repositories.");
+      setErrorMessage(res.error || "We couldn't refresh your projects.");
     }
     setSyncing(false);
   };
@@ -94,7 +94,7 @@ export function GitHubIntegrationPanel() {
     if (!status?.installation) return;
     if (
       !confirm(
-        `Disconnect GitHub account "${status.installation.account_login}"? Linked repository associations will be cleared.`
+        `Disconnect GitHub account "${status.installation.account_login}"? Your apps will no longer be linked to their code.`
       )
     ) {
       return;
@@ -121,10 +121,10 @@ export function GitHubIntegrationPanel() {
     const res = await associateRepositoryWithApplication(repoId, targetAppId);
 
     if (res.success) {
-      setMessage("Repository association updated.");
+      setMessage("Project link updated.");
       await fetchData();
     } else {
-      setErrorMessage(res.error || "Failed to link repository.");
+      setErrorMessage(res.error || "We couldn't link the project.");
     }
     setUpdatingRepoId(null);
   };
@@ -192,7 +192,7 @@ export function GitHubIntegrationPanel() {
                   GitHub App Integration
                 </CardTitle>
                 <CardDescription className="text-xs">
-                  Authorize repositories for vulnerability scanning and automated code change detection
+                  Let Pulse look at your code for leaked passwords and packages with security problems
                 </CardDescription>
               </div>
             </div>
@@ -253,7 +253,7 @@ export function GitHubIntegrationPanel() {
                     className="gap-1.5 text-xs h-8"
                   >
                     <RefreshCw className={`h-3 w-3 ${syncing ? "animate-spin" : ""}`} />
-                    {syncing ? "Syncing..." : "Sync Repositories"}
+                    {syncing ? "Syncing..." : "Refresh projects"}
                   </Button>
 
                   <Button
@@ -273,7 +273,7 @@ export function GitHubIntegrationPanel() {
               <div className="flex items-center gap-2 text-xs text-muted-foreground border-t border-border/40 pt-3">
                 <ShieldCheck className="h-4 w-4 text-emerald-500" />
                 <span>
-                  <strong>Least-Privilege Scopes:</strong> Read-only Contents & Metadata. No write or administrative permissions.
+                  <strong>What Pulse can do:</strong> Only view your code. It can't change anything.
                 </span>
               </div>
             </div>
@@ -281,10 +281,10 @@ export function GitHubIntegrationPanel() {
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="space-y-1">
                 <p className="text-xs sm:text-sm text-foreground font-medium">
-                  Connect your GitHub repositories
+                  Connect your code on GitHub
                 </p>
                 <p className="text-xs text-muted-foreground leading-relaxed max-w-xl">
-                  Install our official GitHub App to select public or private repositories. Pulse will monitor commits and trigger security audits without exposing your code.
+                  You choose which projects Pulse can see. Pulse can only look. It never changes your code.
                 </p>
               </div>
 
@@ -308,10 +308,10 @@ export function GitHubIntegrationPanel() {
             <div className="flex items-center justify-between">
               <div>
                 <CardTitle className="text-base font-semibold">
-                  Authorized Repositories ({repos.length})
+                  Your projects ({repos.length})
                 </CardTitle>
                 <CardDescription className="text-xs">
-                  Associate authorized repositories with your monitored Pulse applications
+                  Choose which app each project belongs to
                 </CardDescription>
               </div>
             </div>
@@ -319,14 +319,14 @@ export function GitHubIntegrationPanel() {
           <CardContent className="p-0">
             {repos.length === 0 ? (
               <div className="p-8 text-center text-xs text-muted-foreground">
-                No repositories detected for this installation. Click <strong>"Sync Repositories"</strong> above or check your GitHub App installation permissions.
+                No projects found. Click <strong>"Refresh projects"</strong> above or check your GitHub App installation permissions.
               </div>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs sm:text-sm">
                   <thead className="border-y border-border/70 bg-muted/40 font-mono text-[11px] uppercase text-muted-foreground">
                     <tr>
-                      <th className="py-2.5 px-4 font-medium">Repository</th>
+                      <th className="py-2.5 px-4 font-medium">Project</th>
                       <th className="py-2.5 px-4 font-medium">Visibility</th>
                       <th className="py-2.5 px-4 font-medium">Branch</th>
                       <th className="py-2.5 px-4 font-medium">Associated Pulse App</th>

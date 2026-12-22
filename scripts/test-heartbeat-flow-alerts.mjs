@@ -113,7 +113,7 @@ check("durations", hb.formatMinutes(1) === "1 minute" && hb.formatMinutes(60) ==
 // --- Missed heartbeats ---
 let t = { heartbeat_monitors: [beat()], applications: [APP] };
 check("missed: one alert", (await hb.checkMissedHeartbeats(makeDb(t), NONE, NOW)) === 1 && t.alerts.length === 1, t.alerts);
-check("alert text", t.alerts[0].title === "Heartbeat missed: Nightly backup" && t.alerts[0].severity === "high" && t.alerts[0].description.includes("every 5 minutes") && t.alerts[0].description.includes("20 minutes ago"));
+check("alert text", t.alerts[0].title === "Scheduled job didn't run: Nightly backup" && t.alerts[0].severity === "high" && t.alerts[0].description.includes("every 5 minutes") && t.alerts[0].description.includes("20 minutes ago"));
 check("email sent, name escaped", emails.length === 1 && emails[0].htmlContent.includes("Shop &lt;b&gt;") && !emails[0].htmlContent.includes("Security Alert") && emails[0].htmlContent.includes('href="https://pulse.test/dashboard/settings"'), emails[0]);
 await hb.checkMissedHeartbeats(makeDb(t), NONE, NOW);
 check("no repeat while still missing", t.alerts.length === 1);
@@ -144,7 +144,7 @@ check("emails off: alert but no email", t.alerts.length === 1 && emails.length =
 
 t = { applications: [APP] };
 await hb.alertHeartbeatRecovered(makeDb(t), beat({ status: "down" }), NOW);
-check("recovery alert", t.alerts.length === 1 && t.alerts[0].severity === "low" && t.alerts[0].title === "Heartbeat is back: Nightly backup");
+check("recovery alert", t.alerts.length === 1 && t.alerts[0].severity === "low" && t.alerts[0].title === "Scheduled job is running again: Nightly backup");
 
 // --- When a login check alerts ---
 const outcomes = (runs) => {
@@ -175,7 +175,7 @@ loginAnswer = () => new Response("private: someone@example.com", { status: 500 }
 emails = [];
 for (let i = 0; i < 5; i++) await run(t);
 check("failing login: exactly one alert after 3", t.alerts?.length === 1 && t.flow_checks[0].consecutive_failures === 5 && t.flow_checks[0].last_status === "failing", t.alerts);
-check("reason given, response text left out", t.alerts[0].description.includes("expected HTTP 200 but got 500") && !JSON.stringify([t.alerts, emails]).includes("private:"));
+check("reason given, response text left out", t.alerts[0].description.includes("something broke on the server (code 500)") && !JSON.stringify([t.alerts, emails]).includes("private:"));
 check("password never in alerts, emails or results", !JSON.stringify([t.alerts, emails, t.flow_check_results]).includes("test-password"));
 loginAnswer = () => new Response("ok", { status: 200 });
 await run(t);

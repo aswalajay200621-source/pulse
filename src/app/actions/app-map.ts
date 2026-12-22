@@ -1,5 +1,6 @@
 "use server";
 
+import { explainFinding } from "@/lib/explanations/engine";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { getApplicationHealthScore } from "@/app/actions/health-score";
@@ -70,7 +71,7 @@ export async function getAppMap(applicationId: string): Promise<{ data?: AppMapD
     mine("maintenance_windows", "title, starts_at, ends_at").gt("ends_at", new Date(now).toISOString()).order("starts_at", { ascending: true }),
     mine("alerts", "id, severity, title, description, is_read, created_at").order("created_at", { ascending: false }).limit(20),
     count("alerts").eq("is_read", false),
-    mine("security_findings", "id, severity, title, affected_resource, source").eq("status", "open").order("created_at", { ascending: false }).limit(500),
+    mine("security_findings", "id, severity, title, affected_resource, source, rule_id, category, package_name, fixed_version").eq("status", "open").order("created_at", { ascending: false }).limit(500),
     mine("security_scans", "id, scan_status, scanned_at, findings_count").order("scanned_at", { ascending: false }).limit(5),
     mine("deep_scans", "id, status, started_at, findings_count").order("started_at", { ascending: false }).limit(5),
     mine("expiry_items", "name, category, days_remaining, expiry_date, status"),
@@ -87,6 +88,11 @@ export async function getAppMap(applicationId: string): Promise<{ data?: AppMapD
   const levels = protection.data?.levels;
   const pages = rows(page);
 
+  // Shown in everyday words; the Security page keeps the technical title for developers
+  const plainFindings = rows(findings)?.map((f) => ({
+    ...f,
+    title: explainFinding({ ruleId: f.rule_id, category: f.category, source: f.source, title: f.title, affectedResource: f.affected_resource, packageName: f.package_name, fixedVersion: f.fixed_version }).plainTitle,
+  })) ?? null;
   const input: AppMapInput = {
     app: app as ApplicationRecord,
     checks: rows(checks),
@@ -101,7 +107,7 @@ export async function getAppMap(applicationId: string): Promise<{ data?: AppMapD
     windows: rows(windows),
     alerts: rows(alerts),
     unreadAlerts: total(unread),
-    findings: rows(findings),
+    findings: plainFindings,
     scans: rows(scans),
     deepScans: rows(deepScans),
     expiries: rows(expiries),
@@ -128,7 +134,7 @@ export async function getAppMap(applicationId: string): Promise<{ data?: AppMapD
       activity: buildActivity(input),
       responseTimes: (input.checks ?? []).map((c) => ({ at: c.checked_at, ms: c.status === "down" ? null : c.response_time })).reverse(),
       alerts: rows(alerts) ?? [],
-      findings: (rows(findings) ?? []).filter((f) => f.source !== "deep_scan").map(({ id, severity, title, affected_resource }) => ({ id, severity, title, affected_resource })),
+      findings: (plainFindings ?? []).filter((f) => f.source !== "deep_scan").map(({ id, severity, title, affected_resource }) => ({ id, severity, title, affected_resource })),
       expiries: rows(expiries) ?? [],
       domainVerified: Boolean(protection.data?.domainVerified),
     },

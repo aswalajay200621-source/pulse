@@ -1,5 +1,6 @@
 "use client";
 
+import { plainMessage } from "@/lib/plain-words";
 import * as React from "react";
 import {
   getExpiryOverviewData,
@@ -29,13 +30,13 @@ import {
 } from "lucide-react";
 
 const CATEGORY_LABELS: Record<ExpiryCategory, string> = {
-  ssl_certificate: "SSL Certificate",
-  domain: "Domain Registration",
-  api_key: "API Key",
-  oauth_token: "OAuth Token",
+  ssl_certificate: "Security certificate",
+  domain: "Web address (domain)",
+  api_key: "API key",
+  oauth_token: "Login token",
   service_account: "Service Account",
   integration: "Third-Party Integration",
-  other: "Other Credential",
+  other: "Other",
 };
 
 export default function ExpiryMonitoringPage() {
@@ -159,10 +160,10 @@ export default function ExpiryMonitoringPage() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-border/60 pb-5">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-foreground">
-            SSL, Domain & Credential Expiry
+            Expiry dates
           </h1>
           <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
-            Track TLS certificates, RDAP domain registrations, and credential renewal reminders.
+            See when your security certificate, web address and keys run out, so you can renew them in time.
           </p>
         </div>
 
@@ -175,7 +176,7 @@ export default function ExpiryMonitoringPage() {
             className="h-8 gap-1.5 text-xs"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${scanning ? "animate-spin" : ""}`} />
-            {scanning ? "Scanning SSL & RDAP..." : "Scan Applications"}
+            {scanning ? "Checking dates..." : "Check dates now"}
           </Button>
           <Button
             size="sm"
@@ -186,7 +187,7 @@ export default function ExpiryMonitoringPage() {
             className="h-8 gap-1.5 text-xs"
           >
             <Plus className="h-3.5 w-3.5" />
-            Add Credential Reminder
+            Add a reminder
           </Button>
         </div>
       </div>
@@ -208,7 +209,7 @@ export default function ExpiryMonitoringPage() {
         <StatCard
           title="Expired"
           value={String(counts.expired)}
-          subtitle="Immediate renewal required"
+          subtitle="Renew these now"
           icon={<XCircle className="h-4 w-4 text-red-500" />}
         />
         <StatCard
@@ -218,60 +219,60 @@ export default function ExpiryMonitoringPage() {
           icon={<ShieldCheck className="h-4 w-4 text-emerald-500" />}
         />
         <StatCard
-          title="Unknown / Unverified"
+          title="Date unknown"
           value={String(counts.unknown)}
-          subtitle="Redacted RDAP or inspection error"
+          subtitle="We couldn&apos;t find the date"
           icon={<HelpCircle className="h-4 w-4 text-muted-foreground" />}
         />
       </div>
 
-      {/* Add / Edit Credential Reminder Form */}
+      {/* Add / Edit reminder Form */}
       {showForm && (
         <Card>
           <CardHeader className="pb-3">
             <CardTitle className="text-sm font-semibold flex items-center gap-2">
               <KeyRound className="h-4 w-4" />
-              {editingId ? "Edit Credential Reminder" : "New Credential Reminder"}
+              {editingId ? "Edit reminder" : "New reminder"}
             </CardTitle>
             <CardDescription className="text-xs">
-              Reminder metadata only — never enter actual API keys, tokens, or secret values.
+              Only the name and date. Never type the real key or password here.
             </CardDescription>
           </CardHeader>
           <CardContent>
             <form onSubmit={handleSubmit} className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
               <div>
-                <label className="block font-medium mb-1">Credential Name *</label>
+                <label className="block font-medium mb-1">Name *</label>
                 <input
                   type="text"
                   required
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder="e.g. Stripe Production Webhook Secret"
+                  placeholder="e.g. Stripe key"
                   className="w-full h-9 rounded-md border border-border bg-background px-3 text-xs"
                 />
               </div>
               <div>
-                <label className="block font-medium mb-1">Credential Type *</label>
+                <label className="block font-medium mb-1">Type *</label>
                 <select
                   value={category}
                   onChange={(e) => setCategory(e.target.value as ExpiryCategory)}
                   className="w-full h-9 rounded-md border border-border bg-background px-3 text-xs"
                 >
-                  <option value="api_key">API Key</option>
-                  <option value="oauth_token">OAuth Token</option>
+                  <option value="api_key">API key</option>
+                  <option value="oauth_token">Login token</option>
                   <option value="service_account">Service Account</option>
                   <option value="integration">Third-Party Integration</option>
                   <option value="other">Other</option>
                 </select>
               </div>
               <div>
-                <label className="block font-medium mb-1">Associated Application</label>
+                <label className="block font-medium mb-1">App</label>
                 <select
                   value={appId}
                   onChange={(e) => setAppId(e.target.value)}
                   className="w-full h-9 rounded-md border border-border bg-background px-3 text-xs"
                 >
-                  <option value="">None (Global)</option>
+                  <option value="">None</option>
                   {applications.map((app) => (
                     <option key={app.id} value={app.id}>
                       {app.name}
@@ -295,7 +296,7 @@ export default function ExpiryMonitoringPage() {
                   type="text"
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
-                  placeholder="Rotation notes or owner contact (do not paste secrets)"
+                  placeholder="Notes, or who to contact (no passwords)"
                   className="w-full h-9 rounded-md border border-border bg-background px-3 text-xs"
                 />
               </div>
@@ -316,9 +317,9 @@ export default function ExpiryMonitoringPage() {
       <Card>
         <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3">
           <div>
-            <CardTitle className="text-sm font-semibold">Tracked Expiry Items</CardTitle>
+            <CardTitle className="text-sm font-semibold">Everything with an expiry date</CardTitle>
             <CardDescription className="text-xs">
-              Reminders trigger at 30 days, 7 days, 1 day, and on expiry.
+              Pulse reminds you 30 days, 7 days and 1 day before, and on the day itself.
             </CardDescription>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -353,7 +354,7 @@ export default function ExpiryMonitoringPage() {
             <div className="p-6 text-center text-xs text-muted-foreground">Loading expiry items...</div>
           ) : filteredItems.length === 0 ? (
             <div className="p-6 text-center text-xs text-muted-foreground">
-              No expiry items found. Click &ldquo;Scan Applications&rdquo; or add a credential reminder.
+              Nothing here yet. Click &ldquo;Check dates now&rdquo; or add a reminder.
             </div>
           ) : (
             <div className="overflow-x-auto">
@@ -384,10 +385,10 @@ export default function ExpiryMonitoringPage() {
                         <td className="py-3 px-4">
                           <div className="font-medium text-foreground">{item.name}</div>
                           <div className="text-[11px] text-muted-foreground">
-                            {item.issuer ? `Issuer: ${item.issuer}` : item.description || item.target_host || "Manual"}
+                            {item.issuer ? `Issued by: ${item.issuer}` : item.description || item.target_host || "Added by you"}
                           </div>
                           {item.error_message && (
-                            <div className="text-[11px] text-red-500 mt-0.5">{item.error_message}</div>
+                            <div className="text-[11px] text-red-500 mt-0.5">{plainMessage(item.error_message)}</div>
                           )}
                         </td>
                         <td className="py-3 px-4 font-mono text-[11px]">

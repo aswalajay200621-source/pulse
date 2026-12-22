@@ -1,3 +1,4 @@
+import { explainError } from "@/lib/plain-words";
 import { NextRequest, NextResponse } from "next/server";
 import crypto from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -232,8 +233,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         user_id: ingestKey.user_id,
         application_id: ingestKey.application_id,
         severity: "high",
-        title: "This error came back",
-        description: `A previously resolved error ("${title}") happened again.`,
+        title: `An error came back: ${clipTitle(title)}`,
+        description: `You marked this error as fixed, but it happened again${where(route)}.`,
+        tab: "errors",
       });
     }
   } else {
@@ -295,7 +297,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   const isTestEvent = payload.isTest === true;
   if (!isTestEvent) {
     try {
-      await handleAlerts(supabaseAdmin, ingestKey, groupId, isNewGroup, newCount24h, existingGroup);
+      await handleAlerts(supabaseAdmin, ingestKey, groupId, isNewGroup, newCount24h, existingGroup, title, route);
     } catch {
       // Swallow — alert failure must not fail ingest
     }
@@ -326,13 +328,32 @@ type ExistingGroup = {
   alerted_thresholds: Record<string, string>;
 } | null;
 
+/** The error's own words, short enough for a Slack line. Already scrubbed of private data. */
+function clipTitle(title: string): string {
+  const t = title.replace(/\s+/g, " ").trim();
+  return t.length > 120 ? `${t.slice(0, 119)}…` : t;
+}
+
+function where(route: string | null | undefined): string {
+  // "/" is also what we store when the page is unknown
+  return route && route !== "/" ? ` on ${route}` : "";
+}
+
+/** " What it means: ...", when Pulse knows. */
+function meaning(title: string): string {
+  const plain = explainError(title);
+  return plain ? ` What it means: ${plain}` : "";
+}
+
 async function handleAlerts(
   supabaseAdmin: ReturnType<typeof createAdminClient>,
   ingestKey: { application_id: string; user_id: string },
   groupId: string,
   isNewGroup: boolean,
   count24h: number,
-  existingGroup: ExistingGroup
+  existingGroup: ExistingGroup,
+  title: string,
+  route: string | null
 ): Promise<void> {
   const now = new Date();
   const dayAgo = new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString();
@@ -343,8 +364,9 @@ async function handleAlerts(
       user_id: ingestKey.user_id,
       application_id: ingestKey.application_id,
       severity: "medium",
-      title: "New error group detected",
-      description: `A new type of error was first seen in your application.`,
+      title: `New error: ${clipTitle(title)}`,
+      description: `Someone using your app hit this error${where(route)}. Pulse hasn't seen it before.${meaning(title)}`,
+      tab: "errors",
     });
     await supabaseAdmin.from("error_groups").update({
       alerted_new_at: now.toISOString(),
@@ -366,8 +388,9 @@ async function handleAlerts(
         user_id: ingestKey.user_id,
         application_id: ingestKey.application_id,
         severity: threshold >= 100 ? "high" : "medium",
-        title: `Error spike: ${count24h} occurrences in 24h`,
-        description: `An error group has occurred ${count24h} times in the last 24 hours.`,
+        title: `This error happened ${count24h} times in 24 hours: ${clipTitle(title)}`,
+        description: `It keeps happening${where(route)}.${meaning(title)}`,
+        tab: "errors",
       });
       alertedThresholds[key] = now.toISOString();
       await supabaseAdmin.from("error_groups").update({

@@ -1,5 +1,6 @@
 import { heartbeatState } from "@/lib/monitoring/heartbeat-state";
 import { calculateMonitoringStats } from "@/lib/monitoring/stats";
+import { describeStatusCode, plainMessage, severityLabel } from "@/lib/plain-words";
 import type { ApplicationRecord, MonitoringCheckRecord } from "@/lib/supabase/types";
 
 /**
@@ -81,40 +82,41 @@ const ms = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1)} s` : `${Math.ro
 
 type Summary = Pick<MapBranch, "state" | "value" | "detail">;
 const s = (state: BranchState, value: string, detail: string): Summary => ({ state, value, detail });
+const plain = (text?: string | null) => (text ? plainMessage(text) : null);
 const FAILED = s("unknown", "Couldn't load", "Refresh to try again");
 
 function monitoring(i: AppMapInput, now: number): Summary {
   if (!i.app.monitoring_enabled) return s("off", "Paused", "Resume to check your site again");
   if (!i.checks || !i.openIncidents) return FAILED;
   const st = calculateMonitoringStats(i.checks, "24h", now);
-  if (i.openIncidents.length) return s("bad", "Down", i.openIncidents[0].last_error || "Your site is not responding");
+  if (i.openIncidents.length) return s("bad", "Down", plain(i.openIncidents[0].last_error) || "Your site is not responding");
   const last = st.latestCheck;
   if (!last) {
     return now - new Date(i.app.created_at).getTime() < STALE_MS
       ? s("info", "Starting", "The first check runs soon")
       : s("warn", "No recent checks", "Nothing has been checked in 24 hours");
   }
-  if (last.status === "down") return s("bad", "Not responding", last.error_message || "The latest check failed");
+  if (last.status === "down") return s("bad", "Not responding", plain(last.error_message) || "The latest check failed");
   if (now - new Date(last.checked_at).getTime() > STALE_MS) return s("warn", "Checks are late", "No check in the last hour");
   const speed = st.avgResponseTime != null ? `Answers in ${ms(st.avgResponseTime)} on average` : "Your site is responding";
   return s(last.status === "degraded" ? "warn" : "ok", `${st.uptimePercentage}% up`, last.status === "degraded" ? "Responding, but slowly" : speed);
 }
 
 function healthCheck(i: AppMapInput): Summary {
-  if (!i.app.health_check_enabled || !i.app.health_check_path) return s("off", "Not set up", "Checks your backend and database");
+  if (!i.app.health_check_enabled || !i.app.health_check_path) return s("off", "Not set up", "Checks the part behind your pages");
   if (!i.app.monitoring_enabled) return s("off", "Paused", "Runs again when you resume the app");
   if (!i.healthChecks) return FAILED;
   const last = i.healthChecks[0];
   if (!last) return s("info", "Starting", "The first check runs soon");
-  if (last.status === "healthy") return s("ok", "Working", `${i.app.health_check_path} answers normally`);
-  return s("bad", "Failing", last.status_code ? `${i.app.health_check_path} returned ${last.status_code}` : last.error_message || "No answer");
+  if (last.status === "healthy") return s("ok", "Working", "Your backend answers normally");
+  return s("bad", "Not working", last.status_code && last.status_code >= 300 ? describeStatusCode(last.status_code) : plain(last.error_message) || "No answer");
 }
 
 function errors(i: AppMapInput): Summary {
   if (i.openErrors == null || i.activeKeys == null) return FAILED;
-  if (i.openErrors > 0) return s("warn", `${i.openErrors} open`, i.latestError?.title || "Errors your users hit");
-  if (i.activeKeys === 0) return s("off", "Not set up", "Catches crashes your users hit");
-  return s("ok", "None open", "Listening for errors");
+  if (i.openErrors > 0) return s("warn", `${i.openErrors} to fix`, i.latestError?.title || "Errors your users hit");
+  if (i.activeKeys === 0) return s("off", "Not set up", "Shows errors your users run into");
+  return s("ok", "No errors", "Watching for new ones");
 }
 
 function performance(i: AppMapInput): Summary {
@@ -124,7 +126,7 @@ function performance(i: AppMapInput): Summary {
   const lcp = i.perf.lcp_p75;
   if (lcp == null) return s("info", plural(i.perf.views, "page load"), "In the last 7 days");
   // Google's limits for Largest Contentful Paint: good up to 2.5 s, poor above 4 s
-  return s(lcp <= 2500 ? "ok" : "warn", `${ms(lcp)} load`, lcp <= 2500 ? views : lcp > 4000 ? "Slow for visitors" : "Could be faster");
+  return s(lcp <= 2500 ? "ok" : "warn", `Loads in ${ms(lcp)}`, lcp <= 2500 ? views : lcp > 4000 ? "Slow for visitors" : "Could be faster");
 }
 
 function heartbeats(i: AppMapInput, now: number): Summary {
@@ -136,8 +138,8 @@ function heartbeats(i: AppMapInput, now: number): Summary {
   const late = states.filter((h) => h.state === "late");
   if (late.length) return s("warn", `${late.length} late`, late.map((h) => h.name).join(", "));
   const healthy = states.filter((h) => h.state === "healthy").length;
-  if (healthy) return s("ok", `${healthy} of ${states.length} healthy`, "Jobs are pinging on time");
-  return states.every((h) => h.state === "paused") ? s("off", "Paused", plural(states.length, "job")) : s("info", "Waiting", "No ping received yet");
+  if (healthy) return s("ok", `${healthy} of ${states.length} on time`, "Jobs are running on time");
+  return states.every((h) => h.state === "paused") ? s("off", "Paused", plural(states.length, "job")) : s("info", "Waiting", "No job has checked in yet");
 }
 
 function loginCheck(i: AppMapInput): Summary {
@@ -145,7 +147,7 @@ function loginCheck(i: AppMapInput): Summary {
   if (!i.flows.length) return s("off", "Not set up", "Tests that people can sign in");
   const failing = i.flows.filter((f) => f.last_status === "failing");
   // One failure can be a blip; three in a row is when Pulse alerts
-  if (failing.length) return s(failing.some((f) => f.consecutive_failures >= 3) ? "bad" : "warn", "Failing", failing.map((f) => f.name).join(", "));
+  if (failing.length) return s(failing.some((f) => f.consecutive_failures >= 3) ? "bad" : "warn", "Not working", failing.map((f) => f.name).join(", "));
   return i.flows.some((f) => f.last_status === "ok") ? s("ok", "Working", "The test account can sign in") : s("info", "Waiting", "The first test runs soon");
 }
 
@@ -159,10 +161,10 @@ function maintenance(i: AppMapInput, now: number): Summary {
 
 function alerts(i: AppMapInput): Summary {
   if (!i.alerts || i.unreadAlerts == null) return FAILED;
-  if (i.unreadAlerts === 0) return s("ok", "All read", i.alerts.length ? i.alerts[0].title : "Nothing has gone wrong yet");
+  if (i.unreadAlerts === 0) return s("ok", "All read", i.alerts.length ? plain(i.alerts[0].title)! : "Nothing has gone wrong yet");
   const unread = i.alerts.filter((a) => !a.is_read);
   const urgent = unread.some((a) => a.severity === "critical" || a.severity === "high");
-  return s(urgent ? "bad" : "warn", `${i.unreadAlerts} unread`, unread[0]?.title || "Open to read them");
+  return s(urgent ? "bad" : "warn", `${i.unreadAlerts} unread`, plain(unread[0]?.title) || "Open to read them");
 }
 
 /** "2 critical, 1 high" for a list of findings, worst first. */
@@ -170,7 +172,7 @@ function severities(list: { severity: string }[]): string {
   return ["critical", "high", "medium", "low"]
     .map((k) => [list.filter((f) => f.severity === k).length, k] as const)
     .filter(([n]) => n > 0)
-    .map(([n, k]) => `${n} ${k}`)
+    .map(([n, k]) => `${n} ${severityLabel(k).toLowerCase()}`)
     .join(", ");
 }
 
@@ -183,7 +185,7 @@ function findingsSummary(list: { severity: string }[], cleanDetail: string): Sum
 function security(i: AppMapInput): Summary {
   if (!i.findings || !i.scans) return FAILED;
   const list = i.findings.filter((f) => f.source !== "deep_scan");
-  if (!i.scans.length && !list.length) return s("off", "Not scanned yet", "Checks headers, secrets and packages");
+  if (!i.scans.length && !list.length) return s("off", "Not scanned yet", "Looks for leaked passwords and weak spots");
   if (i.scans[0]?.scan_status === "failed" && !list.length) return s("warn", "Last scan failed", "Run it again");
   return findingsSummary(list, "Nothing found in the last scan");
 }
@@ -193,7 +195,7 @@ function deepScan(i: AppMapInput): Summary {
   const list = i.findings.filter((f) => f.source === "deep_scan");
   const last = i.deepScans[0];
   if (last?.status === "running") return s("info", "Running", "Results appear here when it finishes");
-  if (!last && !list.length) return s("off", "Not run", "Looks for exposed files and open data");
+  if (!last && !list.length) return s("off", "Not run", "A deeper look for files and data left open");
   if (last?.status === "failed" && !list.length) return s("warn", "Last scan failed", "Run it again");
   return findingsSummary(list, "Nothing found in the last scan");
 }
@@ -201,9 +203,9 @@ function deepScan(i: AppMapInput): Summary {
 function expiry(i: AppMapInput): Summary {
   if (!i.expiries) return FAILED;
   const dated = i.expiries.filter((e) => e.days_remaining != null).sort((a, b) => a.days_remaining! - b.days_remaining!);
-  if (!dated.length) return s("off", "Unchecked", "SSL certificate and domain dates");
+  if (!dated.length) return s("off", "Unchecked", "Certificate and web address dates");
   const first = dated[0];
-  const what = first.category === "ssl_certificate" ? "SSL certificate" : first.category === "domain" ? "Domain" : first.name;
+  const what = first.category === "ssl_certificate" ? "Security certificate" : first.category === "domain" ? "Web address" : first.name;
   const days = first.days_remaining!;
   if (days < 0) return s("bad", "Expired", what);
   return s(days <= 7 ? "bad" : days <= 30 ? "warn" : "ok", `${plural(days, "day")} left`, `${what} expires first`);
@@ -211,11 +213,11 @@ function expiry(i: AppMapInput): Summary {
 
 function code(i: AppMapInput): Summary {
   if (i.repoLinked == null) return FAILED;
-  if (!i.repoLinked) return s("off", "Not connected", "Finds leaked secrets and failed builds");
+  if (!i.repoLinked) return s("off", "Not connected", "Finds passwords left in your code");
   const run = i.repo?.last_run_conclusion;
-  const name = i.repo?.repository_full_name || "GitHub repository";
-  if (run && ["failure", "cancelled", "timed_out"].includes(run)) return s("warn", "Build failing", name);
-  return s("ok", run === "success" ? "Build passing" : "Connected", name);
+  const name = i.repo?.repository_full_name || "GitHub project";
+  if (run && ["failure", "cancelled", "timed_out"].includes(run)) return s("warn", "Last update failed", name);
+  return s("ok", run === "success" ? "Last update OK" : "Connected", name);
 }
 
 function protection(i: AppMapInput): Summary {
@@ -227,7 +229,7 @@ function protection(i: AppMapInput): Summary {
 
 function statusPage(i: AppMapInput): Summary {
   if (i.statusPage === undefined) return FAILED;
-  return i.statusPage?.is_public ? s("ok", "Public", `/status/${i.statusPage.slug}`) : s("off", "Off", "Share your uptime with users");
+  return i.statusPage?.is_public ? s("ok", "Public", `/status/${i.statusPage.slug}`) : s("off", "Off", "Show users your app is working");
 }
 
 const ITEMS = 3;
@@ -240,7 +242,7 @@ function findingItems(list: { severity: string; title?: string }[]): MapItem[] {
   return [...list]
     .sort((a, b) => rank(a.severity) - rank(b.severity))
     .slice(0, ITEMS)
-    .map((f) => ({ text: f.title || "Issue", note: f.severity, tone: severityTone(f.severity) }));
+    .map((f) => ({ text: f.title || "Something to check", note: severityLabel(f.severity).toLowerCase(), tone: severityTone(f.severity) }));
 }
 
 /** The lines inside a branch's popup. A failed query adds nothing: the branch already says it couldn't load. */
@@ -263,13 +265,12 @@ function details(id: BranchId, i: AppMapInput, now: number): { facts?: MapFact[]
       return {
         facts: [
           { label: "Last check", at: last.checked_at },
-          ...(last.status_code ? [{ label: "Response code", value: String(last.status_code) }] : []),
         ],
       };
     }
     case "errors":
       if (i.openErrors == null || i.activeKeys == null) return {};
-      return { facts: [{ label: "Open errors", value: String(i.openErrors) }, { label: "Active keys", value: String(i.activeKeys) }] };
+      return { facts: [{ label: "Errors to fix", value: String(i.openErrors) }, { label: "Keys in use", value: String(i.activeKeys) }] };
     case "performance":
       if (!i.perf?.views) return {};
       return {
@@ -287,7 +288,7 @@ function details(id: BranchId, i: AppMapInput, now: number): { facts?: MapFact[]
           .map((h) => ({ h, state: heartbeatState(h, now) as string }))
           .sort((a, b) => rank(a.state) - rank(b.state))
           .slice(0, ITEMS)
-          .map(({ h, state }) => ({ text: h.name, note: h.last_ping_at ? "last ping" : "no ping yet", at: h.last_ping_at ?? undefined, tone: tone[state] ?? "info" })),
+          .map(({ h, state }) => ({ text: h.name, note: h.last_ping_at ? "last ran" : "hasn't run yet", at: h.last_ping_at ?? undefined, tone: tone[state] ?? "info" })),
       };
     }
     case "login-check":
@@ -303,7 +304,7 @@ function details(id: BranchId, i: AppMapInput, now: number): { facts?: MapFact[]
     case "alerts": {
       const unread = (i.alerts || []).filter((a) => !a.is_read);
       const list = unread.length ? unread : i.alerts || [];
-      return { items: list.slice(0, ITEMS).map((a) => ({ text: a.title, at: a.created_at, tone: severityTone(a.severity) })) };
+      return { items: list.slice(0, ITEMS).map((a) => ({ text: plainMessage(a.title), at: a.created_at, tone: severityTone(a.severity) })) };
     }
     case "security":
       return {
@@ -322,13 +323,13 @@ function details(id: BranchId, i: AppMapInput, now: number): { facts?: MapFact[]
           .sort((a, b) => a.days_remaining! - b.days_remaining!)
           .slice(0, ITEMS)
           .map((e) => ({
-            text: e.category === "ssl_certificate" ? "SSL certificate" : e.category === "domain" ? "Domain" : e.name,
+            text: e.category === "ssl_certificate" ? "Security certificate" : e.category === "domain" ? "Web address" : e.name,
             note: e.days_remaining! < 0 ? "expired" : `${plural(e.days_remaining!, "day")} left`,
             tone: e.days_remaining! <= 7 ? "bad" : e.days_remaining! <= 30 ? "warn" : "ok",
           })),
       };
     case "code":
-      return i.repoLinked && i.repo?.last_run_conclusion ? { facts: [{ label: "Last build", value: i.repo.last_run_conclusion.replace(/_/g, " ") }] } : {};
+      return i.repoLinked && i.repo?.last_run_conclusion ? { facts: [{ label: "Last code update", value: ({ success: "OK", failure: "Failed", cancelled: "Cancelled", timed_out: "Took too long" } as Record<string, string>)[i.repo.last_run_conclusion] ?? i.repo.last_run_conclusion.replace(/_/g, " ") }] } : {};
     default:
       return {}; // protection and status page: value and detail already say it all
   }
@@ -345,13 +346,13 @@ export function buildBranches(i: AppMapInput): MapBranch[] {
     b("health-check", "Backend & database", "left", healthCheck(i)),
     b("errors", "Errors", "left", errors(i)),
     b("performance", "Performance", "left", performance(i)),
-    b("heartbeat", "Heartbeats", "left", heartbeats(i, now)),
+    b("heartbeat", "Scheduled jobs", "left", heartbeats(i, now)),
     b("login-check", "Login check", "left", loginCheck(i)),
     b("maintenance", "Maintenance", "left", maintenance(i, now)),
     b("alerts", "Alerts", "right", alerts(i)),
     b("security", "Security scan", "right", security(i)),
     b("deep-scan", "Deep Scan", "right", deepScan(i)),
-    b("expiry", "SSL & domain", "right", expiry(i)),
+    b("expiry", "Expiry dates", "right", expiry(i)),
     b("code", "Code", "right", code(i)),
     b("protection", "Protection levels", "right", protection(i)),
     b("status-page", "Status page", "right", statusPage(i)),
@@ -368,7 +369,7 @@ export function buildActivity(i: AppMapInput, limit = 8): MapActivity[] {
     ...(i.alerts || []).map((a): MapActivity => ({
       id: `alert-${a.id}`,
       at: a.created_at,
-      text: a.title,
+      text: plainMessage(a.title),
       tone: a.severity === "critical" || a.severity === "high" ? "bad" : a.severity === "medium" ? "warn" : "info",
       branch: "alerts",
     })),

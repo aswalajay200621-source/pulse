@@ -1,5 +1,6 @@
 "use client";
 
+import { plainMessage, severityLabel } from "@/lib/plain-words";
 import * as React from "react";
 import Link from "next/link";
 import { ArrowRight, RefreshCw, X } from "lucide-react";
@@ -31,7 +32,7 @@ const SEVERITY: Record<string, string> = {
 };
 
 function Severity({ level }: { level: string }) {
-  return <span className={cn("shrink-0 rounded px-1.5 py-0.5 text-[11px] font-medium capitalize", SEVERITY[level] ?? SEVERITY.low)}>{level}</span>;
+  return <span className={cn("shrink-0 rounded px-1.5 py-0.5 text-[11px] font-medium ", SEVERITY[level] ?? SEVERITY.low)}>{severityLabel(level)}</span>;
 }
 
 function MoreLink({ href, children }: { href: string; children: React.ReactNode }) {
@@ -60,7 +61,7 @@ function MonitoringPanel({ data }: { data: AppMapData }) {
   const checks = data.responseTimes;
   const ok = checks.filter((r) => r.ms != null) as { at: string; ms: number }[];
   const failed = checks.length - ok.length;
-  const history = <MoreLink href="/dashboard/monitoring">7 and 30 day history, and past incidents</MoreLink>;
+  const history = <MoreLink href="/dashboard/monitoring">7 and 30 day history, and past outages</MoreLink>;
   if (!checks.length) return <div className="space-y-4"><Empty>No checks in the last 24 hours.</Empty>{history}</div>;
 
   const sorted = ok.map((r) => r.ms).sort((a, b) => a - b);
@@ -74,7 +75,7 @@ function MonitoringPanel({ data }: { data: AppMapData }) {
         Last 24 hours. Latest check at {formatTime(last.at)}: <span className={cn("font-medium", last.ms == null ? "text-rose-600 dark:text-rose-400" : "text-foreground")}>{last.ms == null ? "failed" : `answered in ${formatMs(last.ms)}`}</span>
       </p>
       <dl className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Stat label="Uptime" value={`${Number(((ok.length / checks.length) * 100).toFixed(2))}%`} note={`${ok.length} of ${checks.length} checks passed`} />
+        <Stat label="Time online" value={`${Number(((ok.length / checks.length) * 100).toFixed(2))}%`} note={`${ok.length} of ${checks.length} checks passed`} />
         <Stat label="Failed checks" value={String(failed)} note={failed ? (slowest ? "Red marks on the chart" : "Your site never answered") : "Every check got an answer"} bad={failed > 0} />
         <Stat label="Usual response" value={slowest ? formatMs(usual) : "None"} note={slowest ? "Half of checks were this fast or faster" : "No check got an answer"} />
         <Stat label="Slowest response" value={slowest ? formatMs(slowest.ms) : "None"} note={slowest ? `At ${formatTime(slowest.at)}` : "No check got an answer"} />
@@ -122,8 +123,8 @@ function AlertsPanel({ data, onChanged }: { data: AppMapData; onChanged: () => v
             <li key={a.id} className={cn("flex items-start gap-3 p-3", isRead && "opacity-60")}>
               <Severity level={a.severity} />
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-medium text-foreground">{a.title}</p>
-                <p className="mt-0.5 break-words text-xs text-muted-foreground">{a.description}</p>
+                <p className="text-sm font-medium text-foreground">{plainMessage(a.title)}</p>
+                <p className="mt-0.5 break-words text-xs text-muted-foreground">{plainMessage(a.description || "")}</p>
                 <p className="mt-1 text-xs text-muted-foreground">{timeAgo(a.created_at)}</p>
               </div>
               {!isRead && (
@@ -195,7 +196,7 @@ function ExpiryPanel({ data }: { data: AppMapData }) {
         <ul className="divide-y divide-border/60 rounded-lg border border-border/60 bg-card">
           {data.expiries.map((e, i) => (
             <li key={i} className="flex items-center justify-between gap-4 p-3 text-sm">
-              <span className="min-w-0 truncate font-medium text-foreground">{e.category === "ssl_certificate" ? "SSL certificate" : e.category === "domain" ? "Domain" : e.name}</span>
+              <span className="min-w-0 truncate font-medium text-foreground">{e.category === "ssl_certificate" ? "Security certificate" : e.category === "domain" ? "Domain" : e.name}</span>
               <span className="shrink-0 text-xs text-muted-foreground">
                 {e.days_remaining == null ? "Date unknown" : e.days_remaining < 0 ? "Expired" : `${e.days_remaining} days left`}
                 {e.expiry_date && `, ${new Date(e.expiry_date).toLocaleDateString()}`}
@@ -204,7 +205,7 @@ function ExpiryPanel({ data }: { data: AppMapData }) {
           ))}
         </ul>
       ) : (
-        <Empty>No dates yet. Run a check on the Expiry page to read your SSL certificate and domain.</Empty>
+        <Empty>No dates yet. Run a check on the Expiry page to see when your security certificate and web address run out.</Empty>
       )}
       <MoreLink href="/dashboard/expiry">Check now and add reminders</MoreLink>
     </div>

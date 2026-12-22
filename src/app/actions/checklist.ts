@@ -81,8 +81,8 @@ export async function getChecklistState(): Promise<{
   const steps: ChecklistStep[] = [
     {
       id: "add_app",
-      title: "Add your app URL",
-      description: "Start uptime & security monitoring in seconds.",
+      title: "Add your app's web address",
+      description: "Pulse starts checking that it works and is safe.",
       timeEstimate: "~1 min",
       optional: false,
       completed: apps.length > 0,
@@ -92,7 +92,7 @@ export async function getChecklistState(): Promise<{
     {
       id: "email_alerts",
       title: "Turn on email alerts",
-      description: "Get notified when downtime or critical issues happen.",
+      description: "Hear about it when your app goes down or something serious happens.",
       timeEstimate: "~30 sec",
       optional: false,
       completed: Boolean(prefsRes.data?.email_enabled),
@@ -101,8 +101,8 @@ export async function getChecklistState(): Promise<{
     },
     {
       id: "verify_domain",
-      title: "Verify your domain",
-      description: "Unlock automated Deep Scans and human security testing.",
+      title: "Prove the site is yours",
+      description: "Unlocks deeper safety checks and testing by real people.",
       timeEstimate: "~2 min",
       optional: true,
       completed: verifiedAppIds.size > 0,
@@ -111,8 +111,8 @@ export async function getChecklistState(): Promise<{
     },
     {
       id: "error_snippet",
-      title: "Paste the error reporting snippet",
-      description: "Catch runtime errors and test with 'Send test error'.",
+      title: "Turn on error reporting",
+      description: "See the errors your users run into. You paste one line of code.",
       timeEstimate: "~1 min",
       optional: true,
       completed: (keysRes.count ?? 0) > 0,
@@ -122,7 +122,7 @@ export async function getChecklistState(): Promise<{
     {
       id: "status_page",
       title: "Turn on a public status page",
-      description: "Share live uptime with your users via a private slug.",
+      description: "A page where your users can see if your app is working.",
       timeEstimate: "~30 sec",
       optional: true,
       completed: (statusRes.count ?? 0) > 0,
@@ -132,7 +132,7 @@ export async function getChecklistState(): Promise<{
     {
       id: "connect_github",
       title: "Connect GitHub",
-      description: "Track build status, deploy status, and test coverage.",
+      description: "Finds passwords left in your code and updates that didn't go live.",
       timeEstimate: "~1 min",
       optional: true,
       completed: (reposRes.count ?? 0) > 0,

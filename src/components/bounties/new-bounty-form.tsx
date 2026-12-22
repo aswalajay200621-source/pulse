@@ -122,7 +122,7 @@ export function NewBountyForm({ apps, errorGroupId, prefill, prefillError }: Pro
                 <p className="text-sm font-semibold">Error details fixers will see</p>
                 <div className="flex flex-wrap gap-4 text-xs">
                   <label className="flex items-center gap-1.5">
-                    <input type="checkbox" checked={includeStack} onChange={(e) => setIncludeStack(e.target.checked)} /> Stack trace
+                    <input type="checkbox" checked={includeStack} onChange={(e) => setIncludeStack(e.target.checked)} /> Error details for the developer
                   </label>
                   <label className="flex items-center gap-1.5">
                     <input type="checkbox" checked={includeCrumbs} onChange={(e) => setIncludeCrumbs(e.target.checked)} /> Breadcrumbs
@@ -134,7 +134,7 @@ export function NewBountyForm({ apps, errorGroupId, prefill, prefillError }: Pro
 
             <label className="flex items-start gap-2 text-xs text-muted-foreground">
               <input type="checkbox" className="mt-0.5" checked={publicCredit} onChange={(e) => setPublicCredit(e.target.checked)} />
-              <span>Let the fixer show this fix publicly (their profile, and GitHub if your repo is public).</span>
+              <span>Let the fixer show this fix publicly (their profile, and GitHub if your code is public).</span>
             </label>
 
             {error && <p className="text-sm text-red-600 dark:text-red-400">{error}</p>}

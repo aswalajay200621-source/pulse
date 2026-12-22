@@ -67,7 +67,7 @@ export async function createCredentialReminder(input: {
 
   if (authError || !user) return { error: "Unauthorized" };
 
-  if (!input.name.trim()) return { error: "Credential name is required." };
+  if (!input.name.trim()) return { error: "Enter a name." };
   if (!input.expiry_date) return { error: "Expiry date is required." };
 
   const expiryIso = new Date(input.expiry_date).toISOString();
@@ -202,7 +202,7 @@ export async function scanApplicationExpiries(): Promise<{
     // Upsert SSL Certificate item
     await upsertAutoExpiryItem(supabase, user.id, app, {
       category: "ssl_certificate",
-      name: `${app.name} TLS Certificate`,
+      name: `${app.name} security certificate`,
       source: "tls_handshake",
       result: tlsRes,
       checkedAt: nowIso,
@@ -306,7 +306,7 @@ async function maybeRecordReminder(
       user_id: userId,
       application_id: item.application_id,
       severity: threshold === "expired" || threshold === "1d" ? "critical" : "medium",
-      title: `${item.name} ${threshold === "expired" ? "has expired" : `expires in ${threshold}`}`,
+      title: `${item.name} ${threshold === "expired" ? "has expired" : `expires in ${threshold.replace(/^(\d+)d$/, (_, n) => `${n} day${n === "1" ? "" : "s"}`)}`}`,
       description: `Expiry date: ${new Date(item.expiry_date).toLocaleDateString()}.`,
     });
   }

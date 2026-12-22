@@ -1,5 +1,6 @@
 "use client";
 
+import { describeStatusCode } from "@/lib/plain-words";
 import * as React from "react";
 import {
   getFlowChecks,
@@ -154,7 +155,7 @@ export function FlowCheckSection({
                       className="h-7 px-2 text-[11px]"
                       onClick={() => handleDeleteCredentials(c.id)}
                     >
-                      Delete credentials
+                      Delete test login
                     </Button>
                   )}
                   <Button
@@ -169,8 +170,7 @@ export function FlowCheckSection({
               </div>
 
               <div className="text-[11px] text-muted-foreground font-mono">
-                Account: {c.test_email} · Password: {c.masked_password} · Expected
-                HTTP {c.expected_status}
+                Account: {c.test_email} · Password: {c.masked_password} · A working login answers with code {c.expected_status}
               </div>
 
               {c.recent_results.length > 0 && (
@@ -189,7 +189,7 @@ export function FlowCheckSection({
                         ) : (
                           <XCircle className="h-3 w-3 text-rose-500" />
                         )}
-                        HTTP {r.status_code ?? "ERR"} · {r.duration_ms}ms
+                        {r.status_code ? describeStatusCode(r.status_code) : "No answer"} · {(r.duration_ms / 1000).toFixed(1)} s
                       </span>
                       <span className="text-muted-foreground">
                         {new Date(r.checked_at).toLocaleString()}
@@ -257,7 +257,7 @@ export function FlowCheckSection({
               </select>
             </div>
             <div>
-              <label className="block font-medium mb-1">Expected HTTP status</label>
+              <label className="block font-medium mb-1">Code when login works (usually 200)</label>
               <Input
                 type="number"
                 value={expectedStatus}

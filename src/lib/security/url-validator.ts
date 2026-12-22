@@ -146,7 +146,7 @@ export async function validateApplicationUrl(rawUrl: string): Promise<UrlValidat
 
   // 1. Protocol validation (HTTP and HTTPS only)
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-    return { valid: false, error: "Only http:// and https:// URLs are permitted." };
+    return { valid: false, error: "The address must start with http:// or https://." };
   }
 
   // 2. Hostname string checks
@@ -185,7 +185,7 @@ export async function validateApplicationUrl(rawUrl: string): Promise<UrlValidat
     const lookupResult = await dns.lookup(hostname, { all: true });
 
     if (!lookupResult || lookupResult.length === 0) {
-      return { valid: false, error: `Could not resolve hostname ${hostname}.` };
+      return { valid: false, error: `We couldn't find ${hostname}. Check the spelling.` };
     }
 
     for (const record of lookupResult) {
@@ -207,9 +207,9 @@ export async function validateApplicationUrl(rawUrl: string): Promise<UrlValidat
   } catch (err: unknown) {
     const code = (err as { code?: string })?.code;
     if (code === "ENOTFOUND") {
-      return { valid: false, error: `Domain "${hostname}" does not exist or has no DNS records.` };
+      return { valid: false, error: `We couldn't find ${hostname}. Check the spelling.` };
     }
-    return { valid: false, error: `DNS resolution failed: ${code || "Unreachable host"}` };
+    return { valid: false, error: `We couldn't find this address. Check the spelling and try again.` };
   }
 }
 

@@ -136,8 +136,8 @@ async function handleRepoAlerts(
         user_id: repo.user_id,
         application_id: repo.application_id,
         severity: "high",
-        title: `Build failed on ${repo.full_name}`,
-        description: `The latest workflow run concluded with "${statusData.lastRunConclusion}". ${statusData.lastRunUrl ? `View: ${statusData.lastRunUrl}` : ""}`,
+        title: `The latest version of ${repo.full_name} couldn't be built`,
+        description: `GitHub reported a problem with your latest code change, so it may not go live. ${statusData.lastRunUrl ? `See it on GitHub: ${statusData.lastRunUrl}` : ""}`,
       });
       await supabaseAdmin.from("repo_status")
         .update({ build_alerted_at: now })
@@ -150,8 +150,8 @@ async function handleRepoAlerts(
         user_id: repo.user_id,
         application_id: repo.application_id,
         severity: "low",
-        title: `Build recovered on ${repo.full_name}`,
-        description: `The latest workflow run succeeded.`,
+        title: `${repo.full_name} is building normally again`,
+        description: `GitHub finished your latest code change without problems.`,
       });
     }
 
@@ -164,8 +164,8 @@ async function handleRepoAlerts(
         user_id: repo.user_id,
         application_id: repo.application_id,
         severity: "high",
-        title: `Deploy failed on ${repo.full_name}`,
-        description: `The latest deployment state is "${statusData.lastDeployState}". ${statusData.lastDeployUrl ? `View: ${statusData.lastDeployUrl}` : ""}`,
+        title: `The latest version of ${repo.full_name} didn't go live`,
+        description: `Your visitors may still be seeing the previous version. ${statusData.lastDeployUrl ? `See it on GitHub: ${statusData.lastDeployUrl}` : ""}`,
       });
       await supabaseAdmin.from("repo_status")
         .update({ deploy_alerted_at: now })
@@ -180,8 +180,8 @@ async function handleRepoAlerts(
         user_id: repo.user_id,
         application_id: repo.application_id,
         severity: "medium",
-        title: `No automated tests found in ${repo.full_name}`,
-        description: `No test scripts, test directories, or workflow files were detected. Consider adding automated tests.`,
+        title: `No automatic tests in ${repo.full_name}`,
+        description: `Automatic tests catch mistakes before your users do. Ask your developer to add a few.`,
       });
       await supabaseAdmin.from("repo_status")
         .update({ no_tests_alerted_at: now })

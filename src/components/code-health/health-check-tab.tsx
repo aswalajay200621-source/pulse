@@ -1,5 +1,6 @@
 "use client";
 
+import { describeStatusCode, plainMessage } from "@/lib/plain-words";
 import * as React from "react";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -14,10 +15,10 @@ interface Props {
 }
 
 const STATUS_CONFIG: Record<string, { icon: React.ReactNode; color: string; label: string }> = {
-  healthy: { icon: <CheckCircle2 className="h-4 w-4" />, color: "text-emerald-500", label: "Healthy" },
-  unhealthy: { icon: <XCircle className="h-4 w-4" />, color: "text-red-500", label: "Unhealthy" },
-  timeout: { icon: <Clock className="h-4 w-4" />, color: "text-orange-500", label: "Timed out" },
-  error: { icon: <AlertTriangle className="h-4 w-4" />, color: "text-yellow-500", label: "Error" },
+  healthy: { icon: <CheckCircle2 className="h-4 w-4" />, color: "text-emerald-500", label: "Working" },
+  unhealthy: { icon: <XCircle className="h-4 w-4" />, color: "text-red-500", label: "Not working" },
+  timeout: { icon: <Clock className="h-4 w-4" />, color: "text-orange-500", label: "Too slow to answer" },
+  error: { icon: <AlertTriangle className="h-4 w-4" />, color: "text-yellow-500", label: "No answer" },
 };
 
 function timeAgo(iso: string): string {
@@ -48,7 +49,7 @@ export function HealthCheckTab({ applicationId, applicationUrl, initialPath, ini
     setSaving(true);
     setSaveMsg(null);
     const res = await updateHealthCheckSettings(applicationId, { healthCheckPath: path.trim() || null, enabled });
-    setSaveMsg(res.success ? "Settings saved. Changes take effect on the next monitoring run." : (res.error || "Failed to save."));
+    setSaveMsg(res.success ? "Settings saved. They apply from the next check." : (res.error || "Failed to save."));
     setSaving(false);
   };
 
@@ -93,11 +94,11 @@ app.get('/api/health', async (req, res) => {
               <span className={latestConfig?.color}>{latestConfig?.icon}</span>
               <div>
                 <p className="text-sm font-semibold text-foreground">
-                  Health endpoint is <span className={latestConfig?.color}>{latestConfig?.label}</span>
+                  Your backend and database: <span className={latestConfig?.color}>{latestConfig?.label}</span>
                 </p>
                 <p className="text-xs text-muted-foreground">
                   Last checked {timeAgo(latest.checked_at)}
-                  {latest.status_code && ` · HTTP ${latest.status_code}`}
+                  {latest.status_code && ` · ${describeStatusCode(latest.status_code)}`}
                   {initialPath &&
                     ` · ${
                       initialPath.startsWith("http://") || initialPath.startsWith("https://")
@@ -108,13 +109,13 @@ app.get('/api/health', async (req, res) => {
               </div>
             </div>
             {latest.error_message && (
-              <p className="mt-2 text-xs text-red-500 font-medium">{latest.error_message}</p>
+              <p className="mt-2 text-xs text-red-500 font-medium">{plainMessage(latest.error_message)}</p>
             )}
             {latest.response_excerpt && (
               <details className="mt-3">
                 <summary className="text-xs text-muted-foreground cursor-pointer hover:text-foreground">
-                  Technical details
-                </summary>
+                  Details for your developer
+</summary>
                 <pre className="mt-2 text-[10px] font-mono bg-muted/40 rounded p-2 overflow-x-auto whitespace-pre-wrap max-h-24">
                   {latest.response_excerpt}
                 </pre>
@@ -133,7 +134,7 @@ app.get('/api/health', async (req, res) => {
           >
             <CardTitle className="text-sm font-semibold flex items-center gap-2">
               <Settings2 className="h-4 w-4 text-muted-foreground" />
-              Health Check Settings
+              Backend and database check
             </CardTitle>
             <span className={`text-xs px-2 py-0.5 rounded-full ${enabled ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400" : "bg-muted text-muted-foreground"}`}>
               {enabled ? "Enabled" : "Disabled"}
@@ -143,7 +144,7 @@ app.get('/api/health', async (req, res) => {
         {showSettings && (
           <CardContent className="space-y-3">
             <div className="space-y-1">
-              <label className="text-xs font-medium text-foreground">Health check URL or path</label>
+              <label className="text-xs font-medium text-foreground">Address of your check page</label>
               <input
                 type="text"
                 value={path}
@@ -151,7 +152,7 @@ app.get('/api/health', async (req, res) => {
                 placeholder="https://your-backend.com/api/health or /api/health"
                 className="w-full rounded-md border border-border/60 bg-background px-3 py-2 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-primary/30"
               />
-              <p className="text-[11px] text-muted-foreground">Enter a full URL (e.g. https://api.example.com/api/health) or a relative path (e.g. /api/health)</p>
+              <p className="text-[11px] text-muted-foreground">A small page on your app that answers &quot;ok&quot; when the database works. For example /api/health or https://api.example.com/api/health</p>
             </div>
             <div className="flex items-center gap-2">
               <input
@@ -161,7 +162,7 @@ app.get('/api/health', async (req, res) => {
                 onChange={(e) => setEnabled(e.target.checked)}
                 className="rounded border-border"
               />
-              <label htmlFor="hc-enabled" className="text-xs text-foreground">Enable health check monitoring</label>
+              <label htmlFor="hc-enabled" className="text-xs text-foreground">Check my backend and database</label>
             </div>
             <Button size="sm" onClick={handleSave} disabled={saving} className="h-8 text-xs">
               {saving ? "Saving..." : "Save settings"}
@@ -174,7 +175,7 @@ app.get('/api/health', async (req, res) => {
       {/* Recent results history */}
       <Card className="border-border/60">
         <CardHeader className="pb-3">
-          <CardTitle className="text-sm font-semibold">Recent Health Check History</CardTitle>
+          <CardTitle className="text-sm font-semibold">Recent checks</CardTitle>
           <CardDescription className="text-xs">Last 50 results (checked every 10 minutes when enabled)</CardDescription>
         </CardHeader>
         <CardContent>
@@ -182,8 +183,8 @@ app.get('/api/health', async (req, res) => {
             <p className="text-xs text-muted-foreground text-center py-4">Loading...</p>
           ) : results.length === 0 ? (
             <div className="text-center py-6">
-              <p className="text-xs text-muted-foreground">No health check results yet.</p>
-              <p className="text-xs text-muted-foreground mt-1">Configure a path above and enable monitoring.</p>
+              <p className="text-xs text-muted-foreground">No checks yet.</p>
+              <p className="text-xs text-muted-foreground mt-1">Enter the address above and turn the check on.</p>
             </div>
           ) : (
             <div className="space-y-1.5">
@@ -194,7 +195,7 @@ app.get('/api/health', async (req, res) => {
                     <div className="flex items-center gap-2">
                       <span className={cfg.color}>{cfg.icon}</span>
                       <span className="font-medium">{cfg.label}</span>
-                      {r.status_code && <span className="text-muted-foreground font-mono">HTTP {r.status_code}</span>}
+                      {r.status_code && <span className="text-muted-foreground">{describeStatusCode(r.status_code)}</span>}
                     </div>
                     <span className="text-muted-foreground">{timeAgo(r.checked_at)}</span>
                   </div>
@@ -208,7 +209,7 @@ app.get('/api/health', async (req, res) => {
       {/* Copy-paste examples */}
       <Card className="border-border/60">
         <CardHeader className="pb-3">
-          <CardTitle className="text-sm font-semibold">Example Health Endpoints</CardTitle>
+          <CardTitle className="text-sm font-semibold">Code to give your developer</CardTitle>
           <CardDescription className="text-xs">
             Replace the database line with your own. If you skip this, the check can&apos;t tell when your database is down.
           </CardDescription>

@@ -134,7 +134,7 @@ export async function triggerManualScan(applicationId: string): Promise<{ succes
 
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
-    return { error: (body as { error?: string }).error || `Scan service returned HTTP ${res.status}.` };
+    return { error: (body as { error?: string }).error || "The scan couldn't start. Please try again." };
   }
 
   revalidatePath("/dashboard/security");
@@ -157,7 +157,7 @@ export async function updateFindingStatus(
     .eq("id", findingId)
     .maybeSingle();
 
-  if (!finding) return { error: "Finding not found." };
+  if (!finding) return { error: "We couldn't find that issue." };
 
   const { data: app } = await supabase
     .from("applications")

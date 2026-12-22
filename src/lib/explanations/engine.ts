@@ -22,14 +22,16 @@ export interface FindingInput {
 
 export interface ExplainedFinding {
   ruleId: string;
-  category: ExplanationCategory | "general";
-  title: string;
+  category: ExplanationCategory | "general";  title: string;
+  /** The title in everyday words; the scanner's own title when Pulse has no matching explanation. */
+  plainTitle: string;
   /** Preserves scanner-provided severity when available; never exaggerates. */
   severity: ExplanationSeverity;
   whatHappened: string;
   whyItMatters: string;
-  whatCouldHappen: string;
-  howToFix: string;
+  whatCouldHappen: string;  howToFix: string;
+  /** The exact technical fix, for a developer. */
+  developerFix: string;
   technicalDetails: string;
   detectionSource: string;
   affectedTarget: string | null;
@@ -116,6 +118,9 @@ function findMatchingRule(input: FindingInput): ExplanationRule | null {
  */
 export function explainFinding(input: FindingInput): ExplainedFinding {
   const rule = findMatchingRule(input);
+  // Matched on category alone: the rule's title could name a different problem
+  const guessed = !!rule && rule.ruleId !== input.ruleId && !findMatchingRule({ ...input, category: null }) && input.category !== "vulnerable_dependency";
+  const isPackage = !!rule && rule.category === "vulnerable_dependency" && !!input.packageName;
   const affectedTarget =
     input.affectedResource ||
     input.filePath ||
@@ -126,11 +131,18 @@ export function explainFinding(input: FindingInput): ExplainedFinding {
       ruleId: rule.ruleId,
       category: rule.category,
       title: input.title || rule.title,
+      plainTitle: isPackage
+        ? `${input.packageName} has a known security problem`
+        : (guessed && input.title) || rule.title,
       severity: normalizeSeverity(input.severity, rule.severity),
       whatHappened: rule.plainExplanation,
       whyItMatters: rule.whyItMatters,
       whatCouldHappen: rule.possibleConsequences,
-      howToFix: input.remediation || rule.recommendedFix,
+      howToFix:
+        isPackage && input.fixedVersion
+          ? `Update ${input.packageName} to version ${input.fixedVersion} or newer, then release your app again.`
+          : rule.plainFix,
+      developerFix: input.remediation || rule.recommendedFix,
       technicalDetails: input.description || rule.technicalDescription,
       detectionSource: input.source || rule.detectionSource,
       affectedTarget,
@@ -144,19 +156,19 @@ export function explainFinding(input: FindingInput): ExplainedFinding {
   return {
     ruleId: input.ruleId || "pulse-generic-finding",
     category: "general",
-    title: input.title || "Security or Monitoring Finding",
+    title: input.title || "Something to check",
+    plainTitle: input.title || "Something to check",
     severity: normalizeSeverity(input.severity, "informational"),
     whatHappened:
-      "Pulse detected a potential issue that does not have a specialized plain-language guide yet.",
+      "Pulse found something worth checking, but has no simple explanation for it yet.",
     whyItMatters:
-      "Reviewing reported issues helps keep your application reliable and secure.",
+      "Small problems are easier to fix before they grow.",
     whatCouldHappen:
-      "Impact depends on the specific configuration or component affected; see the technical details below.",
-    howToFix:
-      input.remediation ||
-      "Review the technical details and affected resource, and consult your platform or package documentation.",
+      "It depends on how your app is built.",
+    howToFix: "Show the technical details below to your developer.",
+    developerFix: input.remediation || "See the technical details.",
     technicalDetails:
-      input.description || "No additional technical details were provided by the scanner.",
+      input.description || "No more details.",
     detectionSource: input.source || "Pulse Scanner",
     affectedTarget,
     timestamp: input.timestamp ?? null,

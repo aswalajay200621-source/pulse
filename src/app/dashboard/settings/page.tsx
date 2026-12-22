@@ -110,10 +110,10 @@ export default function SettingsPage() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-border/60 pb-5">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-foreground">
-            Account & System Settings
+            Settings
           </h1>
           <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
-            Manage your user profile, alerting channels, and account preferences.
+            Your profile, alerts and preferences.
           </p>
         </div>
 
@@ -139,7 +139,7 @@ export default function SettingsPage() {
               <CardHeader>
                 <CardTitle className="text-base font-semibold">User Profile</CardTitle>
                 <CardDescription className="text-xs">
-                  Your personal identity and administrative organization credentials
+                  Your name and organization
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
@@ -152,7 +152,7 @@ export default function SettingsPage() {
 
                 {userId && (
                   <div className="rounded-md border border-border/60 bg-muted/30 p-2.5 text-xs">
-                    <span className="font-semibold text-foreground">User ID (RLS Isolated): </span>
+                    <span className="font-semibold text-foreground">User ID: </span>
                     <span className="font-mono text-muted-foreground text-[11px]">{userId}</span>
                   </div>
                 )}
@@ -179,7 +179,7 @@ export default function SettingsPage() {
                     className="opacity-75 cursor-not-allowed bg-muted/40 font-mono text-xs"
                   />
                   <p className="text-[11px] text-muted-foreground">
-                    Managed via Supabase Auth email verification.
+                    This is the email you sign in with.
                   </p>
                 </div>
 
@@ -215,7 +215,7 @@ export default function SettingsPage() {
               <CardHeader>
                 <CardTitle className="text-base font-semibold">Account Preferences</CardTitle>
                 <CardDescription className="text-xs">
-                  Display preferences, how long we keep your check history, and regional time standards
+                  Colors, history and time zone
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">

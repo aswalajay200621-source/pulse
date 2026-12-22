@@ -170,7 +170,7 @@ function OwnerPanel(props: {
         <Card className="border-amber-500/40">
           <CardHeader className="pb-2">
             <CardTitle className="text-sm">Review the fix from {assigned.fixerName}</CardTitle>
-            <CardDescription className="text-xs">Merge and deploy it, check the error is gone, then approve.</CardDescription>
+            <CardDescription className="text-xs">Add the fix to your live app, check the error is gone, then approve.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-3 text-sm">
             {assigned.submission_url && (
@@ -202,7 +202,7 @@ function OwnerPanel(props: {
           <CardContent className="p-4 text-sm space-y-1">
             <p><b>{assigned.fixerName}</b> is working on it{assigned.github_username ? ` (GitHub: ${assigned.github_username})` : ""}.</p>
             {assigned.owner_note && <p className="text-xs text-muted-foreground">Your last note: {assigned.owner_note}</p>}
-            <p className="text-xs text-muted-foreground">Give them repository access if they need it. They&apos;ll submit a link to the fix here.</p>
+            <p className="text-xs text-muted-foreground">Let them see your code if they need it. They&apos;ll submit a link to the fix here.</p>
           </CardContent>
         </Card>
       )}
@@ -295,7 +295,7 @@ function FixerPanel(props: {
               placeholder="The stack points to a null user in checkout.ts. I'll add a guard and a test, and send a PR within 2 days." />
           </div>
           <div className="space-y-1.5">
-            <label htmlFor="claim-gh" className="text-xs font-semibold">GitHub username (optional, for repo access and credit)</label>
+            <label htmlFor="claim-gh" className="text-xs font-semibold">GitHub username (optional, to see the code and get credit)</label>
             <Input id="claim-gh" value={github} maxLength={39} onChange={(e) => setGithub(e.target.value)} placeholder="octocat" />
           </div>
           {localError && <p className="text-sm text-red-600 dark:text-red-400">{localError}</p>}

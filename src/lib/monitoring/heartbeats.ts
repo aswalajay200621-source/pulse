@@ -55,8 +55,8 @@ export async function checkMissedHeartbeats(
             user_id: m.user_id,
             application_id: m.application_id,
             severity: "high",
-            title: `Heartbeat missed: ${m.name}`,
-            description: `"${m.name}" should ping every ${formatMinutes(m.expected_interval_minutes)}, but the last ping was ${silent} ago. Check that the job is still running.`,
+            title: `Scheduled job didn't run: ${m.name}`,
+            description: `"${m.name}" should run every ${formatMinutes(m.expected_interval_minutes)}, but Pulse last heard from it ${silent} ago. Check that it is still running.`,
           },
           app
         );
@@ -85,8 +85,8 @@ export async function alertHeartbeatRecovered(
       user_id: monitor.user_id,
       application_id: monitor.application_id,
       severity: "low",
-      title: `Heartbeat is back: ${monitor.name}`,
-      description: `"${monitor.name}" is pinging again${gap ? ` after ${gap} without a ping` : ""}.`,
+      title: `Scheduled job is running again: ${monitor.name}`,
+      description: `"${monitor.name}" is running again${gap ? ` after ${gap} of silence` : ""}.`,
     },
     app
   );

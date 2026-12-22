@@ -28,12 +28,12 @@ function Value({ metric, value }: { metric: keyof typeof THRESHOLDS; value: numb
 }
 
 const CARDS: { metric: keyof typeof THRESHOLDS; key: keyof PerfSummary["overview"]; title: string; help: string }[] = [
-  { metric: "lcp", key: "lcp_p75", title: "Largest paint (LCP)", help: "When the main content appears. Good: under 2.5 s." },
-  { metric: "inp", key: "inp_p75", title: "Response to clicks (INP)", help: "How fast the page reacts to clicks and typing. Good: under 200 ms." },
-  { metric: "cls", key: "cls_p75", title: "Layout shift (CLS)", help: "How much the page jumps while loading. Good: under 0.1." },
-  { metric: "ttfb", key: "ttfb_p75", title: "Server response (TTFB)", help: "Time until your server starts answering. Good: under 0.8 s." },
-  { metric: "fcp", key: "fcp_p75", title: "First paint (FCP)", help: "When anything first shows. Good: under 1.8 s." },
-  { metric: "load", key: "load_p75", title: "Full page load", help: "Until the browser's load event. Good: under 3 s." },
+  { metric: "lcp", key: "lcp_p75", title: "Main content appears", help: "How long until people see the main part of the page. Good: under 2.5 s." },
+  { metric: "inp", key: "inp_p75", title: "Reaction to clicks", help: "How fast the page reacts to clicks and typing. Good: under 200 ms." },
+  { metric: "cls", key: "cls_p75", title: "Page jumping", help: "How much the page jumps while loading. Good: under 0.1." },
+  { metric: "ttfb", key: "ttfb_p75", title: "Server starts answering", help: "Time until your server starts answering. Good: under 0.8 s." },
+  { metric: "fcp", key: "fcp_p75", title: "Something appears", help: "How long people look at a blank page. Good: under 1.8 s." },
+  { metric: "load", key: "load_p75", title: "Full page load", help: "Until everything has loaded. Good: under 3 s." },
 ];
 
 export function PerformanceTab({ applicationId }: { applicationId: string }) {
@@ -68,7 +68,7 @@ export function PerformanceTab({ applicationId }: { applicationId: string }) {
         <div>
           <h2 className="text-base font-semibold">Performance</h2>
           <p className="text-xs text-muted-foreground">
-            Real page speed from your visitors (75th percentile: 3 out of 4 visits are this fast or faster).
+            Real page speed from your visitors (3 out of 4 visits are this fast or faster).
           </p>
         </div>
         <div className="flex gap-1">
@@ -97,7 +97,7 @@ export function PerformanceTab({ applicationId }: { applicationId: string }) {
               Nothing else to add.
             </p>
             <p className="text-xs text-muted-foreground">
-              To turn it off, add <code className="font-mono">&amp;perf=0</code> to the script URL.
+              To turn it off, add <code className="font-mono">&amp;perf=0</code> to the script address.
             </p>
           </CardContent>
         </Card>
@@ -128,7 +128,7 @@ export function PerformanceTab({ applicationId }: { applicationId: string }) {
           <Card>
             <CardHeader className="pb-2">
               <CardTitle className="text-sm">Slowest pages</CardTitle>
-              <CardDescription className="text-xs">Sorted by largest paint. IDs in URLs are grouped as :id.</CardDescription>
+              <CardDescription className="text-xs">Slowest first. Pages of the same kind are counted together as :id.</CardDescription>
             </CardHeader>
             <CardContent className="overflow-x-auto">
               {slowPages.length === 0 ? (
@@ -139,10 +139,10 @@ export function PerformanceTab({ applicationId }: { applicationId: string }) {
                     <tr className="text-left">
                       <th className="py-1.5 pr-3 font-medium">Page</th>
                       <th className="py-1.5 pr-3 font-medium text-right">Loads</th>
-                      <th className="py-1.5 pr-3 font-medium text-right">LCP</th>
-                      <th className="py-1.5 pr-3 font-medium text-right">INP</th>
-                      <th className="py-1.5 pr-3 font-medium text-right">CLS</th>
-                      <th className="py-1.5 pr-3 font-medium text-right">TTFB</th>
+                      <th className="py-1.5 pr-3 font-medium text-right">Main content</th>
+                      <th className="py-1.5 pr-3 font-medium text-right">Clicks</th>
+                      <th className="py-1.5 pr-3 font-medium text-right">Jumping</th>
+                      <th className="py-1.5 pr-3 font-medium text-right">Server</th>
                       <th className="py-1.5 font-medium text-right">Load</th>
                     </tr>
                   </thead>
@@ -166,20 +166,20 @@ export function PerformanceTab({ applicationId }: { applicationId: string }) {
 
           <Card>
             <CardHeader className="pb-2">
-              <CardTitle className="text-sm">Slowest API calls</CardTitle>
-              <CardDescription className="text-xs">Requests your pages make (fetch / XHR), timed in the visitor&apos;s browser.</CardDescription>
+              <CardTitle className="text-sm">Slowest requests behind the scenes</CardTitle>
+              <CardDescription className="text-xs">What your pages ask your server for, timed in the visitor&apos;s browser.</CardDescription>
             </CardHeader>
             <CardContent className="overflow-x-auto">
               {slowApis.length === 0 ? (
-                <p className="text-xs text-muted-foreground">No API calls in this period.</p>
+                <p className="text-xs text-muted-foreground">No requests in this period.</p>
               ) : (
                 <table className="w-full text-xs">
                   <thead className="text-muted-foreground">
                     <tr className="text-left">
-                      <th className="py-1.5 pr-3 font-medium">Endpoint</th>
+                      <th className="py-1.5 pr-3 font-medium">Address</th>
                       <th className="py-1.5 pr-3 font-medium text-right">Calls</th>
-                      <th className="py-1.5 pr-3 font-medium text-right">Typical (p75)</th>
-                      <th className="py-1.5 pr-3 font-medium text-right">Slow (p95)</th>
+                      <th className="py-1.5 pr-3 font-medium text-right">Usual</th>
+                      <th className="py-1.5 pr-3 font-medium text-right">Slowest visits</th>
                       <th className="py-1.5 font-medium text-right">Failed</th>
                     </tr>
                   </thead>

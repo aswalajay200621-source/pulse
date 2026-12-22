@@ -1,5 +1,6 @@
 "use client";
 
+import { severityLabel } from "@/lib/plain-words";
 import * as React from "react";
 import {
   getDeepScanState,
@@ -91,9 +92,9 @@ export function DeepScanTab({
     setError(null);
     setMessage(null);
     const res = await checkDomainVerification(applicationId, method);
-    if (!res.verified) setError("Domain verification failed. Please check the DNS record or file and try again.");
+    if (!res.verified) setError("We couldn't confirm the site is yours. Check the file or DNS record and try again.");
     else {
-      setMessage("Domain ownership verified for 30 days.");
+      setMessage("Confirmed. This lasts 30 days.");
       await load();
     }
     setBusy(false);
@@ -159,10 +160,10 @@ export function DeepScanTab({
         <CardHeader className="pb-3">
           <CardTitle className="text-sm font-semibold flex items-center gap-2">
             <Lock className="h-4 w-4" />
-            1. Domain Ownership Verification
+            1. Prove the site is yours
           </CardTitle>
           <CardDescription className="text-xs">
-            Required before running active checks. Re-verification is required every 30 days.
+            So nobody can scan a site they don&apos;t own. You repeat this every 30 days.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3 text-xs">
@@ -174,30 +175,30 @@ export function DeepScanTab({
             </div>
           ) : !verification ? (
             <Button size="sm" onClick={handleInitVerify} disabled={busy}>
-              Generate Verification Token
+              Get my code
             </Button>
           ) : (
             <div className="space-y-3">
               <div className="rounded-md border border-border bg-muted/30 p-3 font-mono text-[11px] break-all">
-                Token: {verification.token}
+                Your code: {verification.token}
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <div className="rounded-md border border-border/60 p-3 space-y-2">
-                  <div className="font-semibold">Option A: Well-Known File</div>
+                  <div className="font-semibold">Option A: add a small file to your site</div>
                   <p className="text-muted-foreground">
-                    Serve the token at <code>/.well-known/pulse-verify.txt</code> on {hostname}.
+                    Put the code in a file at <code>/.well-known/pulse-verify.txt</code> on {hostname}.
                   </p>
                   <Button size="sm" variant="outline" onClick={() => handleCheckVerify("well_known")} disabled={busy}>
-                    Verify File
+                    Check the file
                   </Button>
                 </div>
                 <div className="rounded-md border border-border/60 p-3 space-y-2">
-                  <div className="font-semibold">Option B: DNS TXT Record</div>
+                  <div className="font-semibold">Option B: add a DNS record (where you manage your domain)</div>
                   <p className="text-muted-foreground">
-                    Add a TXT record at <code>_pulse-verify.{hostname}</code> with the token.
+                    Add a TXT record named <code>_pulse-verify.{hostname}</code> with the code as its value.
                   </p>
                   <Button size="sm" variant="outline" onClick={() => handleCheckVerify("dns_txt")} disabled={busy}>
-                    Verify DNS TXT
+                    Check the record
                   </Button>
                 </div>
               </div>
@@ -210,20 +211,17 @@ export function DeepScanTab({
       {isVerified && !hasConsent && (
         <Card className="print:hidden">
           <CardHeader className="pb-3">
-            <CardTitle className="text-sm font-semibold">2. Owner Consent</CardTitle>
+            <CardTitle className="text-sm font-semibold">2. Give permission</CardTitle>
             <CardDescription className="text-xs">
-              Confirm you own {applicationName} ({hostname}) and authorize non-destructive checks.
+              Confirm you own {applicationName} ({hostname}) and allow Pulse to check it. Nothing is changed or deleted.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3 text-xs text-muted-foreground">
             <p>
-              Pulse will send rate-limited (max 2 req/s, 300 req cap, 2 min limit) GET, HEAD, and OPTIONS
-              requests to check for exposed files, directory listings, admin/debug paths, CORS, cookie
-              flags, security headers, TLS, version banners, harmless reflection probes, open redirects,
-              public JS secrets, and dangling DNS.
+              Pulse will visit your site gently (at most 2 requests a second, 300 in total, for up to 2 minutes). It looks for private files anyone can open, admin pages without a login, passwords in your site&apos;s code, weak login settings, links that can be misused and out-of-date software. It only reads. It never changes anything.
             </p>
             <Button size="sm" onClick={handleConsent} disabled={busy}>
-              I Consent — Enable Deep Scan
+              I agree, turn on Deep Scan
             </Button>
           </CardContent>
         </Card>
@@ -263,21 +261,21 @@ export function DeepScanTab({
         <CardHeader className="pb-3">
           <CardTitle className="text-sm font-semibold flex items-center gap-2">
             <ShieldAlert className="h-4 w-4 text-rose-500" />
-            Deep Scan Findings ({findings.length})
+            What Deep Scan found ({findings.length})
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">
           {findings.length === 0 ? (
             <div className="flex items-center gap-2 text-xs text-muted-foreground">
               <ShieldCheck className="h-4 w-4 text-emerald-500" />
-              No deep scan findings recorded yet.
+              Nothing found yet.
             </div>
           ) : (
             findings.map((f) => (
               <div key={f.id} className="rounded-lg border border-border/70 p-4">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono text-xs font-semibold">{f.title}</span>
-                  <span className="text-[11px] font-mono uppercase text-muted-foreground">{f.severity}</span>
+                  <span className="text-sm font-semibold">{explainFinding({ ruleId: f.rule_id, category: f.category, source: f.source, title: f.title }).plainTitle}</span>
+                  <span className="text-[11px] font-mono uppercase text-muted-foreground">{severityLabel(f.severity)}</span>
                 </div>
                 <FindingExplanationCard
                   explained={explainFinding({
@@ -300,7 +298,7 @@ export function DeepScanTab({
       {/* Audit Log / Scan History */}
       <Card className="print:hidden">
         <CardHeader className="pb-3">
-          <CardTitle className="text-sm font-semibold">Deep Scan Audit Log</CardTitle>
+          <CardTitle className="text-sm font-semibold">Past Deep Scans</CardTitle>
         </CardHeader>
         <CardContent className="p-0">
           {scans.length === 0 ? (
@@ -312,7 +310,7 @@ export function DeepScanTab({
                   <tr>
                     <th className="py-2 px-4">Started</th>
                     <th className="py-2 px-4">Requests</th>
-                    <th className="py-2 px-4">Findings</th>
+                    <th className="py-2 px-4">Issues</th>
                     <th className="py-2 px-4 text-right">Status</th>
                   </tr>
                 </thead>

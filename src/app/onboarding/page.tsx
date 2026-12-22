@@ -101,14 +101,14 @@ export default function OnboardingPage() {
                   id: "developer" as RoleChoice,
                   title: "Developer",
                   desc: "I build apps and want them monitored and tested.",
-                  helper: "Uptime, security scans, error reporting, and test requests.",
+                  helper: "See if your app works, is safe, and what errors users hit.",
                   icon: Code2,
                 },
                 {
                   id: "tester" as RoleChoice,
                   title: "Tester",
                   desc: "I find bugs and security issues and want to test other people's apps.",
-                  helper: "Join approved test programs and submit vulnerability reports.",
+                  helper: "Join approved test programs and report the security problems you find.",
                   icon: ShieldAlert,
                 },
                 {

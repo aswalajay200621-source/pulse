@@ -240,7 +240,7 @@ export default function LoginPage() {
               Sign in to Pulse
             </h1>
             <p className="text-xs sm:text-sm text-muted-foreground mt-1">
-              Enter your credentials to access your monitoring dashboard.
+              Enter your email and password.
             </p>
           </div>
 

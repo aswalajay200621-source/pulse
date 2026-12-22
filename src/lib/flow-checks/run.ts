@@ -1,3 +1,4 @@
+import { describeStatusCode } from "@/lib/plain-words";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { notifyOwner } from "@/lib/alerts/notify-owner";
 import { decryptFlowPassword } from "@/lib/security/flow-check-crypto";
@@ -183,7 +184,7 @@ async function runOne(admin: SupabaseClient<any, any, any>, check: any): Promise
     ok: passed,
     status_code: result.status,
     duration_ms: Date.now() - start,
-    excerpt: result.error ? result.error : scrubSecrets(result.bodyText || `HTTP ${result.status ?? "N/A"}`),
+    excerpt: result.error ? result.error : scrubSecrets(result.bodyText || `${result.status == null ? "No answer" : describeStatusCode(result.status)}`),
   });
 
   const previous = check.consecutive_failures || 0;
@@ -194,8 +195,8 @@ async function runOne(admin: SupabaseClient<any, any, any>, check: any): Promise
     const reason = result.error
       ? result.error
       : !statusMatches
-        ? `expected HTTP ${check.expected_status} but got ${result.status}`
-        : "the expected text was not in the response";
+        ? result.status == null ? "the login page didn't answer" : describeStatusCode(result.status).replace(/^./, (c) => c.toLowerCase())
+        : "the page answered, but the text you asked us to look for was missing";
     const { ok } = await notifyOwner(
       admin,
       {

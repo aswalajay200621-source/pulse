@@ -53,7 +53,7 @@ export function computeProtectionLevels(input: ProtectionInput): {
   if (input.healthCheckEnabled && input.healthCheckPath) {
     if (input.lastHealthCheckOk === false) {
       level3Status = "needs_attention";
-      level3Reason = "The health check route is currently failing.";
+      level3Reason = "Your backend or database isn't answering.";
     } else {
       level3Status = "connected";
     }
@@ -65,7 +65,7 @@ export function computeProtectionLevels(input: ProtectionInput): {
   if (input.hasActiveIngestKey) {
     if (!input.lastErrorEventAt) {
       level4Status = "needs_attention";
-      level4Reason = "Key created, but no error report has arrived yet.";
+      level4Reason = "You made a key, but no error report has arrived yet.";
     } else if (new Date(input.lastErrorEventAt).getTime() < thirtyDaysAgoMs) {
       level4Status = "needs_attention";
       level4Reason = "No error reports received in the last 30 days.";
@@ -80,7 +80,7 @@ export function computeProtectionLevels(input: ProtectionInput): {
   if (input.hasGithubRepo) {
     if (input.githubLastBuildFailed) {
       level5Status = "needs_attention";
-      level5Reason = "The latest GitHub build is failing.";
+      level5Reason = "Your latest code change couldn't be built.";
     } else {
       level5Status = "connected";
     }
@@ -92,7 +92,7 @@ export function computeProtectionLevels(input: ProtectionInput): {
   if (input.hasActiveFlowCheck) {
     if (input.flowCheckFailing) {
       level6Status = "needs_attention";
-      level6Reason = "The login flow check is currently failing.";
+      level6Reason = "The test login isn't working.";
     } else {
       level6Status = "connected";
     }
@@ -101,15 +101,15 @@ export function computeProtectionLevels(input: ProtectionInput): {
   const levels: ProtectionLevelInfo[] = [
     {
       level: 1,
-      title: "App URL",
+      title: "Your app's web address",
       optional: false,
       status: level1Status,
       detects:
-        "your site being down or slow, error pages on the URLs you add, an SSL certificate about to expire, a domain about to expire.",
+        "your site being down or slow, error pages, and a security certificate or web address about to expire.",
       safeLabel: "Is it safe?",
       safeBecause:
         "Pulse only visits the same public address anyone can open in a browser.",
-      youGive: "your app's public URL.",
+      youGive: "your app's public web address.",
       cantSee:
         "anything behind the page, such as your database, login or file uploads.",
       ctaLabel: "View monitoring",
@@ -121,61 +121,61 @@ export function computeProtectionLevels(input: ProtectionInput): {
       optional: true,
       status: level2Status,
       detects:
-        "security mistakes on your live app, such as exposed files, missing security headers, open database access, CORS and cookie mistakes.",
+        "security mistakes on your live app, such as private files anyone can open, missing protections, or a database that is open to the public.",
       safeLabel: "Is it safe?",
       safeBecause:
-        "you add a small file or DNS record to show the site is yours. Pulse never receives a password or login. Without this step, Pulse does not run any active security checks.",
-      youGive: "a verification file or DNS record on your own domain.",
-      cantSee: "problems inside your code or logic.",
-      ctaLabel: level2Status === "connected" ? "Manage verification" : "Verify domain",
+        "you add a small file or a setting to your domain to show the site is yours. Pulse never gets a password. Without this step, Pulse doesn't run the deeper checks.",
+      youGive: "a small file on your site, or one setting on your domain.",
+      cantSee: "problems inside your code.",
+      ctaLabel: level2Status === "connected" ? "Manage" : "Prove it's yours",
       ctaTab: "deep-scan",
     },
     {
       level: 3,
-      title: "Add a health check route",
+      title: "Let Pulse check your backend and database",
       optional: true,
       status: level3Status,
       statusReason: level3Reason,
       detects:
-        "a paused or unreachable database, missing settings, and other services your app depends on failing (for example Supabase or Google Apps Script), even when your homepage still loads.",
+        "a paused or broken database, missing settings, or another service your app needs being down, even when your homepage still loads.",
       safeLabel: "Is it safe?",
       safeBecause:
-        'you write the route yourself, and it should only answer "ok" or "error". It never needs to show private details.',
-      youGive: "the path of your health route, such as /api/health.",
-      cantSee: "bugs in features that the health route does not test.",
+        'you or your developer add a small page that only answers "ok" or "error". It never shows private details.',
+      youGive: "the address of that page, such as /api/health.",
+      cantSee: "bugs in features that this page doesn't test.",
       ctaLabel:
-        level3Status === "not_connected" ? "Add health route" : "Manage health route",
+        level3Status === "not_connected" ? "Set up" : "Manage",
       ctaTab: "health-check",
     },
     {
       level: 4,
-      title: "Add the error reporting snippet",
+      title: "Turn on error reporting",
       optional: true,
       status: level4Status,
       statusReason: level4Reason,
       detects:
-        "real crashes and failed requests that your users hit, grouped and explained in plain language, with an alert when a new error appears.",
+        "real errors that your users run into, with an alert when a new one appears.",
       safeLabel: "Is it safe?",
       safeBecause:
-        "the key can only SEND error reports and cannot read anything. Emails, tokens and secrets are removed before storing, and reports are deleted after 30 days. You can revoke the key at any time.",
+        "the key can only SEND error reports and cannot read anything. Emails, passwords and keys are removed before saving, and reports are deleted after 30 days. You can turn the key off at any time.",
       youGive: "a few lines of code in your app and a send-only key.",
       cantSee: "errors that your app never reports.",
       ctaLabel:
-        level4Status === "not_connected" ? "Set up error snippet" : "Manage error keys",
+        level4Status === "not_connected" ? "Set up" : "Manage",
       ctaTab: "errors",
     },
     {
       level: 5,
-      title: "Connect GitHub (read-only)",
+      title: "Connect your code on GitHub (view only)",
       optional: true,
       status: level5Status,
       statusReason: level5Reason,
       detects:
-        "secrets accidentally left in code, packages with known security problems, failed builds and deployments, and missing automated tests.",
+        "passwords left in your code by accident, building blocks with known security problems, updates that didn't go live, and missing automatic tests.",
       safeLabel: "Is it safe?",
       safeBecause:
-        "access is read-only, you choose which repositories, Pulse never changes your code, and you can disconnect at any time.",
-      youGive: "read-only access to the repositories you select.",
+        "Pulse can only look, you choose which projects, Pulse never changes your code, and you can disconnect at any time.",
+      youGive: "permission to view the projects you choose.",
       cantSee: "how your app behaves while running.",
       ctaLabel:
         level5Status === "not_connected" ? "Connect GitHub" : "Manage GitHub",

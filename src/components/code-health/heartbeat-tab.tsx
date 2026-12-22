@@ -17,10 +17,10 @@ import { Activity, Copy, RefreshCw, Trash2, Pause, Play, AlertCircle } from "luc
 
 const STATE_STYLE = {
   paused: { label: "Paused", color: "text-muted-foreground" },
-  waiting: { label: "Waiting for first ping", color: "text-amber-500" },
-  healthy: { label: "Healthy", color: "text-emerald-500" },
+  waiting: { label: "Waiting for the first run", color: "text-amber-500" },
+  healthy: { label: "Running on time", color: "text-emerald-500" },
   late: { label: "Late", color: "text-amber-500" },
-  missed: { label: "Missed", color: "text-red-500" },
+  missed: { label: "Didn't run", color: "text-red-500" },
 } as const;
 
 function computeMonitorState(m: HeartbeatMonitorRecord): { label: string; color: string; nextExpected: string | null } {
@@ -28,7 +28,7 @@ function computeMonitorState(m: HeartbeatMonitorRecord): { label: string; color:
   const { label, color } = STATE_STYLE[state];
   if (state === "paused" || state === "waiting" || !m.last_ping_at) {
     // Resumed after a pause: it has pinged before, so it's the next ping we wait for
-    return { label: m.last_ping_at && state === "waiting" ? "Waiting for next ping" : label, color, nextExpected: null };
+    return { label: m.last_ping_at && state === "waiting" ? "Waiting for the next run" : label, color, nextExpected: null };
   }
   const nextMs = new Date(m.last_ping_at).getTime() + m.expected_interval_minutes * 60_000;
   return { label, color, nextExpected: new Date(nextMs).toLocaleString() };
@@ -77,7 +77,7 @@ export function HeartbeatTab({ applicationId }: { applicationId: string }) {
     setTimeout(() => setCopiedId(null), 2000);
   };
 
-  if (loading) return <div className="p-4 text-xs text-muted-foreground">Loading heartbeat monitors...</div>;
+  if (loading) return <div className="p-4 text-xs text-muted-foreground">Loading scheduled jobs...</div>;
 
   return (
     <div className="space-y-4">
@@ -85,29 +85,29 @@ export function HeartbeatTab({ applicationId }: { applicationId: string }) {
         <CardHeader className="pb-3">
           <CardTitle className="text-sm font-semibold flex items-center gap-2">
             <Activity className="h-4 w-4 text-muted-foreground" />
-            Heartbeat Monitors
-          </CardTitle>
+            Scheduled jobs
+</CardTitle>
           <CardDescription className="text-xs">
-            Use this to know if a scheduled job or background worker stops running. Your job pings a link each time it runs. If a ping doesn't arrive in time (interval plus grace), PULSE alerts you, usually within 10 minutes. You also hear when it starts again.
+            For things that run by themselves, like a nightly backup. The job opens a Pulse link each time it runs. If that doesn't arrive in time, PULSE alerts you, usually within 10 minutes. You also hear when it starts again.
           </CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleCreate} className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end text-xs">
             <div className="sm:col-span-2">
-              <label className="block font-medium mb-1">Monitor Name</label>
+              <label className="block font-medium mb-1">Name</label>
               <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Nightly Backup" />
             </div>
             <div>
-              <label className="block font-medium mb-1">Every (min)</label>
+              <label className="block font-medium mb-1">Runs every (minutes)</label>
               <Input type="number" min={1} value={interval} onChange={(e) => setInterval(e.target.value)} />
             </div>
             <div>
-              <label className="block font-medium mb-1">Grace (min)</label>
+              <label className="block font-medium mb-1">Extra wait before alerting (minutes)</label>
               <Input type="number" min={0} value={grace} onChange={(e) => setGrace(e.target.value)} />
             </div>
             <div className="sm:col-span-4 flex items-center gap-3">
               <Button type="submit" size="sm" disabled={creating}>
-                {creating ? "Creating..." : "Create Heartbeat Monitor"}
+                {creating ? "Creating..." : "Add job"}
               </Button>
               {errorMsg && (
                 <span className="text-xs text-red-500 flex items-center gap-1">
@@ -152,8 +152,8 @@ export function HeartbeatTab({ applicationId }: { applicationId: string }) {
                       if (res.data) setMonitors((p) => p.map((x) => (x.id === m.id ? res.data! : x)));
                     }}
                   >
-                    <RefreshCw className="h-3 w-3 mr-1" /> Regenerate
-                  </Button>
+                    <RefreshCw className="h-3 w-3 mr-1" /> New link
+</Button>
                   <Button
                     size="sm"
                     variant="outline"
@@ -169,8 +169,8 @@ export function HeartbeatTab({ applicationId }: { applicationId: string }) {
               </div>
 
               <div className="text-muted-foreground flex flex-wrap gap-4">
-                <span>Interval: {m.expected_interval_minutes}m (+{m.grace_minutes}m grace)</span>
-                <span>Last ping: {m.last_ping_at ? new Date(m.last_ping_at).toLocaleString() : "Never"}</span>
+                <span>Runs every: {m.expected_interval_minutes}m (+{m.grace_minutes}m grace)</span>
+                <span>Last run: {m.last_ping_at ? new Date(m.last_ping_at).toLocaleString() : "Never"}</span>
                 {st.nextExpected && <span>Next expected: {st.nextExpected}</span>}
               </div>
 

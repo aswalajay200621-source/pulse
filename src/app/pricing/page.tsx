@@ -12,12 +12,12 @@ export const metadata: Metadata = {
 
 const INCLUDED = [
   "Up to 3 apps",
-  "Uptime and health checks",
-  "Error tracking for JavaScript, Node.js, Python and PHP",
-  "Page speed and API timings",
+  "Checks that your site, backend and database work",
+  "Error reports for JavaScript, Node.js, Python and PHP",
+  "Real page speed from your visitors",
   "Security scans, plus Deep Scan on domains you own",
   "Public status pages and badges",
-  "Heartbeats and maintenance windows",
+  "Scheduled job checks and planned maintenance",
   "Alerts by email, Slack and Discord",
   "Weekly report",
   "30 days of error and performance history",

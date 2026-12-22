@@ -1,3 +1,4 @@
+import { severityCounts } from "@/lib/plain-words";
 import { NextRequest, NextResponse } from "next/server";
 import crypto from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -299,7 +300,7 @@ export async function POST(request: NextRequest) {
             application_id: app.id,
             severity: newSeverity,
             title: newTitle,
-            description: `${criticalCount} critical, ${highCount} high, ${mediumCount} medium, ${lowCount} low severity findings.`,
+            description: `${severityCounts({ critical: criticalCount, high: highCount, medium: mediumCount, low: lowCount })}. Open Security to see how to fix each one.`,
           });
 
           // Send alert email to the app owner
@@ -314,10 +315,10 @@ export async function POST(request: NextRequest) {
 
           if (ownerEmail && (await emailEnabled(supabase, app.user_id))) {
             const findings: string[] = [];
-            if (criticalCount > 0) findings.push(`${criticalCount} critical severity finding${criticalCount > 1 ? "s" : ""}`);
-            if (highCount > 0) findings.push(`${highCount} high severity finding${highCount > 1 ? "s" : ""}`);
-            if (mediumCount > 0) findings.push(`${mediumCount} medium severity finding${mediumCount > 1 ? "s" : ""}`);
-            if (lowCount > 0) findings.push(`${lowCount} low severity finding${lowCount > 1 ? "s" : ""}`);
+            if (criticalCount > 0) findings.push(`${criticalCount} urgent: fix today`);
+            if (highCount > 0) findings.push(`${highCount} serious: fix this week`);
+            if (mediumCount > 0) findings.push(`${mediumCount} moderate: fix when you can`);
+            if (lowCount > 0) findings.push(`${lowCount} minor`);
 
             const baseUrl = process.env.NEXT_PUBLIC_APP_URL ?? "https://pulse-woad-nine.vercel.app";
             const { htmlContent, textContent } = buildAlertEmail({
@@ -330,7 +331,7 @@ export async function POST(request: NextRequest) {
 
             await sendEmail({
               to: [{ email: ownerEmail }],
-              subject: `🚨 Pulse Alert: ${criticalCount + highCount} critical/high findings in ${app.name}`,
+              subject: `🚨 ${criticalCount + highCount} security issue${criticalCount + highCount > 1 ? "s" : ""} to fix in ${app.name}`,
               htmlContent,
               textContent,
             });

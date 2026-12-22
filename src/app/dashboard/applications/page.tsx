@@ -240,7 +240,7 @@ export default function MyApplicationsPage() {
             </span>
           </div>
           <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
-            Manage monitored endpoints, GitHub repository connections, and check intervals.
+            The websites and apps Pulse watches for you.
           </p>
         </div>
 
@@ -251,7 +251,7 @@ export default function MyApplicationsPage() {
             onClick={() => setShowImportModal(true)}
             disabled={quotaReached}
             className="gap-1.5"
-            title={quotaReached ? "Maximum limit of 3 applications reached" : "Bulk import URLs"}
+            title={quotaReached ? "Maximum limit of 3 applications reached" : "Add several at once"}
           >
             <Upload className="h-4 w-4" />
             Import
@@ -277,7 +277,7 @@ export default function MyApplicationsPage() {
           <div className="flex items-center gap-2">
             <AlertTriangle className="h-4 w-4 text-amber-500 shrink-0" />
             <span>
-              <strong>Application Quota Reached:</strong> Each account is limited to {MAX_APPS} applications. To add a new one, remove an existing application.
+              <strong>You've reached the limit:</strong> Each account is limited to {MAX_APPS} applications. To add a new one, remove an existing application.
             </span>
           </div>
         </div>
@@ -287,7 +287,7 @@ export default function MyApplicationsPage() {
       <div className="relative max-w-md">
         <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
         <Input
-          placeholder="Search applications by name, URL, or description..."
+          placeholder="Search your apps..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           className="pl-9 text-xs sm:text-sm"
@@ -310,7 +310,7 @@ export default function MyApplicationsPage() {
           title={apps.length === 0 ? "No applications yet" : "No matches found"}
           description={
             apps.length === 0
-              ? "Add your first web application or API endpoint to begin automatic checks and security scans."
+              ? "Add your first website or app. Pulse starts checking it right away."
               : `No applications matched "${search}". Try clearing your search.`
           }
           actionLabel={apps.length === 0 ? "Add Your First Application" : "Clear Search"}
@@ -400,18 +400,18 @@ export default function MyApplicationsPage() {
                         className="inline-flex items-center gap-1 text-[11px] font-mono text-muted-foreground hover:text-foreground"
                       >
                         <GithubIcon className="h-3 w-3" />
-                        Repository Linked
+                        GitHub connected
                       </a>
                     ) : (
                       <span className="text-[11px] text-muted-foreground/60 font-mono">
-                        No GitHub linked
+                        GitHub not connected
                       </span>
                     )}
                   </div>
 
                   <Link href={`/dashboard/applications/${app.id}`}>
                     <Button variant="ghost" size="sm" className="h-7 text-xs">
-                      Inspect Details →
+                      Open →
                     </Button>
                   </Link>
                 </div>
@@ -425,9 +425,9 @@ export default function MyApplicationsPage() {
       <Dialog open={showAddModal} onOpenChange={setShowAddModal}>
         <form onSubmit={handleCreate}>
           <DialogHeader>
-            <DialogTitle>Add Monitored Application</DialogTitle>
+            <DialogTitle>Add an app</DialogTitle>
             <DialogDescription>
-              Pulse will validate the target (with protection against tricking PULSE into visiting private addresses), register the endpoint, and begin automatic uptime checks.
+              Enter the web address of your app. Pulse starts checking that it works and is safe.
             </DialogDescription>
           </DialogHeader>
 
@@ -452,7 +452,7 @@ export default function MyApplicationsPage() {
               </label>
               <Input
                 required
-                placeholder="e.g. Acme Production API"
+                placeholder="e.g. My Shop"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
               />
@@ -460,7 +460,7 @@ export default function MyApplicationsPage() {
 
             <div className="space-y-1.5">
               <label className="text-xs font-medium text-foreground">
-                Public Application URL *
+                Web address *
               </label>
               <Input
                 required
@@ -469,7 +469,7 @@ export default function MyApplicationsPage() {
                 onChange={(e) => setUrl(e.target.value)}
               />
               <p className="text-[11px] text-muted-foreground">
-                Must be a publicly accessible domain. Localhost, private RFC1918 IPs, and cloud metadata endpoints are strictly blocked.
+                It must be an address anyone can open. An app that only runs on your own computer can't be checked.
               </p>
             </div>
 
@@ -478,7 +478,7 @@ export default function MyApplicationsPage() {
                 Description (Optional)
               </label>
               <Input
-                placeholder="Brief description of the service's role..."
+                placeholder="What is this app for?"
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
               />
@@ -486,7 +486,7 @@ export default function MyApplicationsPage() {
 
             <div className="space-y-1.5">
               <label className="text-xs font-medium text-foreground">
-                GitHub Repository URL (Optional)
+                GitHub link (optional)
               </label>
               <Input
                 placeholder="https://github.com/organization/repository"
@@ -505,7 +505,7 @@ export default function MyApplicationsPage() {
               Cancel
             </Button>
             <Button type="submit" disabled={formLoading}>
-              {formLoading ? "Validating & Adding..." : "Add Application"}
+              {formLoading ? "Adding..." : "Add Application"}
             </Button>
           </DialogFooter>
         </form>
@@ -517,7 +517,7 @@ export default function MyApplicationsPage() {
           <DialogHeader>
             <DialogTitle>Edit Application Details</DialogTitle>
             <DialogDescription>
-              Update application name, endpoint target URL, or repository link.
+              Change the name, web address or GitHub link.
             </DialogDescription>
           </DialogHeader>
 
@@ -549,15 +549,15 @@ export default function MyApplicationsPage() {
 
             <div className="space-y-1.5">
               <label className="text-xs font-medium text-foreground">
-                Public Application URL
-              </label>
+                Web address
+</label>
               <Input
                 required
                 value={url}
                 onChange={(e) => setUrl(e.target.value)}
               />
               <p className="text-[11px] text-muted-foreground">
-                URL changes are re-verified for safety and reachable DNS.
+                Pulse checks that a new address works before saving it.
               </p>
             </div>
 
@@ -573,8 +573,8 @@ export default function MyApplicationsPage() {
 
             <div className="space-y-1.5">
               <label className="text-xs font-medium text-foreground">
-                GitHub Repository URL
-              </label>
+                GitHub link
+</label>
               <Input
                 value={githubRepo}
                 onChange={(e) => setGithubRepo(e.target.value)}
@@ -602,7 +602,7 @@ export default function MyApplicationsPage() {
         <DialogHeader>
           <DialogTitle>Delete Application</DialogTitle>
           <DialogDescription>
-            Are you sure you want to delete <strong className="text-foreground">{selectedApp?.name}</strong>? All associated monitoring logs, security findings, and alerts will be permanently removed.
+            Are you sure you want to delete <strong className="text-foreground">{selectedApp?.name}</strong>? Its check history, security results and alerts will be deleted too. This can't be undone.
           </DialogDescription>
         </DialogHeader>
 

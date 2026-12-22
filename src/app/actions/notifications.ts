@@ -89,8 +89,8 @@ export async function connectChannel(kind: ChannelKind, rawUrl: string): Promise
       success: false,
       error:
         kind === "slack"
-          ? "That isn't a Slack webhook URL. It should start with https://hooks.slack.com/services/"
-          : "That isn't a Discord webhook URL. It should start with https://discord.com/api/webhooks/",
+          ? "That isn't a Slack alert link. It should start with https://hooks.slack.com/services/"
+          : "That isn't a Discord alert link. It should start with https://discord.com/api/webhooks/",
     };
   }
   const test = await sendToChannel(kind, url, {
@@ -105,7 +105,7 @@ export async function connectChannel(kind: ChannelKind, rawUrl: string): Promise
   const { error } = await createAdminClient()
     .from("notification_channels")
     .upsert({ user_id: auth.user.id, [`${kind}_webhook_url`]: url, updated_at: new Date().toISOString() }, { onConflict: "user_id" });
-  if (error) return { success: false, error: "The test message arrived, but we couldn't save the webhook. Try again." };
+  if (error) return { success: false, error: "The test message arrived, but we couldn't save the link. Try again." };
   return { success: true };
 }
 

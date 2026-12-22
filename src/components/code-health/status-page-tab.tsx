@@ -60,16 +60,16 @@ export function StatusPageTab({ applicationId, applicationName }: Props) {
   };
 
   const handleRotate = async () => {
-    if (!confirm("Rotate the status page URL? The old link and badge URLs will stop working.")) return;
+    if (!confirm("Make a new link? The old link and badge will stop working.")) return;
     setRotating(true);
     setSuccessMsg(null);
     setErrorMsg(null);
     const res = await rotateStatusPageSlug(applicationId);
     if (res.error) {
-      setErrorMsg("We couldn't rotate the slug. Please try again.");
+      setErrorMsg("We couldn't make a new link. Please try again.");
     } else if (res.data) {
       setSettings(res.data);
-      setSuccessMsg("Slug rotated. Update any places where the old link is shared.");
+      setSuccessMsg("New link made. Replace the old one wherever you shared it.");
     }
     setRotating(false);
   };
@@ -96,10 +96,10 @@ export function StatusPageTab({ applicationId, applicationName }: Props) {
         <CardHeader className="pb-3">
           <CardTitle className="text-sm font-semibold flex items-center gap-2">
             <Globe className="h-4 w-4 text-muted-foreground" />
-            Public Status Page (Opt-In)
+            Public status page
           </CardTitle>
           <CardDescription className="text-xs">
-            Shows only overall status, 24h/7d/30d uptime, daily bars, and past downtime incidents. Never exposes security findings, errors, or internal URLs.
+            A page you can share so people can see if your app is working. It shows only that and past outages, never security issues, errors or private addresses.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -130,7 +130,7 @@ export function StatusPageTab({ applicationId, applicationName }: Props) {
               onChange={(e) => setAllowIndexing(e.target.checked)}
               className="rounded border-border"
             />
-            <span>Allow search engines to index this page (off / noindex by default)</span>
+            <span>Let people find this page on Google (off unless you turn it on)</span>
           </label>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -140,7 +140,7 @@ export function StatusPageTab({ applicationId, applicationName }: Props) {
             {settings && (
               <Button size="sm" variant="outline" onClick={handleRotate} disabled={rotating} className="gap-1.5">
                 <RefreshCw className={`h-3.5 w-3.5 ${rotating ? "animate-spin" : ""}`} />
-                Rotate Slug
+                Make a new link
               </Button>
             )}
           </div>
@@ -175,7 +175,7 @@ export function StatusPageTab({ applicationId, applicationName }: Props) {
 
             <div className="space-y-1">
               <div className="flex items-center justify-between">
-                <span className="font-medium">Markdown Badge</span>
+                <span className="font-medium">Badge for GitHub (Markdown)</span>
                 <Button size="sm" variant="ghost" className="h-6 text-xs" onClick={() => copyText("md", markdownSnippet)}>
                   <Copy className="h-3 w-3 mr-1" /> {copied === "md" ? "Copied" : "Copy"}
                 </Button>
@@ -185,7 +185,7 @@ export function StatusPageTab({ applicationId, applicationName }: Props) {
 
             <div className="space-y-1">
               <div className="flex items-center justify-between">
-                <span className="font-medium">HTML Badge</span>
+                <span className="font-medium">Badge for your website (HTML)</span>
                 <Button size="sm" variant="ghost" className="h-6 text-xs" onClick={() => copyText("html", htmlSnippet)}>
                   <Copy className="h-3 w-3 mr-1" /> {copied === "html" ? "Copied" : "Copy"}
                 </Button>

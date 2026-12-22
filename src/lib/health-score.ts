@@ -78,7 +78,7 @@ export function computeHealthScore(input: HealthScoreInput): HealthScoreResult {
   if (input.isDownNow === true) {
     deductions.push({
       id: "uptime-confirmed-downtime",
-      title: "Confirmed Application Downtime",
+      title: "Your app is down",
       pointsRecovered: w.appDownNow,
       href: `/dashboard/applications/${appId}`,
     });
@@ -88,14 +88,14 @@ export function computeHealthScore(input: HealthScoreInput): HealthScoreResult {
     if (input.uptime7d < 95) {
       deductions.push({
         id: "uptime-below-95",
-        title: "7-Day Uptime Below 95%",
+        title: "Offline more than 5% of the last 7 days",
         pointsRecovered: w.uptimeBelow95,
         href: `/dashboard/applications/${appId}`,
       });
     } else if (input.uptime7d < 99) {
       deductions.push({
         id: "uptime-below-99",
-        title: "7-Day Uptime Below 99%",
+        title: "Offline more than 1% of the last 7 days",
         pointsRecovered: w.uptimeBelow99,
         href: `/dashboard/applications/${appId}`,
       });
@@ -106,14 +106,14 @@ export function computeHealthScore(input: HealthScoreInput): HealthScoreResult {
     if (input.sslDaysRemaining <= 0) {
       deductions.push({
         id: "ssl-expired",
-        title: "SSL/TLS Certificate Expired",
+        title: "Security certificate has expired",
         pointsRecovered: w.sslExpired,
         href: `/dashboard/expiry`,
       });
     } else if (input.sslDaysRemaining <= 14) {
       deductions.push({
         id: "ssl-expiring-soon",
-        title: "SSL/TLS Certificate Expiring Within 14 Days",
+        title: "Security certificate expires within 14 days",
         pointsRecovered: w.sslExpiring14d,
         href: `/dashboard/expiry`,
       });
@@ -124,14 +124,14 @@ export function computeHealthScore(input: HealthScoreInput): HealthScoreResult {
     if (input.domainDaysRemaining <= 0) {
       deductions.push({
         id: "domain-expired",
-        title: "Domain Registration Expired",
+        title: "Web address has expired",
         pointsRecovered: w.domainExpired,
         href: `/dashboard/expiry`,
       });
     } else if (input.domainDaysRemaining <= 30) {
       deductions.push({
         id: "domain-expiring-soon",
-        title: "Domain Registration Expiring Within 30 Days",
+        title: "Web address expires within 30 days",
         pointsRecovered: w.domainExpiring30d,
         href: `/dashboard/expiry`,
       });
@@ -142,7 +142,7 @@ export function computeHealthScore(input: HealthScoreInput): HealthScoreResult {
     const pts = Math.min(input.openCriticalFindings * w.criticalFindingEach, w.criticalFindingCap);
     deductions.push({
       id: "critical-security-findings",
-      title: `${input.openCriticalFindings} Critical Security Finding${input.openCriticalFindings > 1 ? "s" : ""}`,
+      title: `${input.openCriticalFindings} urgent security issue${input.openCriticalFindings > 1 ? "s" : ""}`,
       pointsRecovered: pts,
       href: `/dashboard/security`,
     });
@@ -152,7 +152,7 @@ export function computeHealthScore(input: HealthScoreInput): HealthScoreResult {
     const pts = Math.min(input.openHighFindings * w.highFindingEach, w.highFindingCap);
     deductions.push({
       id: "high-security-findings",
-      title: `${input.openHighFindings} High-Severity Security Finding${input.openHighFindings > 1 ? "s" : ""}`,
+      title: `${input.openHighFindings} serious security issue${input.openHighFindings > 1 ? "s" : ""}`,
       pointsRecovered: pts,
       href: `/dashboard/security`,
     });
@@ -162,7 +162,7 @@ export function computeHealthScore(input: HealthScoreInput): HealthScoreResult {
     const pts = Math.min(input.openMediumFindings * w.mediumFindingEach, w.mediumFindingCap);
     deductions.push({
       id: "medium-security-findings",
-      title: `${input.openMediumFindings} Medium-Severity Security Finding${input.openMediumFindings > 1 ? "s" : ""}`,
+      title: `${input.openMediumFindings} moderate security issue${input.openMediumFindings > 1 ? "s" : ""}`,
       pointsRecovered: pts,
       href: `/dashboard/security`,
     });
@@ -172,7 +172,7 @@ export function computeHealthScore(input: HealthScoreInput): HealthScoreResult {
     const pts = Math.min(input.openNewOrGrowingErrors * w.errorGroupEach, w.errorGroupCap);
     deductions.push({
       id: "open-error-groups",
-      title: `${input.openNewOrGrowingErrors} Open Error Group${input.openNewOrGrowingErrors > 1 ? "s" : ""}`,
+      title: `${input.openNewOrGrowingErrors} unfixed error${input.openNewOrGrowingErrors > 1 ? "s" : ""}`,
       pointsRecovered: pts,
       href: `/dashboard/applications/${appId}`,
     });
@@ -181,7 +181,7 @@ export function computeHealthScore(input: HealthScoreInput): HealthScoreResult {
   if (input.latestBuildFailing === true) {
     deductions.push({
       id: "github-build-failing",
-      title: "Latest GitHub Build Failing",
+      title: "Your latest code change couldn't be built",
       pointsRecovered: w.buildFailing,
       href: `/dashboard/applications/${appId}`,
     });
@@ -190,7 +190,7 @@ export function computeHealthScore(input: HealthScoreInput): HealthScoreResult {
   if (input.testsPresent === false) {
     deductions.push({
       id: "no-automated-tests",
-      title: "No Automated Tests Found",
+      title: "No automatic tests in your code",
       pointsRecovered: w.noAutomatedTests,
       href: `/dashboard/applications/${appId}`,
     });
@@ -199,7 +199,7 @@ export function computeHealthScore(input: HealthScoreInput): HealthScoreResult {
   if (input.healthCheckFailing === true) {
     deductions.push({
       id: "health-check-failing",
-      title: "Health Check Endpoint Failing",
+      title: "Backend or database not working",
       pointsRecovered: w.healthCheckFailing,
       href: `/dashboard/applications/${appId}`,
     });

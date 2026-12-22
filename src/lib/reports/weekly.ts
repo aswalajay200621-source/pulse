@@ -142,22 +142,22 @@ export async function buildWeeklyReportForUser(
 
   const recommendedActions: string[] = [];
   if (downtimeIncidents > 0) {
-    recommendedActions.push("Review recent downtime incidents and check server error logs.");
+    recommendedActions.push("Your app went down this week. Open Monitoring to see when and why.");
   }
   if (newFindings > resolvedFindings) {
-    recommendedActions.push("Address open security findings in the Security Scans dashboard.");
+    recommendedActions.push("Open Security to see new issues and how to fix them.");
   }
   if ((upcomingExpiriesCount ?? 0) > 0) {
-    recommendedActions.push("Renew expiring SSL certificates, domains, or tracked credentials.");
+    recommendedActions.push("Something is about to expire. Open Expiry to see what to renew.");
   }
   if (openErrorGroupsCount > 0) {
-    recommendedActions.push(`Investigate ${openErrorGroupsCount} open error group(s) reported by your applications.`);
+    recommendedActions.push(`Your users hit ${openErrorGroupsCount} ${openErrorGroupsCount === 1 ? "error" : "different errors"} that ${openErrorGroupsCount === 1 ? "isn't" : "aren't"} fixed yet.`);
   }
   if (failingBuildsCount > 0) {
-    recommendedActions.push(`Fix ${failingBuildsCount} failing GitHub build or deployment pipeline(s).`);
+    recommendedActions.push(`The latest code change of ${failingBuildsCount} ${failingBuildsCount === 1 ? "project" : "projects"} didn't build or go live.`);
   }
   if (noTestsCount > 0) {
-    recommendedActions.push(`Add automated tests to ${noTestsCount} repository/repositories where no tests were detected.`);
+    recommendedActions.push(`${noTestsCount} ${noTestsCount === 1 ? "project has" : "projects have"} no automatic tests. Ask your developer to add a few.`);
   }
 
   const verifiedAt = await getVerifiedAt(supabase, (apps || []).map((a: { id: string }) => a.id));

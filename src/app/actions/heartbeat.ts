@@ -36,7 +36,7 @@ export async function getHeartbeatMonitors(applicationId: string): Promise<{
     .eq("user_id", user.id)
     .order("created_at", { ascending: false });
 
-  if (error) return { error: "We couldn't load heartbeat monitors." };
+  if (error) return { error: "We couldn't load your scheduled jobs." };
   return { data: (data || []) as HeartbeatMonitorRecord[] };
 }
 
@@ -81,7 +81,7 @@ export async function createHeartbeatMonitor(
     .select("id, application_id, name, slug, expected_interval_minutes, grace_minutes, last_ping_at, status, created_at")
     .single();
 
-  if (error) return { error: "We couldn't create the heartbeat monitor. Please try again." };
+  if (error) return { error: "We couldn't add the job. Please try again." };
   return { data: data as HeartbeatMonitorRecord };
 }
 

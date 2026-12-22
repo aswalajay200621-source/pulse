@@ -53,7 +53,7 @@ export default function LandingPage() {
           <div className="mx-auto max-w-4xl px-4 sm:px-6 text-center">
             <div className="inline-flex items-center gap-2 rounded-full border border-border/80 bg-muted/60 px-3 py-1 text-xs text-muted-foreground mb-6">
               <span className="flex h-1.5 w-1.5 rounded-full bg-emerald-500" />
-              <span>Next-gen application health monitoring</span>
+              <span>Watches your app so you don't have to</span>
               <span className="text-border">|</span>
               <span className="font-medium text-foreground">v1.0 Now Live</span>
             </div>
@@ -66,7 +66,7 @@ export default function LandingPage() {
             </h1>
 
             <p className="mt-6 text-base sm:text-lg md:text-xl text-muted-foreground max-w-2xl mx-auto leading-relaxed font-normal">
-              Monitor uptime, detect security problems and keep your applications healthy from one simple dashboard.
+              Pulse tells you when your app breaks, gets slow or isn't safe, and how to fix it. In plain words.
             </p>
 
             <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-3">
@@ -84,7 +84,7 @@ export default function LandingPage() {
             </div>
 
             <p className="mt-4 text-xs text-muted-foreground/80">
-              No credit card required • 3-minute setup • Instant health diagnostics
+              No credit card required • 3-minute setup • First check right away
             </p>
 
             {/* Dashboard Mock Preview Preview Card */}
@@ -107,7 +107,7 @@ export default function LandingPage() {
 
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
                   <div className="rounded-md border border-border/60 bg-card/70 p-3">
-                    <p className="text-[11px] text-muted-foreground uppercase font-mono">Uptime</p>
+                    <p className="text-[11px] text-muted-foreground uppercase font-mono">Working?</p>
                     <p className="text-xl font-bold font-mono text-foreground mt-1">Real checks</p>
                   </div>
                   <div className="rounded-md border border-border/60 bg-card/70 p-3">
@@ -119,7 +119,7 @@ export default function LandingPage() {
                     <p className="text-xl font-bold font-mono text-emerald-600 dark:text-emerald-400 mt-1">Scanned</p>
                   </div>
                   <div className="rounded-md border border-border/60 bg-card/70 p-3">
-                    <p className="text-[11px] text-muted-foreground uppercase font-mono">SSL Cert</p>
+                    <p className="text-[11px] text-muted-foreground uppercase font-mono">Certificate</p>
                     <p className="text-xl font-bold font-mono text-foreground mt-1">Tracked</p>
                   </div>
                 </div>
@@ -140,13 +140,13 @@ export default function LandingPage() {
           <div className="mx-auto max-w-6xl px-4 sm:px-6">
             <div className="text-center max-w-2xl mx-auto mb-16">
               <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Engineered for Reliability
+                What Pulse does
               </h2>
               <p className="mt-2 text-3xl sm:text-4xl font-bold tracking-tight text-foreground">
-                Everything you need to keep production calm.
+                Know when something is wrong, before your users tell you.
               </p>
               <p className="mt-3 text-sm sm:text-base text-muted-foreground">
-                No jargon. No complex multi-hour setup. Just straightforward health metrics and automated security vigilance.
+                No jargon and no long setup. Add your web address and Pulse does the rest.
               </p>
             </div>
 
@@ -155,9 +155,9 @@ export default function LandingPage() {
                 <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-border/80 bg-muted/50 text-foreground mb-4">
                   <Activity className="h-5 w-5" />
                 </div>
-                <h3 className="text-base font-semibold text-foreground">Real-time Uptime Probes</h3>
+                <h3 className="text-base font-semibold text-foreground">Is your site working?</h3>
                 <p className="mt-2 text-sm text-muted-foreground leading-relaxed">
-                  Automatic checks dispatched regularly. Get alerted before your customers notice.
+                  Pulse visits your site all day and tells you when it stops working.
                 </p>
               </div>
 
@@ -165,9 +165,9 @@ export default function LandingPage() {
                 <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-border/80 bg-muted/50 text-foreground mb-4">
                   <ShieldCheck className="h-5 w-5" />
                 </div>
-                <h3 className="text-base font-semibold text-foreground">Automated Security Audits</h3>
+                <h3 className="text-base font-semibold text-foreground">Is it safe?</h3>
                 <p className="mt-2 text-sm text-muted-foreground leading-relaxed">
-                  Continuous scanning for missing HTTP security headers, CORS misconfigurations, outdated SSL handshakes, and open vulnerabilities.
+                  Finds passwords left in your code, missing protections and packages with known security problems.
                 </p>
               </div>
 
@@ -175,9 +175,9 @@ export default function LandingPage() {
                 <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-border/80 bg-muted/50 text-foreground mb-4">
                   <Lock className="h-5 w-5" />
                 </div>
-                <h3 className="text-base font-semibold text-foreground">Certificate & Domain Tracking</h3>
+                <h3 className="text-base font-semibold text-foreground">Expiry reminders</h3>
                 <p className="mt-2 text-sm text-muted-foreground leading-relaxed">
-                  Never suffer a silent outage caused by an expired TLS certificate or lapsed domain registration. Timely notifications with proactive grace periods.
+                  Get reminded before your web address or security certificate runs out and takes your site offline.
                 </p>
               </div>
 
@@ -185,9 +185,9 @@ export default function LandingPage() {
                 <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-border/80 bg-muted/50 text-foreground mb-4">
                   <BellRing className="h-5 w-5" />
                 </div>
-                <h3 className="text-base font-semibold text-foreground">Actionable Alerts</h3>
+                <h3 className="text-base font-semibold text-foreground">Alerts that make sense</h3>
                 <p className="mt-2 text-sm text-muted-foreground leading-relaxed">
-                  Clear explanations of what went wrong and how to fix it in plain language—eliminating alert fatigue.
+                  What went wrong, why it matters and how to fix it. By email, Slack or Discord.
                 </p>
               </div>
 
@@ -195,7 +195,7 @@ export default function LandingPage() {
                 <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-border/80 bg-muted/50 text-foreground mb-4">
                   <Clock className="h-5 w-5" />
                 </div>
-                <h3 className="text-base font-semibold text-foreground">Speed &amp; Uptime Tracking</h3>
+                <h3 className="text-base font-semibold text-foreground">Is it fast?</h3>
                 <p className="mt-2 text-sm text-muted-foreground leading-relaxed">
                   Track how fast your site responds over hours, days, or months to spot slowdowns before users notice.
                 </p>
@@ -205,9 +205,9 @@ export default function LandingPage() {
                 <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-border/80 bg-muted/50 text-foreground mb-4">
                   <Sparkles className="h-5 w-5" />
                 </div>
-                <h3 className="text-base font-semibold text-foreground">Weekly Executive Digest</h3>
+                <h3 className="text-base font-semibold text-foreground">Weekly summary</h3>
                 <p className="mt-2 text-sm text-muted-foreground leading-relaxed">
-                  Clean, concise weekly email digests ready to share with your team, stakeholders, or clients.
+                  One short email a week that you can share with your team or clients.
                 </p>
               </div>
             </div>
@@ -219,7 +219,7 @@ export default function LandingPage() {
           <div className="mx-auto max-w-5xl px-4 sm:px-6">
             <div className="text-center max-w-xl mx-auto mb-16">
               <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Streamlined Setup
+                How it works
               </h2>
               <p className="mt-2 text-3xl font-bold tracking-tight text-foreground">
                 Up and running in three simple steps.
@@ -231,9 +231,9 @@ export default function LandingPage() {
                 <div className="flex h-12 w-12 items-center justify-center rounded-full border border-border bg-card font-mono text-sm font-bold text-foreground mb-4 shadow-sm">
                   01
                 </div>
-                <h3 className="text-base font-semibold text-foreground">Add Your URL</h3>
+                <h3 className="text-base font-semibold text-foreground">Add your web address</h3>
                 <p className="mt-2 text-sm text-muted-foreground leading-relaxed">
-                  Simply paste your website or API endpoint. No agent installations or complex configs required.
+                  Paste the address of your website or app. There is nothing to install.
                 </p>
               </div>
 
@@ -241,9 +241,9 @@ export default function LandingPage() {
                 <div className="flex h-12 w-12 items-center justify-center rounded-full border border-border bg-card font-mono text-sm font-bold text-foreground mb-4 shadow-sm">
                   02
                 </div>
-                <h3 className="text-base font-semibold text-foreground">Automated Discovery</h3>
+                <h3 className="text-base font-semibold text-foreground">Pulse takes a look</h3>
                 <p className="mt-2 text-sm text-muted-foreground leading-relaxed">
-                  Pulse inspects SSL validity, response latencies, security headers, and DNS records instantly.
+                  It checks whether your site works, how fast it is and whether it is safe.
                 </p>
               </div>
 
@@ -251,9 +251,9 @@ export default function LandingPage() {
                 <div className="flex h-12 w-12 items-center justify-center rounded-full border border-border bg-card font-mono text-sm font-bold text-foreground mb-4 shadow-sm">
                   03
                 </div>
-                <h3 className="text-base font-semibold text-foreground">Rest Assured</h3>
+                <h3 className="text-base font-semibold text-foreground">Relax</h3>
                 <p className="mt-2 text-sm text-muted-foreground leading-relaxed">
-                  Get notified by email, Slack or Discord only when true incidents require your attention.
+                  Get notified by email, Slack or Discord only when something really needs you.
                 </p>
               </div>
             </div>
@@ -265,7 +265,7 @@ export default function LandingPage() {
           <div className="mx-auto max-w-6xl px-4 sm:px-6">
             <div className="text-center max-w-2xl mx-auto mb-16">
               <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Tailored Solutions
+                Who it's for
               </h2>
               <p className="mt-2 text-3xl font-bold tracking-tight text-foreground">
                 Designed for teams that ship fast.
@@ -277,15 +277,15 @@ export default function LandingPage() {
                 <span className="text-xs font-mono font-medium text-muted-foreground uppercase">For Indie Founders</span>
                 <h3 className="mt-2 text-lg font-semibold text-foreground">Keep products online effortlessly</h3>
                 <p className="mt-2 text-sm text-muted-foreground leading-relaxed">
-                  You build products solo or in tiny teams. You don't have hours to configure complex enterprise monitoring suites. Pulse gives you peace of mind in 3 minutes.
+                  You build products solo or in tiny teams. You don't have hours to set up complicated tools. Pulse gives you peace of mind in 3 minutes.
                 </p>
               </div>
 
               <div className="rounded-xl border border-border/80 bg-card p-6">
                 <span className="text-xs font-mono font-medium text-muted-foreground uppercase">For SaaS Teams</span>
-                <h3 className="mt-2 text-lg font-semibold text-foreground">Protect customer uptime goals &amp; security</h3>
+                <h3 className="mt-2 text-lg font-semibold text-foreground">Keep customers happy and safe</h3>
                 <p className="mt-2 text-sm text-muted-foreground leading-relaxed">
-                  Consolidated visibility over production and staging services. Instant alerting on latency degradation and missing headers before enterprise audits.
+                  See all your apps in one place, and hear about it when one gets slow, breaks or becomes unsafe.
                 </p>
               </div>
 
@@ -293,7 +293,7 @@ export default function LandingPage() {
                 <span className="text-xs font-mono font-medium text-muted-foreground uppercase">For Agencies & Dev Studios</span>
                 <h3 className="mt-2 text-lg font-semibold text-foreground">Prove reliability to your clients</h3>
                 <p className="mt-2 text-sm text-muted-foreground leading-relaxed">
-                  Manage dozens of client apps under one unified umbrella. Share polished automated weekly health reports that demonstrate ongoing diligence.
+                  Keep an eye on your client apps in one place, and share a weekly report that shows they are looked after.
                 </p>
               </div>
             </div>
@@ -304,10 +304,10 @@ export default function LandingPage() {
         <section className="py-20 md:py-24 bg-card/40">
           <div className="mx-auto max-w-4xl px-4 sm:px-6 text-center">
             <h2 className="text-3xl sm:text-4xl font-bold tracking-tight text-foreground">
-              Ready to safeguard your applications?
+              Ready to stop worrying about your app?
             </h2>
             <p className="mt-4 text-base sm:text-lg text-muted-foreground max-w-xl mx-auto">
-              Join development teams monitoring uptime, TLS certificates, and critical vulnerabilities with Pulse.
+              Add your web address and Pulse starts watching it.
             </p>
             <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-3">
               <Link href="/register">

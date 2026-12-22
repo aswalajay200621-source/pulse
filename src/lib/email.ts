@@ -100,18 +100,18 @@ export function buildAlertEmail(opts: {
   <div style="max-width:600px;margin:40px auto;background:#1e293b;border-radius:12px;overflow:hidden;">
     <div style="background:${severityColor};padding:20px 32px;">
       <h1 style="margin:0;font-size:20px;color:#fff;">
-        ${opts.heading ?? `🚨 ${opts.severity.toUpperCase()} Security Alert — ${opts.appName}`}
+        ${opts.heading ?? `🚨 Security problem found in ${opts.appName}`}
       </h1>
     </div>
     <div style="padding:32px;">
-      <p style="margin-top:0;">${opts.intro ?? `Pulse detected new security findings for <strong>${opts.appName}</strong>:`}</p>
+      <p style="margin-top:0;">${opts.intro ?? `Pulse found new security issues in <strong>${opts.appName}</strong>:`}</p>
       <ul style="padding-left:20px;line-height:1.8;">
         ${findingsList}
       </ul>
-      <p>Application URL: <a href="${opts.appUrl}" style="color:#60a5fa;">${opts.appUrl}</a></p>
+      <p>Your app: <a href="${opts.appUrl}" style="color:#60a5fa;">${opts.appUrl}</a></p>
       <div style="margin-top:28px;">
         <a href="${opts.dashboardUrl}" style="display:inline-block;background:#3b82f6;color:#fff;text-decoration:none;padding:12px 24px;border-radius:8px;font-weight:600;">
-          View in Dashboard →
+          See what to do →
         </a>
       </div>
       <p style="margin-top:28px;font-size:12px;color:#94a3b8;">
@@ -124,14 +124,13 @@ export function buildAlertEmail(opts: {
 </html>`;
 
   const textContent = `
-PULSE SECURITY ALERT — ${opts.severity.toUpperCase()}
-
+${opts.heading ? "PULSE ALERT" : "PULSE SECURITY ALERT"}
 App: ${opts.appName} (${opts.appUrl})
 
-Findings:
+${opts.heading ? "What happened" : "What we found"}:
 ${opts.findings.map((f) => `  • ${f}`).join("\n")}
 
-View in dashboard: ${opts.dashboardUrl}
+See what to do: ${opts.dashboardUrl}
   `.trim();
 
   return { htmlContent, textContent };
@@ -167,29 +166,29 @@ export function buildWeeklyReportEmail(opts: {
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:24px;">
         <div style="background:#0f172a;border-radius:8px;padding:16px;">
           <div style="font-size:28px;font-weight:700;color:#34d399;">${uptime}</div>
-          <div style="font-size:12px;color:#94a3b8;margin-top:4px;">Overall Uptime</div>
+          <div style="font-size:12px;color:#94a3b8;margin-top:4px;">Time online</div>
         </div>
         <div style="background:#0f172a;border-radius:8px;padding:16px;">
           <div style="font-size:28px;font-weight:700;color:#60a5fa;">${opts.appsMonitored}</div>
-          <div style="font-size:12px;color:#94a3b8;margin-top:4px;">Apps Monitored</div>
+          <div style="font-size:12px;color:#94a3b8;margin-top:4px;">Apps watched</div>
         </div>
         <div style="background:#0f172a;border-radius:8px;padding:16px;">
           <div style="font-size:28px;font-weight:700;color:${opts.incidents > 0 ? "#f87171" : "#34d399"};">${opts.incidents}</div>
-          <div style="font-size:12px;color:#94a3b8;margin-top:4px;">Downtime Incidents</div>
+          <div style="font-size:12px;color:#94a3b8;margin-top:4px;">Times your apps went down</div>
         </div>
         <div style="background:#0f172a;border-radius:8px;padding:16px;">
           <div style="font-size:28px;font-weight:700;color:${opts.newFindings > 0 ? "#fb923c" : "#34d399"};">${opts.newFindings}</div>
-          <div style="font-size:12px;color:#94a3b8;margin-top:4px;">New Security Findings</div>
+          <div style="font-size:12px;color:#94a3b8;margin-top:4px;">New security issues</div>
         </div>
       </div>
       ${
         opts.recommendedActions.length > 0
           ? `
-      <h3 style="color:#f1f5f9;margin-bottom:12px;">💡 Recommended Actions</h3>
+      <h3 style="color:#f1f5f9;margin-bottom:12px;">💡 What to do next</h3>
       <ul style="padding-left:20px;line-height:1.8;color:#cbd5e1;">
         ${actionsList}
       </ul>`
-          : '<p style="color:#34d399;">✅ No critical actions needed this week. Great work!</p>'
+          : '<p style="color:#34d399;">✅ Nothing you need to do this week. Great work!</p>'
       }
       <div style="margin-top:28px;">
         <a href="${opts.dashboardUrl}" style="display:inline-block;background:#1d4ed8;color:#fff;text-decoration:none;padding:12px 24px;border-radius:8px;font-weight:600;">
@@ -197,7 +196,7 @@ export function buildWeeklyReportEmail(opts: {
         </a>
       </div>
       <p style="margin-top:28px;font-size:12px;color:#94a3b8;">
-        Pulse · Weekly digest · <a href="${opts.dashboardUrl}/settings" style="color:#60a5fa;">Unsubscribe</a>
+        Pulse · Weekly summary · <a href="${opts.dashboardUrl}/settings" style="color:#60a5fa;">Unsubscribe</a>
       </p>
     </div>
   </div>
@@ -207,12 +206,12 @@ export function buildWeeklyReportEmail(opts: {
   const textContent = `
 PULSE WEEKLY REPORT — ${opts.periodStart} to ${opts.periodEnd}
 
-Uptime: ${uptime}
-Apps monitored: ${opts.appsMonitored}
-Downtime incidents: ${opts.incidents}
-New security findings: ${opts.newFindings}
+Time online: ${uptime}
+Apps watched: ${opts.appsMonitored}
+Times your apps went down: ${opts.incidents}
+New security issues: ${opts.newFindings}
 
-Recommended Actions:
+What to do next:
 ${opts.recommendedActions.map((a) => `  • ${a}`).join("\n") || "  None — great week!"}
 
 Open dashboard: ${opts.dashboardUrl}

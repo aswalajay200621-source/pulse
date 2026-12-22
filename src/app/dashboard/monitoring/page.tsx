@@ -1,5 +1,6 @@
 "use client";
 
+import { plainMessage } from "@/lib/plain-words";
 import * as React from "react";
 import Link from "next/link";
 import {
@@ -94,7 +95,7 @@ export default function MonitoringPage() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-border/60 pb-5">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-foreground">
-            Uptime & Performance Monitoring
+            Is everything working?
           </h1>
           <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
             Pulse checks your apps automatically every 10 minutes and alerts you if anything goes down or slows down.
@@ -152,13 +153,13 @@ export default function MonitoringPage() {
       {/* KPI Stats */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard
-          title={`Website uptime (${activeWindow})`}
+          title={`Website online (${activeWindow})`}
           value={uptimeText(website)}
           subtitle={website.totalChecks ? passedText(website) : "Waiting for the first check"}
           icon={<Radio className="h-4 w-4 text-emerald-500" />}
         />
         <StatCard
-          title={`Backend uptime (${activeWindow})`}
+          title={`Backend online (${activeWindow})`}
           value={backend.totalChecks || hasBackend ? uptimeText(backend) : "Not set up"}
           subtitle={
             backend.totalChecks
@@ -231,7 +232,7 @@ export default function MonitoringPage() {
             </div>
           ) : (
             <div className="flex h-[220px] items-center justify-center rounded-md border border-dashed border-border/70 text-xs text-muted-foreground">
-              No monitoring checks recorded yet for this window.
+              No checks in this period yet.
             </div>
           )}
         </CardContent>
@@ -242,13 +243,13 @@ export default function MonitoringPage() {
         <CardHeader className="pb-3">
           <CardTitle className="text-sm font-semibold">Monitored Applications</CardTitle>
           <CardDescription className="text-xs">
-            Current status, response speed, and {activeWindow} uptime per app
+            Current status, response speed, and {activeWindow} time online for each app
           </CardDescription>
         </CardHeader>
         <CardContent className="p-0">
           {applications.length === 0 ? (
             <div className="p-6 text-center text-xs text-muted-foreground">
-              No applications configured.{" "}
+              No apps yet.{" "}
               <Link href="/dashboard/applications" className="text-primary underline">
                 Add an application
               </Link>{" "}
@@ -261,8 +262,8 @@ export default function MonitoringPage() {
                   <tr>
                     <th className="py-2.5 px-4 font-medium">Application</th>
                     <th className="py-2.5 px-4 font-medium">Status</th>
-                    <th className="py-2.5 px-4 font-medium">Response Time</th>
-                    <th className="py-2.5 px-4 font-medium">Uptime ({activeWindow})</th>
+                    <th className="py-2.5 px-4 font-medium">Speed</th>
+                    <th className="py-2.5 px-4 font-medium">Time online ({activeWindow})</th>
                     <th className="py-2.5 px-4 font-medium text-right">Last Checked</th>
                   </tr>
                 </thead>
@@ -293,7 +294,7 @@ export default function MonitoringPage() {
                               </div>
                               {app.health_check_enabled && (
                                 <div className="flex items-center gap-1.5">
-                                  <span className="text-[11px] text-muted-foreground">Backend &amp; DB:</span>
+                                  <span className="text-[11px] text-muted-foreground">Backend &amp; database:</span>
                                   {backendCheck ? (
                                     <StatusBadge status={backendCheck.status} />
                                   ) : (
@@ -336,17 +337,17 @@ export default function MonitoringPage() {
       <Card>
         <CardHeader className="pb-3">
           <CardTitle className="text-sm font-semibold">
-            Recent Incidents & Recovery History
+            Past outages
           </CardTitle>
           <CardDescription className="text-xs">
-            Downtime is declared after 3 consecutive failed checks and resolved automatically on recovery.
+            Pulse says an app is down when two checks in a row fail. The outage closes by itself when the app works again.
           </CardDescription>
         </CardHeader>
         <CardContent>
           {filteredIncidents.length === 0 ? (
             <div className="flex items-center gap-2 text-xs text-muted-foreground py-2">
               <CheckCircle2 className="h-4 w-4 text-emerald-500" />
-              No downtime incidents recorded.
+              No outages. Your apps have been working.
             </div>
           ) : (
             <div className="space-y-3">
@@ -374,11 +375,11 @@ export default function MonitoringPage() {
                       />
                       <div>
                         <div className="font-medium text-foreground">
-                          {appName} — {inc.status === "open" ? "Ongoing outage" : `Down for ${durationLabel}`}
+                          {appName} — {inc.status === "open" ? "Down right now" : `Down for ${durationLabel}`}
                         </div>
                         <div className="text-muted-foreground">
-                          Started failing at {new Date(inc.started_at).toLocaleString()}, declared at {new Date(inc.created_at || inc.started_at).toLocaleString()} after 3 failed checks
-                          {inc.resolved_at && ` · Recovered: ${new Date(inc.resolved_at).toLocaleString()}`}
+                          Started failing at {new Date(inc.started_at).toLocaleString()}, confirmed at {new Date(inc.created_at || inc.started_at).toLocaleString()}
+                          {inc.resolved_at && ` · Working again: ${new Date(inc.resolved_at).toLocaleString()}`}
                         </div>
                       </div>
                       <div>
@@ -389,18 +390,18 @@ export default function MonitoringPage() {
                               inc.status === "open" ? "text-red-500" : "text-emerald-500"
                             }
                           >
-                            {inc.status === "open" ? "Ongoing Downtime" : "Recovered"}
+                            {inc.status === "open" ? "Down right now" : "Working again"}
                           </span>
                         </div>
                         <div className="text-muted-foreground mt-0.5">
-                          {inc.last_error || "3 consecutive failed checks"}
+                          {inc.last_error ? plainMessage(inc.last_error) : "The checks failed"}
                         </div>
                       </div>
                     </div>
                     <div className="text-right font-mono text-[11px] text-muted-foreground">
                       <div>Started: {new Date(inc.started_at).toLocaleString()}</div>
                       {inc.resolved_at && (
-                        <div>Resolved: {new Date(inc.resolved_at).toLocaleString()}</div>
+                        <div>Working again: {new Date(inc.resolved_at).toLocaleString()}</div>
                       )}
                     </div>
                   </div>

@@ -100,10 +100,9 @@ export function BulkImportDialog({ open, onClose, onSuccess }: BulkImportDialogP
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) handleClose(); }}>
       <DialogHeader>
-          <DialogTitle>Bulk Import Applications</DialogTitle>
+          <DialogTitle>Add several apps</DialogTitle>
           <DialogDescription className="text-xs">
-            Paste URLs below or upload a CSV. One URL per line.
-            Optionally add a name and health-check path:{" "}
+            Paste web addresses below, one per line, or upload a CSV file. You can also add a name and the backend check page:{" "}
             <code className="font-mono text-[11px]">https://example.com, My App, /health</code>
             <br />
             Max 50 rows · 10 KB. First checks run after import via the monitoring job.

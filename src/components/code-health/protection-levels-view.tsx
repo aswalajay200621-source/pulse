@@ -248,9 +248,9 @@ export function ProtectionLevelsView({
         <CardContent>
           <ul className="text-xs text-muted-foreground space-y-1 list-disc list-inside">
             <li>Passwords or admin logins for your app, hosting, Google or GitHub</li>
-            <li>Database passwords, connection strings or service role keys</li>
+            <li>Database passwords or admin keys</li>
             <li>Payment secret keys</li>
-            <li>Any token that can change or delete things</li>
+            <li>Any key that can change or delete things</li>
             <li>Customer data</li>
           </ul>
         </CardContent>

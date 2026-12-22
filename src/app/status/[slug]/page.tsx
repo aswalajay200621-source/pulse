@@ -188,9 +188,9 @@ export default async function PublicStatusPage({
 
         <div className="grid grid-cols-3 gap-3">
           {[
-            { label: "24h Uptime", val: payload.uptime24h },
-            { label: "7d Uptime", val: payload.uptime7d },
-            { label: "30d Uptime", val: payload.uptime30d },
+            { label: "Online, last 24 hours", val: payload.uptime24h },
+            { label: "Online, last 7 days", val: payload.uptime7d },
+            { label: "Online, last 30 days", val: payload.uptime30d },
           ].map((u) => (
             <div key={u.label} className="rounded-lg border border-border/60 bg-card p-3 text-center">
               <p className="text-[11px] text-muted-foreground">{u.label}</p>
@@ -202,7 +202,7 @@ export default async function PublicStatusPage({
         </div>
 
         <div className="rounded-xl border border-border/60 bg-card p-4 space-y-2">
-          <p className="text-xs font-semibold">30-Day Daily Status</p>
+          <p className="text-xs font-semibold">Last 30 days, day by day</p>
           <div className="flex items-center gap-1">
             {payload.dailyBars.map((bar) => (
               <div
@@ -227,16 +227,16 @@ export default async function PublicStatusPage({
         </div>
 
         <div className="rounded-xl border border-border/60 bg-card p-4 space-y-3">
-          <p className="text-xs font-semibold">Past Incidents</p>
+          <p className="text-xs font-semibold">Past outages</p>
           {payload.incidents.length === 0 ? (
-            <p className="text-xs text-muted-foreground">No incidents recorded in the last 30 days.</p>
+            <p className="text-xs text-muted-foreground">No outages in the last 30 days.</p>
           ) : (
             <div className="space-y-2">
               {payload.incidents.map((inc, idx) => (
                 <div key={idx} className="flex items-center justify-between text-xs border-b border-border/40 pb-2 last:border-0 last:pb-0">
                   <span>{new Date(inc.startedAt).toLocaleString("en-US", { timeZone: "UTC", timeZoneName: "short" })}</span>
                   <span className="font-mono text-muted-foreground">
-                    {inc.resolvedAt ? `Resolved (${inc.durationMinutes ?? 1}m)` : "Ongoing"}
+                    {inc.resolvedAt ? `Fixed after ${inc.durationMinutes ?? 1} min` : "Still down"}
                   </span>
                 </div>
               ))}

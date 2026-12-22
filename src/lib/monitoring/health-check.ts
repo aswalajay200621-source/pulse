@@ -32,7 +32,7 @@ export function validateHealthCheckPath(input: string): { valid: boolean; error?
     try {
       const parsed = new URL(trimmed);
       if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-        return { valid: false, error: "Health check URL must use http or https." };
+        return { valid: false, error: "The address must start with http:// or https://." };
       }
       return { valid: true };
     } catch {
@@ -40,7 +40,7 @@ export function validateHealthCheckPath(input: string): { valid: boolean; error?
     }
   }
 
-  if (!trimmed.startsWith("/")) return { valid: false, error: "Path must start with / or be a full https:// URL." };
+  if (!trimmed.startsWith("/")) return { valid: false, error: "Start with / (like /api/health) or enter a full https:// address." };
   if (trimmed.includes("?") || trimmed.includes("#") || trimmed.includes("://")) {
     return { valid: false, error: "Relative path cannot contain query strings or fragments." };
   }
@@ -103,7 +103,7 @@ export async function runHealthCheck(
         status: "unhealthy",
         statusCode: response.status,
         responseExcerpt,
-        errorMessage: "Your backend or database isn't responding (health route returned 404 or HTML)",
+        errorMessage: "Pulse couldn't find your backend check page. The address may be wrong, or the page isn't live yet",
       };
     }
 
@@ -132,7 +132,7 @@ export async function runHealthCheck(
       status: isTimeout ? "timeout" : "error",
       statusCode: null,
       responseExcerpt: null,
-      errorMessage: isTimeout ? "No response after 10 seconds" : "Could not connect to health endpoint",
+      errorMessage: isTimeout ? "No response after 10 seconds" : "Pulse couldn't reach your backend",
     };
   }
 }
@@ -179,8 +179,8 @@ export async function recordHealthCheckResult(
           user_id: userId,
           application_id: applicationId,
           severity: "low",
-          title: `${appName} health check recovered`,
-          description: `Health endpoint ${healthPath} is now returning healthy status.`,
+          title: `${appName}: backend and database are working again`,
+          description: "Pulse checked your backend and database and got a normal answer.",
         });
       }
       return;
@@ -214,8 +214,8 @@ export async function recordHealthCheckResult(
           user_id: userId,
           application_id: applicationId,
           severity: "high",
-          title: `${appName} health check failing`,
-          description: `Health endpoint ${healthPath} has failed ${CONSECUTIVE_FAILURES_FOR_ALERT} consecutive checks. Last error: ${result.errorMessage || "unknown"}`,
+          title: `${appName}: backend or database not working`,
+          description: `The backend check (${healthPath}) failed ${CONSECUTIVE_FAILURES_FOR_ALERT} times in a row. Reason: ${result.errorMessage || "unknown"}. Parts of your app that need the database may not work.`,
         });
       }
     }

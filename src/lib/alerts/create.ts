@@ -6,8 +6,9 @@ export interface NewAlert {
   user_id: string;
   application_id: string;
   severity: AlertSeverity;
-  title: string;
-  description: string;
+  title: string;  description: string;
+  /** Tab the Slack / Discord link opens on the app page, e.g. "errors". Not saved. */
+  tab?: string;
 }
 
 /**
@@ -18,7 +19,8 @@ export async function createAlert(
   client: SupabaseClient<any, any, any>,
   alert: NewAlert
 ): Promise<{ ok: boolean }> {
-  const { error } = await client.from("alerts").insert(alert);
+  const { tab: _tab, ...row } = alert;
+  const { error } = await client.from("alerts").insert(row);
   if (error) {
     console.error("[Alerts] Could not save alert:", error.message);
     return { ok: false };
@@ -49,7 +51,7 @@ async function deliverToChannels(alert: NewAlert): Promise<void> {
       description: alert.description,
       severity: alert.severity,
       appName: app?.name ?? null,
-      link: `${appBaseUrl()}/dashboard/applications/${alert.application_id}`,
+      link: `${appBaseUrl()}/dashboard/applications/${alert.application_id}${alert.tab ? `?tab=${alert.tab}` : ""}`,
     };
     const sends = [];
     if (channels.slack_webhook_url) sends.push(sendToChannel("slack", channels.slack_webhook_url, message));

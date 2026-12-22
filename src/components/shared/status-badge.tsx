@@ -22,7 +22,7 @@ export function StatusBadge({ status, className, showIcon = true }: StatusBadgeP
           )}
         >
           {showIcon && <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />}
-          {status === "online" ? "Online" : status === "valid" ? "Valid" : "Resolved"}
+          {status === "online" ? "Online" : status === "valid" ? "Valid" : "Fixed"}
         </span>
       );
 
@@ -37,7 +37,7 @@ export function StatusBadge({ status, className, showIcon = true }: StatusBadgeP
           )}
         >
           {showIcon && <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />}
-          {status === "degraded" ? "Degraded" : status === "expiring_soon" ? "Expiring Soon" : "Medium"}
+          {status === "degraded" ? "Slow" : status === "expiring_soon" ? "Expiring Soon" : "Moderate"}
         </span>
       );
 
@@ -58,8 +58,8 @@ export function StatusBadge({ status, className, showIcon = true }: StatusBadgeP
             : status === "expired"
             ? "Expired"
             : status === "critical"
-            ? "Critical"
-            : "High"}
+            ? "Urgent"
+            : "Serious"}
         </span>
       );
 
@@ -75,7 +75,7 @@ export function StatusBadge({ status, className, showIcon = true }: StatusBadgeP
           )}
         >
           {showIcon && <span className="h-1.5 w-1.5 rounded-full bg-muted-foreground" />}
-          {status === "maintenance" ? "Maintenance" : status === "low" ? "Low" : "Open"}
+          {status === "maintenance" ? "Maintenance" : status === "low" ? "Minor" : "Open"}
         </span>
       );
   }

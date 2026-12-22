@@ -145,7 +145,7 @@ export default function ExpertsDashboardPage() {
           </Link>
           <Link href="/dashboard/experts/severity-guide">
             <Button variant="outline" size="sm" className="h-8 gap-1.5 text-xs">
-              <BookOpen className="h-3.5 w-3.5" /> Severity Guide
+              <BookOpen className="h-3.5 w-3.5" /> How serious is a problem?
             </Button>
           </Link>
           <Link href="/terms/testing">
@@ -241,7 +241,7 @@ export default function ExpertsDashboardPage() {
                   </div>
 
                   <div>
-                    <label className="block font-medium mb-1">Test Accounts Instructions (never real credentials)</label>
+                    <label className="block font-medium mb-1">How to log in with a test account (never a real password)</label>
                     <Input value={accountsNote} onChange={(e) => setAccountsNote(e.target.value)} />
                   </div>
 

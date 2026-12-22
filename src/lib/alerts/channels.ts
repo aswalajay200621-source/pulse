@@ -82,7 +82,7 @@ export async function sendToChannel(
   message: ChannelMessage
 ): Promise<{ ok: boolean; error?: string }> {
   const label = kind === "slack" ? "Slack" : "Discord";
-  if (!isValidWebhook(kind, url)) return { ok: false, error: `That isn't a valid ${label} webhook URL.` };
+  if (!isValidWebhook(kind, url)) return { ok: false, error: `That isn't a valid ${label} link.` };
   try {
     const res = await fetch(url, {
       method: "POST",
@@ -93,7 +93,7 @@ export async function sendToChannel(
     });
     if (res.ok) return { ok: true };
     if (res.status === 404 || res.status === 403 || res.status === 410 || res.status === 401) {
-      return { ok: false, error: `${label} says this webhook no longer exists. Create a new one and save it here.` };
+      return { ok: false, error: `${label} says this link no longer exists. Create a new one and save it here.` };
     }
     if (res.status === 429) return { ok: false, error: `${label} is limiting messages right now. Try again in a minute.` };
     return { ok: false, error: `${label} rejected the message (${res.status}).` };

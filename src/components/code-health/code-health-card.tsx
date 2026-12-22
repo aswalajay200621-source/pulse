@@ -101,9 +101,9 @@ export function CodeHealthCard({ applicationId, hasGithubRepo }: Props) {
           <div className="flex items-center gap-2 rounded-md border border-border/50 bg-background/60 p-2">
             <GitBranch className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
             <div className="min-w-0">
-              <p className="font-medium text-foreground leading-tight">Build</p>
+              <p className="font-medium text-foreground leading-tight">Code update</p>
               {!hasGithubRepo ? (
-                <p className="text-muted-foreground text-[11px]">No repo linked</p>
+                <p className="text-muted-foreground text-[11px]">GitHub not connected</p>
               ) : !repo ? (
                 <p className="text-muted-foreground text-[11px]">Not checked yet</p>
               ) : (
@@ -119,9 +119,9 @@ export function CodeHealthCard({ applicationId, hasGithubRepo }: Props) {
           <div className="flex items-center gap-2 rounded-md border border-border/50 bg-background/60 p-2">
             <Rocket className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
             <div className="min-w-0">
-              <p className="font-medium text-foreground leading-tight">Deploy</p>
+              <p className="font-medium text-foreground leading-tight">Going live</p>
               {!hasGithubRepo ? (
-                <p className="text-muted-foreground text-[11px]">No repo linked</p>
+                <p className="text-muted-foreground text-[11px]">GitHub not connected</p>
               ) : !repo ? (
                 <p className="text-muted-foreground text-[11px]">Not checked yet</p>
               ) : (
@@ -137,7 +137,7 @@ export function CodeHealthCard({ applicationId, hasGithubRepo }: Props) {
           <div className="flex items-center gap-2 rounded-md border border-border/50 bg-background/60 p-2">
             <FlaskConical className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
             <div className="min-w-0">
-              <p className="font-medium text-foreground leading-tight">Tests</p>
+              <p className="font-medium text-foreground leading-tight">Automatic tests</p>
               {!hasGithubRepo || !repo ? (
                 <p className="text-muted-foreground text-[11px]">—</p>
               ) : repo.tests_present ? (
@@ -161,9 +161,9 @@ export function CodeHealthCard({ applicationId, hasGithubRepo }: Props) {
               <p className="font-medium text-foreground leading-tight">Errors</p>
               <div className="flex items-center gap-1">
                 {openErrors === 0 ? (
-                  <><CheckCircle2 className="h-3 w-3 text-emerald-500" /><span className="text-[11px]">None open</span></>
+                  <><CheckCircle2 className="h-3 w-3 text-emerald-500" /><span className="text-[11px]">None to fix</span></>
                 ) : (
-                  <><XCircle className="h-3 w-3 text-red-500" /><span className="text-[11px]">{openErrors} open</span></>
+                  <><XCircle className="h-3 w-3 text-red-500" /><span className="text-[11px]">{openErrors} to fix</span></>
                 )}
               </div>
             </div>
@@ -177,10 +177,10 @@ export function CodeHealthCard({ applicationId, hasGithubRepo }: Props) {
               <span className="font-mono text-muted-foreground">commit {repo.last_commit_sha}</span>
             )}
             {repo.last_run_url && (
-              <a href={repo.last_run_url} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">View build ↗</a>
+              <a href={repo.last_run_url} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">See update ↗</a>
             )}
             {repo.last_deploy_url && (
-              <a href={repo.last_deploy_url} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">View deploy ↗</a>
+              <a href={repo.last_deploy_url} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">See live version ↗</a>
             )}
           </div>
         )}

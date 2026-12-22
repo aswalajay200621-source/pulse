@@ -1,5 +1,6 @@
 "use client";
 
+import { plainMessage, severityLabel, severityCounts } from "@/lib/plain-words";
 import * as React from "react";
 import {
   getSecurityDashboardData,
@@ -44,9 +45,9 @@ const SEVERITY_BG: Record<string, string> = {
 };
 
 const SOURCE_LABEL: Record<string, string> = {
-  secret_scan: "Secret",
-  dependency_scan: "Dependency",
-  header_check: "Header",
+  secret_scan: "Password in code",
+  dependency_scan: "Package",
+  header_check: "Site setting",
 };
 
 export default function SecurityScansPage() {
@@ -88,7 +89,7 @@ export default function SecurityScansPage() {
 
   const handleUpdateStatus = async (id: string, status: "resolved" | "ignored") => {
     const res = await updateFindingStatus(id, status);
-    if (res.error) setError("We couldn't update that finding. Please try again.");
+    if (res.error) setError("We couldn't update that issue. Please try again.");
     else await loadData();
   };
 
@@ -118,10 +119,10 @@ export default function SecurityScansPage() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-border/60 pb-5">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-foreground">
-            Security Scans & Vulnerability Audit
+            Is your app safe?
           </h1>
           <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
-            Checks your apps for exposed secrets, insecure settings, and known software weaknesses.
+            Pulse looks for passwords left in your code, missing protections, and packages with known security problems.
           </p>
         </div>
 
@@ -165,28 +166,28 @@ export default function SecurityScansPage() {
             <span className="text-muted-foreground">{(latestScan.duration_ms / 1000).toFixed(1)}s</span>
           )}
           {latestScan.error_message && (
-            <span className="text-red-500">{latestScan.error_message}</span>
+            <span className="text-red-500">{plainMessage(latestScan.error_message)}</span>
           )}
         </div>
       )}
 
       {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard title="Critical" value={String(criticalCount)}
-          change={criticalCount > 0 ? "Immediate Action" : "None"}
+        <StatCard title="Urgent" value={String(criticalCount)}
+          change={criticalCount > 0 ? "Fix today" : "None"}
           changeType={criticalCount > 0 ? "negative" : "positive"}
-          subtitle="Secrets & high-risk vulns"
+          subtitle="Someone could get in"
           icon={<ShieldAlert className="h-4 w-4 text-rose-500" />} />
-        <StatCard title="High" value={String(highCount)}
-          change={highCount > 0 ? "Review Required" : "None"}
+        <StatCard title="Serious" value={String(highCount)}
+          change={highCount > 0 ? "Fix this week" : "None"}
           changeType={highCount > 0 ? "negative" : "positive"}
-          subtitle="CSP, HSTS & dependencies"
+          subtitle="A real weak spot"
           icon={<AlertTriangle className="h-4 w-4 text-amber-500" />} />
-        <StatCard title="Medium" value={String(mediumCount)}
-          subtitle="Header hardening & moderate vulns"
+        <StatCard title="Moderate" value={String(mediumCount)}
+          subtitle="Fix when you can"
           icon={<Info className="h-4 w-4 text-blue-500" />} />
-        <StatCard title="Low" value={String(lowCount)}
-          subtitle="Best-practice improvements"
+        <StatCard title="Minor" value={String(lowCount)}
+          subtitle="Nice to have"
           icon={<ShieldCheck className="h-4 w-4 text-emerald-500" />} />
       </div>
 
@@ -194,7 +195,7 @@ export default function SecurityScansPage() {
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
         <div className="relative flex-1 max-w-md">
           <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
-          <Input placeholder="Search findings..." value={search}
+          <Input placeholder="Search issues..." value={search}
             onChange={(e) => setSearch(e.target.value)} className="pl-9 text-xs" />
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -205,18 +206,18 @@ export default function SecurityScansPage() {
           </select>
           <select value={severityFilter} onChange={(e) => setSeverityFilter(e.target.value)}
             className="h-9 rounded-md border border-input bg-card px-2.5 text-xs">
-            <option value="all">All Severities</option>
-            <option value="critical">Critical</option>
-            <option value="high">High</option>
-            <option value="medium">Medium</option>
-            <option value="low">Low</option>
+            <option value="all">Any urgency</option>
+            <option value="critical">Urgent</option>
+            <option value="high">Serious</option>
+            <option value="medium">Moderate</option>
+            <option value="low">Minor</option>
           </select>
           <select value={sourceFilter} onChange={(e) => setSourceFilter(e.target.value)}
             className="h-9 rounded-md border border-input bg-card px-2.5 text-xs">
-            <option value="all">All Sources</option>
-            <option value="secret_scan">Secrets</option>
-            <option value="dependency_scan">Dependencies</option>
-            <option value="header_check">Headers</option>
+            <option value="all">All types</option>
+            <option value="secret_scan">Passwords in code</option>
+            <option value="dependency_scan">Packages</option>
+            <option value="header_check">Site settings</option>
           </select>
         </div>
       </div>
@@ -225,78 +226,23 @@ export default function SecurityScansPage() {
       <Card>
         <CardHeader className="pb-3">
           <CardTitle className="text-sm font-semibold">
-            Security Findings ({filteredFindings.length})
+            Security issues ({filteredFindings.length})
           </CardTitle>
           <CardDescription className="text-xs">
-            Real security issues found on your apps — things like exposed passwords, missing protections, and known weaknesses.
+            What Pulse found, why it matters, and how to fix it.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
           {loading ? (
-            <div className="text-xs text-muted-foreground">Loading findings...</div>
+            <div className="text-xs text-muted-foreground">Loading issues...</div>
           ) : filteredFindings.length === 0 ? (
             <div className="flex items-center gap-2 text-xs text-muted-foreground py-2">
               <ShieldCheck className="h-4 w-4 text-emerald-500" />
-              No open findings. Run a scan to check your applications.
+              No issues. Run a scan to check your apps.
             </div>
           ) : (
-            filteredFindings.map((finding) => (
-              <div key={finding.id}
-                className={`rounded-lg border p-4 transition-all ${
-                  finding.status === "resolved"
-                    ? "border-border/40 bg-muted/20 opacity-60"
-                    : "border-border/70 bg-card hover:border-border"
-                }`}>
-                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-mono font-semibold uppercase ${SEVERITY_BG[finding.severity]}`}>
-                      {finding.severity}
-                    </span>
-                    <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-mono text-muted-foreground uppercase">
-                      {SOURCE_LABEL[finding.source] || finding.source}
-                    </span>
-                    {finding.is_new && (
-                      <span className="rounded bg-blue-500/10 px-1.5 py-0.5 text-[10px] font-mono text-blue-500 uppercase">New</span>
-                    )}
-                    {finding.is_recurring && (
-                      <span className="rounded bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-mono text-amber-500 uppercase">Recurring</span>
-                    )}
-                    <span className="font-mono text-xs font-semibold text-foreground">{finding.title}</span>
-                  </div>
-
-                  <div className="flex items-center gap-2 shrink-0">
-                    {finding.status === "open" && (
-                      <>
-                        <Button variant="outline" size="sm" onClick={() => handleUpdateStatus(finding.id, "resolved")}
-                          className="h-7 text-xs px-2 gap-1">
-                          <CheckCircle2 className="h-3 w-3" /> Resolve
-                        </Button>
-                        <Button variant="ghost" size="sm" onClick={() => handleUpdateStatus(finding.id, "ignored")}
-                          className="h-7 text-xs px-2 gap-1 text-muted-foreground">
-                          <EyeOff className="h-3 w-3" /> Ignore
-                        </Button>
-                      </>
-                    )}
-                    {finding.status === "resolved" && (
-                      <span className="text-xs text-emerald-500 font-mono">Resolved</span>
-                    )}
-                  </div>
-                </div>
-
-                <p className="text-xs text-muted-foreground mt-2 leading-relaxed">{finding.description}</p>
-
-                {(finding.file_path || finding.package_name) && (
-                  <div className="mt-2 font-mono text-[11px] text-muted-foreground">
-                    {finding.file_path && <span>File: <span className="text-foreground">{finding.file_path}{finding.line_number ? `:${finding.line_number}` : ""}</span></span>}
-                    {finding.masked_secret && <span className="ml-3">Detected: <span className="text-foreground">{finding.masked_secret}</span></span>}
-                    {finding.package_name && <span>Package: <span className="text-foreground">{finding.package_name}@{finding.installed_version}</span></span>}
-                    {finding.fixed_version && <span className="ml-3 text-emerald-500">Fix: {finding.fixed_version}</span>}
-                    {finding.vuln_id && <span className="ml-3">ID: <span className="text-foreground">{finding.vuln_id}</span></span>}
-                  </div>
-                )}
-
-                <FindingExplanationCard
-                  explained={explainFinding({
+            filteredFindings.map((finding) => {
+              const explained = explainFinding({
                     ruleId: finding.rule_id,
                     category: finding.category,
                     source: finding.source,
@@ -309,10 +255,66 @@ export default function SecurityScansPage() {
                     packageName: finding.package_name,
                     fixedVersion: finding.fixed_version,
                     timestamp: finding.first_seen_at || finding.created_at,
-                  })}
-                />
+                  });
+              return (
+<div key={finding.id}
+                className={`rounded-lg border p-4 transition-all ${
+                  finding.status === "resolved"
+                    ? "border-border/40 bg-muted/20 opacity-60"
+                    : "border-border/70 bg-card hover:border-border"
+                }`}>
+                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-mono font-semibold uppercase ${SEVERITY_BG[finding.severity]}`}>
+                      {severityLabel(finding.severity)}
+</span>
+                    <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-mono text-muted-foreground uppercase">
+                      {SOURCE_LABEL[finding.source] || finding.source}
+                    </span>
+                    {finding.is_new && (
+                      <span className="rounded bg-blue-500/10 px-1.5 py-0.5 text-[10px] font-mono text-blue-500 uppercase">New</span>
+                    )}
+                    {finding.is_recurring && (
+                      <span className="rounded bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-mono text-amber-500 uppercase">Came back</span>
+                    )}
+                    <span className="text-sm font-semibold text-foreground">{explained.plainTitle}</span>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    {finding.status === "open" && (
+                      <>
+                        <Button variant="outline" size="sm" onClick={() => handleUpdateStatus(finding.id, "resolved")}
+                          className="h-7 text-xs px-2 gap-1">
+                          <CheckCircle2 className="h-3 w-3" /> Mark as fixed
+</Button>
+                        <Button variant="ghost" size="sm" onClick={() => handleUpdateStatus(finding.id, "ignored")}
+                          className="h-7 text-xs px-2 gap-1 text-muted-foreground">
+                          <EyeOff className="h-3 w-3" /> Ignore
+                        </Button>
+                      </>
+                    )}
+                    {finding.status === "resolved" && (
+                      <span className="text-xs text-emerald-500 font-mono">Fixed</span>
+                    )}
+                  </div>
+                </div>
+
+                
+
+                {(finding.file_path || finding.package_name) && (
+                  <div className="mt-2 font-mono text-[11px] text-muted-foreground">
+                    {finding.file_path && <span>File: <span className="text-foreground">{finding.file_path}{finding.line_number ? `:${finding.line_number}` : ""}</span></span>}
+                    {finding.masked_secret && <span className="ml-3">Detected: <span className="text-foreground">{finding.masked_secret}</span></span>}
+                    {finding.package_name && <span>Package: <span className="text-foreground">{finding.package_name}@{finding.installed_version}</span></span>}
+                    {finding.fixed_version && <span className="ml-3 text-emerald-500">Fix: {finding.fixed_version}</span>}
+                    {finding.vuln_id && <span className="ml-3">ID: <span className="text-foreground">{finding.vuln_id}</span></span>}
+                  </div>
+                )}
+
+                <FindingExplanationCard explained={explained} />
               </div>
-            ))
+              );
+            })
           )}
         </CardContent>
       </Card>
@@ -321,7 +323,7 @@ export default function SecurityScansPage() {
       <Card>
         <CardHeader className="pb-3">
           <CardTitle className="text-sm font-semibold">Scan History</CardTitle>
-          <CardDescription className="text-xs">Historical security scans with finding counts.</CardDescription>
+          <CardDescription className="text-xs">Every scan and what it found.</CardDescription>
         </CardHeader>
         <CardContent className="p-0">
           {scans.length === 0 ? (
@@ -334,7 +336,7 @@ export default function SecurityScansPage() {
                     <th className="py-2.5 px-4 font-medium">Application</th>
                     <th className="py-2.5 px-4 font-medium">Date</th>
                     <th className="py-2.5 px-4 font-medium">Type</th>
-                    <th className="py-2.5 px-4 font-medium">Findings</th>
+                    <th className="py-2.5 px-4 font-medium">Issues</th>
                     <th className="py-2.5 px-4 font-medium">Duration</th>
                     <th className="py-2.5 px-4 font-medium text-right">Status</th>
                   </tr>
@@ -348,10 +350,7 @@ export default function SecurityScansPage() {
                         <td className="py-3 px-4 text-muted-foreground">{new Date(scan.scanned_at).toLocaleString()}</td>
                         <td className="py-3 px-4 capitalize text-muted-foreground">{scan.scan_type}</td>
                         <td className="py-3 px-4">
-                          <span className={SEVERITY_COLOR["critical"]}>{scan.critical_count}C</span>{" "}
-                          <span className={SEVERITY_COLOR["high"]}>{scan.high_count}H</span>{" "}
-                          <span className={SEVERITY_COLOR["medium"]}>{scan.medium_count}M</span>{" "}
-                          <span className={SEVERITY_COLOR["low"]}>{scan.low_count}L</span>
+                          {severityCounts({ critical: scan.critical_count, high: scan.high_count, medium: scan.medium_count, low: scan.low_count }) || "None"}
                         </td>
                         <td className="py-3 px-4 text-muted-foreground">
                           {scan.duration_ms ? `${(scan.duration_ms / 1000).toFixed(1)}s` : "—"}

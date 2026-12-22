@@ -16,8 +16,8 @@ const EXAMPLES = [
     level: "High",
     color: "text-amber-500",
     examples: [
-      "Stored XSS affecting other users.",
-      "Password reset token leak or account takeover.",
+      "A harmful script saved in the app that runs for other users (stored XSS).",
+      "A way to take over someone else&apos;s account.",
       "Discount code or wallet balance manipulation.",
     ],
   },
@@ -25,7 +25,7 @@ const EXAMPLES = [
     level: "Medium",
     color: "text-blue-500",
     examples: [
-      "Reflected XSS requiring user interaction.",
+      "A harmful script that only runs if someone clicks a bad link (reflected XSS).",
       "Missing authorization check on a non-sensitive action.",
       "CSRF on profile settings.",
     ],
@@ -46,7 +46,7 @@ export default function SeverityGuidePage() {
       <Link href="/dashboard/experts" className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground">
         <ArrowLeft className="h-3.5 w-3.5" /> Back to Experts
       </Link>
-      <h1 className="text-2xl font-bold tracking-tight">Severity Guide</h1>
+      <h1 className="text-2xl font-bold tracking-tight">How serious is a problem?</h1>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {EXAMPLES.map((item) => (
           <Card key={item.level}>
