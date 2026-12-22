@@ -1,12 +1,12 @@
 "use client";
 
 import * as React from "react";
-import { ArrowRight, X } from "lucide-react";
+import { Activity, ArrowRight, Bell, Bug, CalendarClock, Clock, Code, Database, Gauge, Globe, Layers, LogIn, ScanSearch, Shield, Wrench, X, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { timeAgo } from "@/components/bounties/shared";
 import { Button } from "@/components/ui/button";
 import type { AppMapData } from "@/app/actions/app-map";
-import type { BranchId, BranchState, MapActivity, MapBranch, MapItem } from "@/lib/app-map";
+import { headline, type BranchId, type BranchState, type MapActivity, type MapBranch, type MapItem } from "@/lib/app-map";
 
 export type PanelId = BranchId | "score";
 export type MapFilter = "all" | "failing";
@@ -36,35 +36,69 @@ const isQuiet = (state: BranchState) => state === "off" || state === "info" || s
 // A branch that couldn't load counts as failing here: hiding it would look like good news
 const isFailing = (b: MapBranch) => b.state === "bad" || b.state === "warn" || b.state === "unknown";
 
-// Fixed sizes, so the lines can be drawn without measuring the page. LINE_W matches the grid in globals.css.
-const ROW = 40;
-const LINE_W = 120;
+const ICON: Record<BranchId, LucideIcon> = {
+  monitoring: Activity,
+  "health-check": Database,
+  performance: Gauge,
+  errors: Bug,
+  heartbeat: Clock,
+  "login-check": LogIn,
+  maintenance: Wrench,
+  alerts: Bell,
+  security: Shield,
+  "deep-scan": ScanSearch,
+  expiry: CalendarClock,
+  code: Code,
+  protection: Layers,
+  "status-page": Globe,
+};
 
-/** How far a row's dot is pushed out, which bends the column of dots around the app. */
-function bend(index: number, count: number): number {
-  const mid = (count - 1) / 2;
-  return mid === 0 ? 18 : Math.round(18 * (1 - ((index - mid) / mid) ** 2));
+// Fixed sizes, so the lines can be drawn without measuring the page. They match .app-map-* in globals.css.
+const RING = 200;
+const CORE = 74;
+const isProblem = (state: BranchState) => state === "bad" || state === "warn";
+const iconRadius = (state: BranchState) => (isProblem(state) ? 18 : 14);
+
+/** How far round the ring a branch sits, in radians: 0 is level with the centre, negative is above it. */
+function angle(index: number, count: number): number {
+  const step = count > 1 ? Math.min(36, 126 / (count - 1)) : 0;
+  return ((index - (count - 1) / 2) * step * Math.PI) / 180;
 }
 
-function Lines({ branches, side, active }: { branches: MapBranch[]; side: "left" | "right"; active: BranchId | null }) {
-  const height = Math.max(branches.length, 1) * ROW;
+/** Distance from the centre, sideways and down. Rounded, so server and browser print the same numbers. */
+function spot(index: number, count: number): React.CSSProperties {
+  const a = angle(index, count);
+  return { "--x": `${Math.round(RING * Math.cos(a))}px`, "--y": `${Math.round(RING * Math.sin(a))}px` } as React.CSSProperties;
+}
+
+/** Leaves the icon sideways and arrives at the centre circle head-on. */
+function linePath(branch: MapBranch, index: number, count: number): string {
+  const side = branch.side === "left" ? -1 : 1;
+  const a = angle(index, count);
+  const end = a * 0.72;
+  const x = RING * Math.cos(a) - iconRadius(branch.state);
+  const y = RING * Math.sin(a);
+  const at = (r: number) => `${(side * r * Math.cos(end)).toFixed(1)} ${(r * Math.sin(end)).toFixed(1)}`;
+  return `M${(side * x).toFixed(1)} ${y.toFixed(1)} C${(side * (x - 42)).toFixed(1)} ${y.toFixed(1)} ${at(CORE + 46)} ${at(CORE)}`;
+}
+
+function Ring({ sides, active }: { sides: MapBranch[][]; active: BranchId | null }) {
+  const lines = sides.flatMap((items) => items.map((b, i) => ({ b, d: linePath(b, i, items.length) })));
+  // Drawn last, so the chosen line lies on top
+  lines.sort((a, b) => Number(a.b.id === active) - Number(b.b.id === active));
   return (
-    <svg aria-hidden width={LINE_W} height={height} viewBox={`0 0 ${LINE_W} ${height}`} className={`app-map-lines app-map-lines-${side}`}>
-      {branches.map((b, i) => {
-        const y = ROW / 2 + i * ROW;
-        const out = bend(i, branches.length); // the dot's inner edge
-        const from = side === "left" ? -out : LINE_W + out;
-        const to = side === "left" ? LINE_W : 0;
-        const mid = (from + to) / 2;
+    <svg aria-hidden width="1" height="1" className="app-map-ring">
+      <circle r={RING} fill="none" stroke="currentColor" className="text-border" />
+      {lines.map(({ b, d }) => {
         const on = active === b.id;
         return (
           <path
             key={b.id}
-            d={`M${from} ${y} C${mid} ${y} ${mid} ${height / 2} ${to} ${height / 2}`}
+            d={d}
             fill="none"
             stroke="currentColor"
-            strokeWidth={on ? 2 : 1}
-            className={cn("transition-colors duration-150", on ? "text-primary" : "text-muted-foreground/35")}
+            strokeWidth={on ? 2 : isProblem(b.state) ? 1.25 : 1}
+            className={cn("transition-colors duration-150", on ? "text-primary" : isProblem(b.state) ? cn(VALUE[b.state], "opacity-60") : "text-border")}
           />
         );
       })}
@@ -154,9 +188,10 @@ function Branch({ branch, index, count, open, lit, data, onToggle, onHover, onOp
   onOpen: (id: PanelId) => void;
 }) {
   const quiet = isQuiet(branch.state);
+  const Icon = ICON[branch.id];
   const popupId = `branch-${branch.id}`;
   return (
-    <li className="app-map-branch" data-side={branch.side} data-branch={open ? "open" : undefined} style={{ "--bend": `${bend(index, count)}px` } as React.CSSProperties}>
+    <li className="app-map-branch" data-side={branch.side} data-branch={open ? "open" : undefined} style={spot(index, count)}>
       <button
         type="button"
         aria-expanded={open}
@@ -166,15 +201,23 @@ function Branch({ branch, index, count, open, lit, data, onToggle, onHover, onOp
         onMouseLeave={() => onHover(null)}
         onFocus={() => onHover(branch.id)}
         onBlur={() => onHover(null)}
-        className={cn("app-map-label flex h-8 min-w-0 max-w-full items-center rounded-md text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", lit && "bg-accent")}
+        className="app-map-label group flex min-w-0 max-w-full items-center gap-2.5 rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
-        <span aria-hidden className={cn("app-map-dot h-2.5 w-2.5 shrink-0 rounded-full transition-shadow", lit ? "bg-primary ring-4 ring-primary/25" : DOT[branch.state])} />
-        <span className={cn("truncate", quiet ? "text-muted-foreground" : "font-semibold text-foreground")}>{branch.label}</span>
-        {quiet ? (
-          <span className="shrink-0 whitespace-pre text-muted-foreground"> · {branch.value}</span>
-        ) : (
-          <span className={cn("ml-2 shrink-0 font-mono text-xs", VALUE[branch.state])}>{branch.value}</span>
-        )}
+        <span aria-hidden className="app-map-icon flex h-9 w-9 shrink-0 items-center justify-center">
+          <span
+            className={cn(
+              "flex items-center justify-center rounded-full border bg-background transition-colors",
+              isProblem(branch.state) ? "h-9 w-9" : "h-7 w-7",
+              lit ? "border-primary text-primary" : quiet ? "border-border text-muted-foreground" : cn("border-current", VALUE[branch.state])
+            )}
+          >
+            <Icon className={isProblem(branch.state) ? "h-4 w-4" : "h-3.5 w-3.5"} />
+          </span>
+        </span>
+        <span className="min-w-0 leading-tight">
+          <span className={cn("block truncate text-[13px] transition-colors", isProblem(branch.state) ? "font-semibold text-foreground" : lit ? "text-foreground" : "text-muted-foreground")}>{branch.label}</span>
+          <span className={cn("mt-0.5 block truncate text-xs", VALUE[branch.state])}>{branch.value}</span>
+        </span>
       </button>
       {open && <BranchPopup id={popupId} branch={branch} up={index >= 4} data={data} onOpen={onOpen} onClose={onToggle} />}
     </li>
@@ -252,7 +295,7 @@ export function AppMap({ data, filter, onOpen }: { data: AppMapData; filter: Map
     data.branches.filter((b) => b.side === side && (filter === "all" || isFailing(b))).sort((a, b) => RANK[a.state] - RANK[b.state]);
   const left = pick("left");
   const right = pick("right");
-  const scoreColor = score == null ? "text-muted-foreground" : score >= 80 ? VALUE.ok : score >= 50 ? VALUE.warn : VALUE.bad;
+  const summary = headline(data.branches);
 
   const list = (items: MapBranch[], side: "left" | "right", title: string) => (
     <section aria-label={title} className={`app-map-list app-map-list-${side}`}>
@@ -283,24 +326,20 @@ export function AppMap({ data, filter, onOpen }: { data: AppMapData; filter: Map
   return (
     <div className="app-map">
       <div className="app-map-grid">
-        <div className="app-map-core">
-          <button
-            type="button"
-            onClick={() => onOpen("score")}
-            aria-label={score == null ? "Open health score" : `Health score ${score} out of 100. Open details`}
-            className="flex h-[84px] w-[84px] items-center justify-center rounded-full border border-muted-foreground/30 bg-card transition-colors hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <span className="flex h-12 w-12 items-center justify-center rounded-full bg-primary text-xl font-medium text-primary-foreground">{(app.name.trim()[0] || "?").toUpperCase()}</span>
-          </button>
-          <div className="app-map-name text-center">
-            <p className="line-clamp-2 break-words text-[13px] font-semibold leading-tight text-foreground">{app.name}</p>
-            <p className={cn("mt-1.5 font-mono text-xs", scoreColor)}>{score == null ? "No score yet" : `Score ${score}/100`}</p>
-          </div>
-        </div>
+        <p className="app-map-headline text-sm font-semibold text-foreground">{summary.text}</p>
+        <Ring sides={[left, right]} active={active} />
+        <button
+          type="button"
+          onClick={() => onOpen("score")}
+          aria-label={score == null ? "Open health score" : `Health score ${score} out of 100. Open details`}
+          className="app-map-core flex flex-col items-center justify-center rounded-full border border-border bg-card px-4 text-center transition-colors hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <span className="line-clamp-2 break-words text-[11px] leading-tight text-muted-foreground">{app.name}</span>
+          <span className="my-1 text-[44px] font-bold leading-none tracking-tight text-foreground">{score ?? "–"}</span>
+          <span className="text-[11px] leading-tight text-muted-foreground">{score == null ? "No score yet" : "out of 100"}</span>
+        </button>
         {list(left, "left", "Is it working?")}
         {list(right, "right", "Is it safe and up to date?")}
-        <Lines branches={left} side="left" active={active} />
-        <Lines branches={right} side="right" active={active} />
       </div>
       <ActivityList items={data.activity} onOpen={onOpen} />
     </div>
@@ -311,8 +350,11 @@ export function AppMapSkeleton() {
   const rows = (side: "left" | "right") => (
     <div className={`app-map-list app-map-list-${side}`}>
       {Array.from({ length: 7 }, (_, i) => (
-        <div key={i} className="app-map-branch" data-side={side} style={{ "--bend": `${bend(i, 7)}px` } as React.CSSProperties}>
-          <div className="h-4 w-40 animate-pulse rounded bg-card" />
+        <div key={i} className="app-map-branch" data-side={side} style={spot(i, 7)}>
+          <div className="app-map-label flex items-center gap-2.5">
+            <div className="app-map-icon h-9 w-9 shrink-0 animate-pulse rounded-full bg-accent" />
+            <div className="h-4 w-24 animate-pulse rounded bg-accent" />
+          </div>
         </div>
       ))}
     </div>
@@ -320,7 +362,8 @@ export function AppMapSkeleton() {
   return (
     <div className="app-map" role="status" aria-label="Loading your app">
       <div className="app-map-grid">
-        <div className="app-map-core"><div className="h-[84px] w-[84px] animate-pulse rounded-full bg-card" /></div>
+        <Ring sides={[]} active={null} />
+        <div className="app-map-core animate-pulse rounded-full bg-accent" />
         {rows("left")}
         {rows("right")}
       </div>
