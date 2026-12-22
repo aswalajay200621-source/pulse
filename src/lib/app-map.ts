@@ -22,6 +22,23 @@ export interface MapBranch {
   /** The one thing to read, e.g. "99.8% up" */
   value: string;
   detail: string;
+  /** What the small popup lists. Empty when there is nothing to add to `detail`. */
+  facts: MapFact[];
+  items: MapItem[];
+}
+
+/** `at` is a timestamp the browser formats, so it uses the reader's time zone. */
+export interface MapFact {
+  label: string;
+  value?: string;
+  at?: string;
+}
+
+export interface MapItem {
+  text: string;
+  note?: string;
+  at?: string;
+  tone: "bad" | "warn" | "ok" | "info";
 }
 
 export interface MapActivity {
@@ -47,7 +64,7 @@ export interface AppMapInput {
   windows: { title: string; starts_at: string; ends_at: string }[] | null;
   alerts: { id: string; severity: string; title: string; is_read: boolean; created_at: string }[] | null;
   unreadAlerts: number | null;
-  findings: { severity: string; source: string | null }[] | null;
+  findings: { severity: string; source: string | null; title?: string }[] | null;
   scans: { id: string; scan_status: string; scanned_at: string; findings_count: number | null }[] | null;
   deepScans: { id: string; status: string; started_at: string; findings_count: number | null }[] | null;
   expiries: { category: string; name: string; days_remaining: number | null; status: string }[] | null;
@@ -102,7 +119,7 @@ function errors(i: AppMapInput): Summary {
 
 function performance(i: AppMapInput): Summary {
   if (!i.perf) return FAILED;
-  if (i.perf.views === 0) return s("off", "No data yet", "Needs the Pulse script on your site");
+  if (i.perf.views === 0) return s("off", "No data", "Needs the Pulse script on your site");
   const views = `${plural(i.perf.views, "page load")} in 7 days`;
   const lcp = i.perf.lcp_p75;
   if (lcp == null) return s("info", plural(i.perf.views, "page load"), "In the last 7 days");
@@ -176,7 +193,7 @@ function deepScan(i: AppMapInput): Summary {
   const list = i.findings.filter((f) => f.source === "deep_scan");
   const last = i.deepScans[0];
   if (last?.status === "running") return s("info", "Running", "Results appear here when it finishes");
-  if (!last && !list.length) return s("off", "Not run yet", "Looks for exposed files and open data");
+  if (!last && !list.length) return s("off", "Not run", "Looks for exposed files and open data");
   if (last?.status === "failed" && !list.length) return s("warn", "Last scan failed", "Run it again");
   return findingsSummary(list, "Nothing found in the last scan");
 }
@@ -184,7 +201,7 @@ function deepScan(i: AppMapInput): Summary {
 function expiry(i: AppMapInput): Summary {
   if (!i.expiries) return FAILED;
   const dated = i.expiries.filter((e) => e.days_remaining != null).sort((a, b) => a.days_remaining! - b.days_remaining!);
-  if (!dated.length) return s("off", "Not checked yet", "SSL certificate and domain dates");
+  if (!dated.length) return s("off", "Unchecked", "SSL certificate and domain dates");
   const first = dated[0];
   const what = first.category === "ssl_certificate" ? "SSL certificate" : first.category === "domain" ? "Domain" : first.name;
   const days = first.days_remaining!;
@@ -204,8 +221,8 @@ function code(i: AppMapInput): Summary {
 function protection(i: AppMapInput): Summary {
   if (!i.protection) return FAILED;
   const { connected, total, attention } = i.protection;
-  if (attention.length) return s("warn", `${connected} of ${total} on`, `Check: ${attention.join(", ")}`);
-  return s(connected === total ? "ok" : "info", `${connected} of ${total} on`, connected === total ? "Every level is connected" : "Add levels to catch more");
+  if (attention.length) return s("warn", `${connected}/${total} on`, `Check: ${attention.join(", ")}`);
+  return s(connected === total ? "ok" : "info", `${connected}/${total} on`, connected === total ? "Every level is connected" : "Add levels to catch more");
 }
 
 function statusPage(i: AppMapInput): Summary {
@@ -213,9 +230,116 @@ function statusPage(i: AppMapInput): Summary {
   return i.statusPage?.is_public ? s("ok", "Public", `/status/${i.statusPage.slug}`) : s("off", "Off", "Share your uptime with users");
 }
 
+const ITEMS = 3;
+const SEVERITY_ORDER = ["critical", "high", "medium", "low"];
+const severityTone = (severity: string): MapItem["tone"] =>
+  severity === "critical" || severity === "high" ? "bad" : severity === "medium" ? "warn" : "info";
+
+function findingItems(list: { severity: string; title?: string }[]): MapItem[] {
+  const rank = (x: string) => (SEVERITY_ORDER.includes(x) ? SEVERITY_ORDER.indexOf(x) : SEVERITY_ORDER.length);
+  return [...list]
+    .sort((a, b) => rank(a.severity) - rank(b.severity))
+    .slice(0, ITEMS)
+    .map((f) => ({ text: f.title || "Issue", note: f.severity, tone: severityTone(f.severity) }));
+}
+
+/** The lines inside a branch's popup. A failed query adds nothing: the branch already says it couldn't load. */
+function details(id: BranchId, i: AppMapInput, now: number): { facts?: MapFact[]; items?: MapItem[] } {
+  switch (id) {
+    case "monitoring": {
+      if (!i.checks?.length) return {};
+      const st = calculateMonitoringStats(i.checks, "24h", now);
+      return {
+        facts: [
+          { label: "Last check", at: i.checks[0].checked_at },
+          ...(st.avgResponseTime != null ? [{ label: "Average response", value: ms(st.avgResponseTime) }] : []),
+          { label: "Failed checks, 24 h", value: `${i.checks.filter((c) => c.status === "down").length} of ${i.checks.length}` },
+        ],
+      };
+    }
+    case "health-check": {
+      const last = i.healthChecks?.[0];
+      if (!last || !i.app.health_check_enabled) return {};
+      return {
+        facts: [
+          { label: "Last check", at: last.checked_at },
+          ...(last.status_code ? [{ label: "Response code", value: String(last.status_code) }] : []),
+        ],
+      };
+    }
+    case "errors":
+      if (i.openErrors == null || i.activeKeys == null) return {};
+      return { facts: [{ label: "Open errors", value: String(i.openErrors) }, { label: "Active keys", value: String(i.activeKeys) }] };
+    case "performance":
+      if (!i.perf?.views) return {};
+      return {
+        facts: [
+          { label: "Page loads, 7 days", value: String(i.perf.views) },
+          ...(i.perf.lcp_p75 != null ? [{ label: "Main content shows in", value: ms(i.perf.lcp_p75) }] : []),
+        ],
+      };
+    case "heartbeat": {
+      const tone = { missed: "bad", late: "warn", healthy: "ok" } as Record<string, MapItem["tone"]>;
+      const order = ["missed", "late"];
+      const rank = (state: string) => (order.includes(state) ? order.indexOf(state) : order.length);
+      return {
+        items: (i.heartbeats || [])
+          .map((h) => ({ h, state: heartbeatState(h, now) as string }))
+          .sort((a, b) => rank(a.state) - rank(b.state))
+          .slice(0, ITEMS)
+          .map(({ h, state }) => ({ text: h.name, note: h.last_ping_at ? "last ping" : "no ping yet", at: h.last_ping_at ?? undefined, tone: tone[state] ?? "info" })),
+      };
+    }
+    case "login-check":
+      return {
+        items: (i.flows || []).slice(0, ITEMS).map((f) => ({
+          text: f.name,
+          note: f.last_status === "failing" ? `failed ${plural(f.consecutive_failures, "time")} in a row` : f.last_status === "ok" ? "working" : "waiting",
+          tone: f.last_status === "failing" ? (f.consecutive_failures >= 3 ? "bad" : "warn") : f.last_status === "ok" ? "ok" : "info",
+        })),
+      };
+    case "maintenance":
+      return { items: (i.windows || []).slice(0, ITEMS).map((w) => ({ text: w.title, at: w.starts_at, tone: new Date(w.starts_at).getTime() <= now ? "warn" : "info" })) };
+    case "alerts": {
+      const unread = (i.alerts || []).filter((a) => !a.is_read);
+      const list = unread.length ? unread : i.alerts || [];
+      return { items: list.slice(0, ITEMS).map((a) => ({ text: a.title, at: a.created_at, tone: severityTone(a.severity) })) };
+    }
+    case "security":
+      return {
+        facts: i.scans?.[0] ? [{ label: "Last scan", at: i.scans[0].scanned_at }] : [],
+        items: findingItems((i.findings || []).filter((f) => f.source !== "deep_scan")),
+      };
+    case "deep-scan":
+      return {
+        facts: i.deepScans?.[0] ? [{ label: "Last scan", at: i.deepScans[0].started_at }] : [],
+        items: findingItems((i.findings || []).filter((f) => f.source === "deep_scan")),
+      };
+    case "expiry":
+      return {
+        items: (i.expiries || [])
+          .filter((e) => e.days_remaining != null)
+          .sort((a, b) => a.days_remaining! - b.days_remaining!)
+          .slice(0, ITEMS)
+          .map((e) => ({
+            text: e.category === "ssl_certificate" ? "SSL certificate" : e.category === "domain" ? "Domain" : e.name,
+            note: e.days_remaining! < 0 ? "expired" : `${plural(e.days_remaining!, "day")} left`,
+            tone: e.days_remaining! <= 7 ? "bad" : e.days_remaining! <= 30 ? "warn" : "ok",
+          })),
+      };
+    case "code":
+      return i.repoLinked && i.repo?.last_run_conclusion ? { facts: [{ label: "Last build", value: i.repo.last_run_conclusion.replace(/_/g, " ") }] } : {};
+    default:
+      return {}; // protection and status page: value and detail already say it all
+  }
+}
+
 export function buildBranches(i: AppMapInput): MapBranch[] {
   const now = i.nowMs ?? Date.now();
-  const b = (id: BranchId, label: string, side: "left" | "right", sum: Summary): MapBranch => ({ id, label, side, ...sum });
+  const b = (id: BranchId, label: string, side: "left" | "right", sum: Summary): MapBranch => {
+    const more = sum.state === "unknown" ? {} : details(id, i, now);
+    return { id, label, side, ...sum, facts: more.facts ?? [], items: more.items ?? [] };
+  };
   return [
     b("monitoring", "Monitoring", "left", monitoring(i, now)),
     b("health-check", "Backend & database", "left", healthCheck(i)),

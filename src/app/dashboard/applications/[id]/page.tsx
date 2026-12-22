@@ -7,7 +7,7 @@ import { ArrowLeft, Power, RefreshCw, Trash2 } from "lucide-react";
 import { deleteApplication, updateApplication } from "@/app/actions/applications";
 import { getAppMap, type AppMapData } from "@/app/actions/app-map";
 import { probeApplicationNow } from "@/app/actions/monitoring";
-import { AppMap, AppMapSkeleton, type PanelId } from "@/components/app-map/app-map";
+import { AppMap, AppMapSkeleton, MapFilterToggle, type MapFilter, type PanelId } from "@/components/app-map/app-map";
 import { BranchPanel } from "@/components/app-map/branch-panel";
 import { Button } from "@/components/ui/button";
 
@@ -20,6 +20,7 @@ export default function ApplicationDetailsPage() {
   const [data, setData] = React.useState<AppMapData | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState<"probe" | "toggle" | "delete" | null>(null);
+  const [filter, setFilter] = React.useState<MapFilter>("all");
   const [message, setMessage] = React.useState<string | null>(null);
 
   const load = React.useCallback(async () => {
@@ -79,12 +80,21 @@ export default function ApplicationDetailsPage() {
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <Link href="/dashboard/applications" className="inline-flex items-center gap-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground">
-          <ArrowLeft className="h-3.5 w-3.5" /> My Applications
-        </Link>
+        <div className="flex min-w-0 items-center gap-3">
+          <Link href="/dashboard/applications" aria-label="Back to My Applications" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground transition-opacity hover:opacity-85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">
+            <ArrowLeft className="h-4 w-4" />
+          </Link>
+          {data && (
+            <div className="min-w-0">
+              <h1 className="truncate text-lg font-medium leading-tight text-foreground">{data.app.name}</h1>
+              <a href={data.app.url} target="_blank" rel="noopener noreferrer" className="block truncate font-mono text-xs text-muted-foreground hover:text-foreground">
+                {data.app.url.replace(/^https?:\/\//, "").replace(/\/$/, "")}
+              </a>
+            </div>
+          )}
+        </div>
         {data && (
           <div className="flex flex-wrap items-center gap-2">
-            <p role="status" className="mr-1 text-xs text-muted-foreground">{message}</p>
             <Button size="sm" variant="outline" onClick={probe} disabled={busy !== null} className="gap-1.5">
               <RefreshCw className={`h-3.5 w-3.5 ${busy === "probe" ? "animate-spin" : ""}`} /> {busy === "probe" ? "Checking..." : "Check now"}
             </Button>
@@ -94,12 +104,14 @@ export default function ApplicationDetailsPage() {
             <Button size="sm" variant="ghost" onClick={remove} disabled={busy !== null} className="gap-1.5 text-rose-600 hover:text-rose-600 dark:text-rose-400 dark:hover:text-rose-400">
               <Trash2 className="h-3.5 w-3.5" /> Delete
             </Button>
+            <MapFilterToggle value={filter} onChange={setFilter} />
           </div>
         )}
       </div>
+      <p role="status" className="text-xs text-muted-foreground empty:hidden">{message}</p>
 
       {data ? (
-        <AppMap data={data} onOpen={show} />
+        <AppMap data={data} filter={filter} onOpen={show} />
       ) : error ? (
         <div className="rounded-lg border border-border/60 bg-card p-6 text-sm">
           <p className="text-foreground">{error}</p>

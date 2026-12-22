@@ -83,7 +83,14 @@ const broken = buildBranches({
   unreadAlerts: null, findings: null, scans: null, deepScans: null, expiries: null, repoLinked: null, protection: null, statusPage: undefined,
 });
 check("failed queries say so on every branch", broken.every((b) => b.state === "unknown"), broken.filter((b) => b.state !== "unknown"));
+check("failed queries add no popup details", broken.every((b) => !b.facts.length && !b.items.length));
 check("and in the headline", headline(broken).text === "Some checks couldn't load", headline(broken));
+
+const popup = get("security", { findings: ["low", "critical", "medium", "high"].map((severity) => ({ severity, source: null, title: severity })) });
+check("popup: worst three findings first", popup.items.map((x) => x.text).join() === "critical,high,medium", popup.items);
+const alertsPopup = get("alerts", { unreadAlerts: 1, alerts: [{ id: "1", severity: "low", title: "Read", is_read: true, created_at: ago(1) }, { id: "2", severity: "high", title: "Unread", is_read: false, created_at: ago(2) }] });
+check("popup: unread alerts only, if there are any", alertsPopup.items.map((x) => x.text).join() === "Unread", alertsPopup.items);
+check("popup: failed checks counted", get("monitoring", { checks: [good.checks[0], { status: "down", response_time: null, checked_at: ago(10) }] }).facts.some((x) => x.value === "1 of 2"));
 
 const activity = buildActivity({ ...good, alerts: [{ id: "1", severity: "high", title: "Newest", is_read: false, created_at: ago(1) }] });
 check("activity newest first", activity.map((a) => a.branch).join() === "alerts,security,deep-scan", activity);
