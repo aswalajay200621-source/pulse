@@ -18,10 +18,10 @@ import { PerformanceTab } from "@/components/code-health/performance-tab";
 import { ProtectionLevelsView } from "@/components/code-health/protection-levels-view";
 import { StatusPageTab } from "@/components/code-health/status-page-tab";
 import { DeepScanTab } from "@/components/security/deep-scan-tab";
-import { LatencyAreaChart } from "@/components/shared/simple-charts";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { STATE_TEXT, type PanelId } from "./app-map";
+import { ResponseChart, formatMs, formatTime } from "./response-chart";
 
 const SEVERITY: Record<string, string> = {
   critical: "bg-rose-500/10 text-rose-600 dark:text-rose-400",
@@ -46,23 +46,66 @@ function Empty({ children }: { children: React.ReactNode }) {
   return <p className="rounded-lg border border-border/60 bg-card p-4 text-sm text-muted-foreground">{children}</p>;
 }
 
+function Stat({ label, value, note, bad }: { label: string; value: string; note: string; bad?: boolean }) {
+  return (
+    <div className="rounded-lg border border-border/60 bg-card p-4">
+      <dt className="text-xs text-muted-foreground">{label}</dt>
+      <dd className={cn("mt-1 text-2xl font-semibold tracking-tight", bad ? "text-rose-600 dark:text-rose-400" : "text-foreground")}>{value}</dd>
+      <dd className="mt-1 text-xs text-muted-foreground">{note}</dd>
+    </div>
+  );
+}
+
 function MonitoringPanel({ data }: { data: AppMapData }) {
-  const ok = data.responseTimes.filter((r) => r.ms != null) as { at: string; ms: number }[];
-  const failed = data.responseTimes.filter((r) => r.ms == null).length;
+  const checks = data.responseTimes;
+  const ok = checks.filter((r) => r.ms != null) as { at: string; ms: number }[];
+  const failed = checks.length - ok.length;
+  const history = <MoreLink href="/dashboard/monitoring">7 and 30 day history, and past incidents</MoreLink>;
+  if (!checks.length) return <div className="space-y-4"><Empty>No checks in the last 24 hours.</Empty>{history}</div>;
+
+  const sorted = ok.map((r) => r.ms).sort((a, b) => a - b);
+  // The middle value: a few slow checks don't change what visitors usually get
+  const usual = sorted[Math.floor(sorted.length / 2)];
+  const slowest = ok.length ? ok.reduce((a, b) => (b.ms > a.ms ? b : a)) : null;
+  const last = checks[checks.length - 1];
   return (
     <div className="space-y-4">
-      {ok.length ? (
-        <div className="rounded-lg border border-border/60 bg-card p-4 text-primary">
-          <p className="mb-3 text-sm font-semibold text-foreground">Response time, last 24 hours</p>
-          <LatencyAreaChart data={ok.map((r) => ({ time: new Date(r.at).toLocaleTimeString(), value: r.ms }))} />
-          <p className="mt-3 text-xs text-muted-foreground">
-            {data.responseTimes.length} checks, {failed} failed. Fastest {Math.min(...ok.map((r) => r.ms))} ms, slowest {Math.max(...ok.map((r) => r.ms))} ms.
-          </p>
-        </div>
-      ) : (
-        <Empty>No successful checks in the last 24 hours.</Empty>
+      <p className="text-sm text-muted-foreground">
+        Last 24 hours. Latest check at {formatTime(last.at)}: <span className={cn("font-medium", last.ms == null ? "text-rose-600 dark:text-rose-400" : "text-foreground")}>{last.ms == null ? "failed" : `answered in ${formatMs(last.ms)}`}</span>
+      </p>
+      <dl className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        <Stat label="Uptime" value={`${Number(((ok.length / checks.length) * 100).toFixed(2))}%`} note={`${ok.length} of ${checks.length} checks passed`} />
+        <Stat label="Failed checks" value={String(failed)} note={failed ? (slowest ? "Red marks on the chart" : "Your site never answered") : "Every check got an answer"} bad={failed > 0} />
+        <Stat label="Usual response" value={slowest ? formatMs(usual) : "None"} note={slowest ? "Half of checks were this fast or faster" : "No check got an answer"} />
+        <Stat label="Slowest response" value={slowest ? formatMs(slowest.ms) : "None"} note={slowest ? `At ${formatTime(slowest.at)}` : "No check got an answer"} />
+      </dl>
+      {slowest && (
+        <section aria-labelledby="response-title" className="rounded-lg border border-border/60 bg-card p-4">
+          <h3 id="response-title" className="text-sm font-semibold text-foreground">Response time</h3>
+          <p className="mb-5 mt-0.5 text-xs text-muted-foreground">Lower is faster. Point at the chart to see any check.</p>
+          <ResponseChart points={checks} />
+        </section>
       )}
-      <MoreLink href="/dashboard/monitoring">7 and 30 day history, and past incidents</MoreLink>
+      <details className="rounded-lg border border-border/60 bg-card">
+        <summary className="cursor-pointer rounded-lg px-4 py-3 text-sm font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Every check ({checks.length})</summary>
+        <div className="max-h-80 overflow-y-auto border-t border-border/60">
+          <table className="w-full text-sm">
+            <thead className="sticky top-0 bg-card text-left text-xs text-muted-foreground">
+              <tr><th className="px-4 py-2 font-medium">Time</th><th className="px-4 py-2 font-medium">Result</th><th className="px-4 py-2 text-right font-medium">Response</th></tr>
+            </thead>
+            <tbody className="divide-y divide-border/60">
+              {[...checks].reverse().map((c) => (
+                <tr key={c.at}>
+                  <td className="px-4 py-2 text-muted-foreground">{new Date(c.at).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" })}</td>
+                  <td className={cn("px-4 py-2", c.ms == null ? "font-medium text-rose-600 dark:text-rose-400" : "text-foreground")}>{c.ms == null ? "Failed" : "Answered"}</td>
+                  <td className="px-4 py-2 text-right tabular-nums text-foreground">{c.ms == null ? "No answer" : formatMs(c.ms)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </details>
+      {history}
     </div>
   );
 }
