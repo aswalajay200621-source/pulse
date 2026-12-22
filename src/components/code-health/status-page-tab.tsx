@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -10,7 +9,7 @@ import {
   rotateStatusPageSlug,
   type StatusPageSettings,
 } from "@/app/actions/status-page";
-import { Globe, RefreshCw, ExternalLink, Copy, CheckCircle2, AlertCircle } from "lucide-react";
+import { CheckField, Code, CopyLine, Field, Fold, List, Note, Panel, Section } from "@/components/shared/panel";
 
 interface Props {
   applicationId: string;
@@ -27,7 +26,6 @@ export function StatusPageTab({ applicationId, applicationName }: Props) {
   const [rotating, setRotating] = React.useState(false);
   const [successMsg, setSuccessMsg] = React.useState<string | null>(null);
   const [errorMsg, setErrorMsg] = React.useState<string | null>(null);
-  const [copied, setCopied] = React.useState<string | null>(null);
 
   React.useEffect(() => {
     getStatusPageSettings(applicationId).then((res) => {
@@ -54,7 +52,7 @@ export function StatusPageTab({ applicationId, applicationName }: Props) {
       setErrorMsg("We couldn't save your settings. Please try again.");
     } else if (res.data) {
       setSettings(res.data);
-      setSuccessMsg("Status page settings saved.");
+      setSuccessMsg("Saved.");
     }
     setSaving(false);
   };
@@ -74,127 +72,50 @@ export function StatusPageTab({ applicationId, applicationName }: Props) {
     setRotating(false);
   };
 
-  const copyText = (label: string, text: string) => {
-    navigator.clipboard.writeText(text).catch(() => {});
-    setCopied(label);
-    setTimeout(() => setCopied(null), 2000);
-  };
+  if (loading) return <Note>Loading...</Note>;
 
-  if (loading) {
-    return <div className="p-4 text-xs text-muted-foreground">Loading status page settings...</div>;
-  }
-
-  const baseUrl = typeof window !== "undefined" ? window.location.origin : "";
-  const statusUrl = settings ? `${baseUrl}/status/${settings.slug}` : "";
-  const badgeUrl = settings ? `${baseUrl}/badge/${settings.slug}.svg` : "";
-  const markdownSnippet = settings ? `[![Status](${badgeUrl})](${statusUrl})` : "";
-  const htmlSnippet = settings ? `<a href="${statusUrl}"><img src="${badgeUrl}" alt="Service Status" /></a>` : "";
+  const base = window.location.origin;
+  const statusUrl = settings ? `${base}/status/${settings.slug}` : "";
+  const badgeUrl = settings ? `${base}/badge/${settings.slug}.svg` : "";
+  const isPublic = Boolean(settings?.is_public);
 
   return (
-    <div className="space-y-4">
-      <Card className="border-border/60">
-        <CardHeader className="pb-3">
-          <CardTitle className="text-sm font-semibold flex items-center gap-2">
-            <Globe className="h-4 w-4 text-muted-foreground" />
-            Public status page
-          </CardTitle>
-          <CardDescription className="text-xs">
-            A page you can share so people can see if your app is working. It shows only that and past outages, never security issues, errors or private addresses.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <label className="flex items-center gap-2 text-xs font-medium cursor-pointer">
-            <input
-              type="checkbox"
-              checked={enabled}
-              onChange={(e) => setEnabled(e.target.checked)}
-              className="rounded border-border"
-            />
-            <span>Enable public status page</span>
-          </label>
-
-          <div>
-            <label className="block text-xs font-medium mb-1">Display Title</label>
-            <Input
-              value={displayTitle}
-              onChange={(e) => setDisplayTitle(e.target.value)}
-              maxLength={80}
-              placeholder={applicationName}
-            />
-          </div>
-
-          <label className="flex items-center gap-2 text-xs text-muted-foreground cursor-pointer">
-            <input
-              type="checkbox"
-              checked={allowIndexing}
-              onChange={(e) => setAllowIndexing(e.target.checked)}
-              className="rounded border-border"
-            />
-            <span>Let people find this page on Google (off unless you turn it on)</span>
-          </label>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <Button size="sm" onClick={handleSave} disabled={saving}>
-              {saving ? "Saving..." : "Save Settings"}
-            </Button>
-            {settings && (
-              <Button size="sm" variant="outline" onClick={handleRotate} disabled={rotating} className="gap-1.5">
-                <RefreshCw className={`h-3.5 w-3.5 ${rotating ? "animate-spin" : ""}`} />
-                Make a new link
-              </Button>
-            )}
-          </div>
-
-          {errorMsg && (
-            <p className="text-xs text-red-600 dark:text-red-400 flex items-center gap-1">
-              <AlertCircle className="h-3.5 w-3.5 shrink-0" /> {errorMsg}
-            </p>
-          )}
-          {successMsg && (
-            <p className="text-xs text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
-              <CheckCircle2 className="h-3.5 w-3.5 shrink-0" /> {successMsg}
-            </p>
-          )}
-        </CardContent>
-      </Card>
-
-      {settings && settings.is_public && (
-        <Card className="border-border/60">
-          <CardHeader className="pb-3">
-            <CardTitle className="text-sm font-semibold">Shareable Link &amp; Badge</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3 text-xs">
-            <div className="flex items-center gap-2">
-              <code className="flex-1 rounded bg-muted px-3 py-2 font-mono truncate">{statusUrl}</code>
-              <a href={statusUrl} target="_blank" rel="noopener noreferrer">
-                <Button size="sm" variant="outline" className="gap-1">
-                  Open <ExternalLink className="h-3 w-3" />
-                </Button>
-              </a>
-            </div>
-
-            <div className="space-y-1">
-              <div className="flex items-center justify-between">
-                <span className="font-medium">Badge for GitHub (Markdown)</span>
-                <Button size="sm" variant="ghost" className="h-6 text-xs" onClick={() => copyText("md", markdownSnippet)}>
-                  <Copy className="h-3 w-3 mr-1" /> {copied === "md" ? "Copied" : "Copy"}
-                </Button>
-              </div>
-              <pre className="rounded bg-muted/50 p-2 font-mono text-[10px] overflow-x-auto">{markdownSnippet}</pre>
-            </div>
-
-            <div className="space-y-1">
-              <div className="flex items-center justify-between">
-                <span className="font-medium">Badge for your website (HTML)</span>
-                <Button size="sm" variant="ghost" className="h-6 text-xs" onClick={() => copyText("html", htmlSnippet)}>
-                  <Copy className="h-3 w-3 mr-1" /> {copied === "html" ? "Copied" : "Copy"}
-                </Button>
-              </div>
-              <pre className="rounded bg-muted/50 p-2 font-mono text-[10px] overflow-x-auto">{htmlSnippet}</pre>
-            </div>
-          </CardContent>
-        </Card>
+    <Panel>
+      {isPublic && (
+        <Section title="Your page" hint="Share this link so people can see if your app is working.">
+          <CopyLine text={statusUrl}>
+            <Button size="sm" onClick={() => window.open(statusUrl, "_blank", "noopener,noreferrer")}>Open</Button>
+          </CopyLine>
+        </Section>
       )}
-    </div>
+
+      <Section title="Settings" hint="The page shows only whether your app works and past outages. It never shows security issues, errors or private addresses.">
+        <CheckField checked={enabled} onChange={setEnabled}>Let anyone with the link see this page</CheckField>
+        <CheckField checked={allowIndexing} onChange={setAllowIndexing}>Let people find it on Google</CheckField>
+        <Field label="Page title">
+          <Input value={displayTitle} onChange={(e) => setDisplayTitle(e.target.value)} maxLength={80} placeholder={applicationName} />
+        </Field>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button size="sm" onClick={handleSave} disabled={saving}>{saving ? "Saving..." : "Save"}</Button>
+          {errorMsg && <Note tone="bad">{errorMsg}</Note>}
+          {successMsg && <Note tone="ok">{successMsg}</Note>}
+        </div>
+      </Section>
+
+      {settings && (
+        <List>
+          {isPublic && (
+            <Fold title="Add a status badge" note="A small live label for your website or GitHub">
+              <Code title="For your website" code={`<a href="${statusUrl}"><img src="${badgeUrl}" alt="Service Status" /></a>`} />
+              <Code title="For GitHub" code={`[![Status](${badgeUrl})](${statusUrl})`} />
+            </Fold>
+          )}
+          <Fold title="Replace the link" note="If you shared it with someone by mistake">
+            <Note>The old link and badge will stop working.</Note>
+            <Button size="sm" variant="outline" onClick={handleRotate} disabled={rotating}>{rotating ? "Working..." : "Make a new link"}</Button>
+          </Fold>
+        </List>
+      )}
+    </Panel>
   );
 }

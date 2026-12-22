@@ -1,8 +1,10 @@
 "use client";
 
 import * as React from "react";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import Link from "next/link";
 import { getPerformanceSummary, type PerfSummary } from "@/app/actions/performance";
+import { Fold, List, Note, Panel, Row, Section, type Tone } from "@/components/shared/panel";
+import { cn } from "@/lib/utils";
 import { rate, type Rating, THRESHOLDS } from "@/lib/perf/normalize";
 
 const RANGES = [1, 7, 30] as const;
@@ -12,6 +14,7 @@ const ratingCls: Record<Rating, string> = {
   "needs-improvement": "text-amber-600 dark:text-amber-400",
   poor: "text-red-600 dark:text-red-400",
 };
+const ratingTone: Record<Rating, Tone> = { good: "ok", "needs-improvement": "warn", poor: "bad" };
 const ratingLabel: Record<Rating, string> = { good: "Good", "needs-improvement": "Needs work", poor: "Slow" };
 
 function fmtMs(v: number | null): string {
@@ -62,148 +65,102 @@ export function PerformanceTab({ applicationId }: { applicationId: string }) {
   const slowPages = data ? [...data.pages].sort((a, b) => (b.lcp_p75 ?? b.load_p75 ?? 0) - (a.lcp_p75 ?? a.load_p75 ?? 0)) : [];
   const slowApis = data ? [...data.apis].sort((a, b) => (b.p75_ms ?? 0) - (a.p75_ms ?? 0)) : [];
 
-  return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h2 className="text-base font-semibold">Performance</h2>
-          <p className="text-xs text-muted-foreground">
-            Real page speed from your visitors (3 out of 4 visits are this fast or faster).
-          </p>
-        </div>
-        <div className="flex gap-1">
-          {RANGES.map((r) => (
-            <button
-              key={r}
-              onClick={() => setDays(r)}
-              className={`px-2.5 py-1 rounded-md text-xs font-medium ${days === r ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground border border-border/60"}`}
-            >
-              {r === 1 ? "24h" : `${r}d`}
-            </button>
-          ))}
-        </div>
-      </div>
+  const th = "py-2.5 pl-3 text-right font-medium first:pl-0 first:text-left";
+  const td = "py-2.5 pl-3 text-right tabular-nums";
 
-      {error && <p className="text-sm text-red-600 dark:text-red-400">{error}</p>}
-      {loading && !data && <p className="text-sm text-muted-foreground">Loading…</p>}
+  return (
+    <Panel>
+      {error && <Note tone="bad">{error}</Note>}
+      {loading && !data && <Note>Loading...</Note>}
 
       {empty && (
-        <Card>
-          <CardContent className="p-4 text-sm space-y-2">
-            <p className="font-semibold">No performance data yet</p>
-            <p className="text-xs text-muted-foreground">
-              Performance is collected automatically by the Pulse browser script (set it up in the Errors tab, under
-              Setup &amp; Keys). If it&apos;s already installed, data shows up after visitors open and leave a page.
-              Nothing else to add.
-            </p>
-            <p className="text-xs text-muted-foreground">
-              To turn it off, add <code className="font-mono">&amp;perf=0</code> to the script address.
-            </p>
-          </CardContent>
-        </Card>
+        <Section title="No data yet" hint="Pulse measures speed with its small script on your site. If the script is already there, results appear after people visit a page and leave it.">
+          <Link href={`/dashboard/applications/${applicationId}?tab=errors`} className="inline-flex h-8 items-center rounded-md border border-border px-3 text-[13px] font-medium text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            Set up the script
+          </Link>
+        </Section>
       )}
 
       {data && !empty && (
         <>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {CARDS.map((c) => {
-              const v = data.overview[c.key];
-              const r = rate(c.metric, v);
-              return (
-                <Card key={c.key}>
-                  <CardContent className="p-4 space-y-1">
-                    <p className="text-xs text-muted-foreground">{c.title}</p>
-                    <p className="text-2xl font-bold"><Value metric={c.metric} value={v} /></p>
-                    <p className="text-[11px] text-muted-foreground">
-                      {r ? <span className={ratingCls[r]}>{ratingLabel[r]} · </span> : null}
-                      {c.help}
-                    </p>
-                  </CardContent>
-                </Card>
-              );
-            })}
-          </div>
-          <p className="text-[11px] text-muted-foreground">{data.overview.views.toLocaleString()} page {data.overview.views === 1 ? "load" : "loads"} measured.</p>
+          <Section
+            title="How fast your pages are"
+            hint={`From ${data.overview.views.toLocaleString()} real ${data.overview.views === 1 ? "visit" : "visits"}. 3 out of 4 visits are this fast or faster.`}
+            action={
+              <div role="group" aria-label="Period" className="inline-flex rounded-md border border-border p-0.5">
+                {RANGES.map((r) => (
+                  <button key={r} type="button" aria-pressed={days === r} onClick={() => setDays(r)} className={cn("rounded px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", days === r ? "bg-accent text-foreground" : "text-muted-foreground hover:text-foreground")}>
+                    {r === 1 ? "24 hours" : `${r} days`}
+                  </button>
+                ))}
+              </div>
+            }
+          >
+            <List>
+              {CARDS.map((c) => {
+                const v = data.overview[c.key];
+                const r = rate(c.metric, v);
+                return (
+                  <Row key={c.key} tone={r ? ratingTone[r] : "off"} title={c.title} note={c.help} value={<>{r && <span className="mr-2">{ratingLabel[r]}</span>}<span className="font-medium text-foreground">{c.metric === "cls" ? fmtCls(v) : fmtMs(v)}</span></>} />
+                );
+              })}
+            </List>
+          </Section>
 
-          <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-sm">Slowest pages</CardTitle>
-              <CardDescription className="text-xs">Slowest first. Pages of the same kind are counted together as :id.</CardDescription>
-            </CardHeader>
-            <CardContent className="overflow-x-auto">
+          <List>
+            <Fold title="Slowest pages" note="Similar pages are counted together" value={slowPages.length}>
               {slowPages.length === 0 ? (
-                <p className="text-xs text-muted-foreground">No page loads in this period.</p>
+                <Note>No visits in this period.</Note>
               ) : (
-                <table className="w-full text-xs">
-                  <thead className="text-muted-foreground">
-                    <tr className="text-left">
-                      <th className="py-1.5 pr-3 font-medium">Page</th>
-                      <th className="py-1.5 pr-3 font-medium text-right">Loads</th>
-                      <th className="py-1.5 pr-3 font-medium text-right">Main content</th>
-                      <th className="py-1.5 pr-3 font-medium text-right">Clicks</th>
-                      <th className="py-1.5 pr-3 font-medium text-right">Jumping</th>
-                      <th className="py-1.5 pr-3 font-medium text-right">Server</th>
-                      <th className="py-1.5 font-medium text-right">Load</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {slowPages.slice(0, 25).map((p) => (
-                      <tr key={p.route} className="border-t border-border/40">
-                        <td className="py-1.5 pr-3 font-mono break-all">{p.route}</td>
-                        <td className="py-1.5 pr-3 text-right">{p.views}</td>
-                        <td className="py-1.5 pr-3 text-right"><Value metric="lcp" value={p.lcp_p75} /></td>
-                        <td className="py-1.5 pr-3 text-right"><Value metric="inp" value={p.inp_p75} /></td>
-                        <td className="py-1.5 pr-3 text-right"><Value metric="cls" value={p.cls_p75} /></td>
-                        <td className="py-1.5 pr-3 text-right"><Value metric="ttfb" value={p.ttfb_p75} /></td>
-                        <td className="py-1.5 text-right"><Value metric="load" value={p.load_p75} /></td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                <div className="panel-scroll overflow-x-auto">
+                  <table className="w-full text-xs">
+                    <thead className="text-muted-foreground">
+                      <tr><th className={th}>Page</th><th className={th}>Visits</th><th className={th}>Main content</th><th className={th}>Clicks</th><th className={th}>Jumping</th><th className={th}>Server</th><th className={th}>Full load</th></tr>
+                    </thead>
+                    <tbody className="divide-y divide-border/60">
+                      {slowPages.slice(0, 25).map((p) => (
+                        <tr key={p.route}>
+                          <td className="min-w-32 break-all py-2.5 text-foreground">{p.route}</td>
+                          <td className={td}>{p.views}</td>
+                          <td className={td}><Value metric="lcp" value={p.lcp_p75} /></td>
+                          <td className={td}><Value metric="inp" value={p.inp_p75} /></td>
+                          <td className={td}><Value metric="cls" value={p.cls_p75} /></td>
+                          <td className={td}><Value metric="ttfb" value={p.ttfb_p75} /></td>
+                          <td className={td}><Value metric="load" value={p.load_p75} /></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               )}
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-sm">Slowest requests behind the scenes</CardTitle>
-              <CardDescription className="text-xs">What your pages ask your server for, timed in the visitor&apos;s browser.</CardDescription>
-            </CardHeader>
-            <CardContent className="overflow-x-auto">
+            </Fold>
+            <Fold title="Slowest requests" note="What your pages ask your server for" value={slowApis.length}>
               {slowApis.length === 0 ? (
-                <p className="text-xs text-muted-foreground">No requests in this period.</p>
+                <Note>No requests in this period.</Note>
               ) : (
-                <table className="w-full text-xs">
-                  <thead className="text-muted-foreground">
-                    <tr className="text-left">
-                      <th className="py-1.5 pr-3 font-medium">Address</th>
-                      <th className="py-1.5 pr-3 font-medium text-right">Calls</th>
-                      <th className="py-1.5 pr-3 font-medium text-right">Usual</th>
-                      <th className="py-1.5 pr-3 font-medium text-right">Slowest visits</th>
-                      <th className="py-1.5 font-medium text-right">Failed</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {slowApis.slice(0, 25).map((a) => (
-                      <tr key={a.method + a.endpoint} className="border-t border-border/40">
-                        <td className="py-1.5 pr-3 font-mono break-all">
-                          <span className="text-muted-foreground">{a.method}</span> {a.endpoint}
-                        </td>
-                        <td className="py-1.5 pr-3 text-right">{a.calls}</td>
-                        <td className="py-1.5 pr-3 text-right"><Value metric="api" value={a.p75_ms} /></td>
-                        <td className="py-1.5 pr-3 text-right"><Value metric="api" value={a.p95_ms} /></td>
-                        <td className={`py-1.5 text-right ${(a.error_rate ?? 0) > 0.05 ? "text-red-600 dark:text-red-400" : ""}`}>
-                          {a.error_rate == null ? "–" : `${Math.round(a.error_rate * 100)}%`}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                <div className="panel-scroll overflow-x-auto">
+                  <table className="w-full text-xs">
+                    <thead className="text-muted-foreground">
+                      <tr><th className={th}>Address</th><th className={th}>Times</th><th className={th}>Usual</th><th className={th}>Slowest visits</th><th className={th}>Failed</th></tr>
+                    </thead>
+                    <tbody className="divide-y divide-border/60">
+                      {slowApis.slice(0, 25).map((a) => (
+                        <tr key={a.method + a.endpoint}>
+                          <td className="min-w-32 break-all py-2.5 text-foreground"><span className="text-muted-foreground">{a.method}</span> {a.endpoint}</td>
+                          <td className={td}>{a.calls}</td>
+                          <td className={td}><Value metric="api" value={a.p75_ms} /></td>
+                          <td className={td}><Value metric="api" value={a.p95_ms} /></td>
+                          <td className={cn(td, (a.error_rate ?? 0) > 0.05 && "text-rose-600 dark:text-rose-400")}>{a.error_rate == null ? "–" : `${Math.round(a.error_rate * 100)}%`}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               )}
-            </CardContent>
-          </Card>
+            </Fold>
+          </List>
         </>
       )}
-    </div>
+    </Panel>
   );
 }

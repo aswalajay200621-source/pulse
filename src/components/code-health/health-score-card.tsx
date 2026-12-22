@@ -2,116 +2,63 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
+import { ArrowRight } from "lucide-react";
 import { getApplicationHealthScore, type HealthSnapshotPoint } from "@/app/actions/health-score";
 import type { HealthScoreResult } from "@/lib/health-score";
-import { CheckCircle2, ArrowRight, TrendingUp } from "lucide-react";
+import { List, Note, Panel, Row, Section, TONE_TEXT } from "@/components/shared/panel";
+import { cn } from "@/lib/utils";
 
-interface Props {
-  applicationId: string;
-}
+const BAND = { green: "ok", yellow: "warn", red: "bad" } as const;
 
-const BAND_STYLES = {
-  green: "text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border-emerald-500/30",
-  yellow: "text-yellow-600 dark:text-yellow-400 bg-yellow-500/10 border-yellow-500/30",
-  red: "text-red-600 dark:text-red-400 bg-red-500/10 border-red-500/30",
-};
-
-function TrendSparkline({ points }: { points: HealthSnapshotPoint[] }) {
+function Trend({ points }: { points: HealthSnapshotPoint[] }) {
   if (points.length < 2) return null;
-  const width = 140;
-  const height = 36;
-  const coords = points
-    .map((p, idx) => {
-      const x = (idx / (points.length - 1)) * width;
-      const y = height - (p.score / 100) * (height - 6) - 3;
-      return `${x.toFixed(1)},${y.toFixed(1)}`;
-    })
-    .join(" ");
-
+  const width = 160;
+  const height = 40;
+  const coords = points.map((p, i) => `${((i / (points.length - 1)) * width).toFixed(1)},${(height - (p.score / 100) * (height - 6) - 3).toFixed(1)}`).join(" ");
   return (
-    <svg width={width} height={height} className="overflow-visible" aria-label="Health score trend">
-      <polyline
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        className="text-primary"
-        points={coords}
-      />
-    </svg>
+    <figure className="text-right">
+      <svg role="img" width={width} height={height} className="overflow-visible" aria-label={`The score went from ${points[0].score} to ${points[points.length - 1].score}`}>
+        <polyline fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-primary" points={coords} />
+      </svg>
+      <figcaption className="mt-1 text-xs text-muted-foreground">Over time</figcaption>
+    </figure>
   );
 }
 
-export function HealthScoreCard({ applicationId }: Props) {
-  const [data, setData] = React.useState<(HealthScoreResult & { snapshots: HealthSnapshotPoint[] }) | null>(null);
-  const [loading, setLoading] = React.useState(true);
+export function HealthScoreCard({ applicationId }: { applicationId: string }) {
+  const [data, setData] = React.useState<(HealthScoreResult & { snapshots: HealthSnapshotPoint[] }) | null | undefined>();
 
   React.useEffect(() => {
-    getApplicationHealthScore(applicationId).then((res) => {
-      if (res.data) setData(res.data);
-      setLoading(false);
-    });
+    getApplicationHealthScore(applicationId).then((res) => setData(res.data ?? null));
   }, [applicationId]);
 
-  if (loading) {
-    return (
-      <Card className="border-border/60">
-        <CardContent className="p-4 text-xs text-muted-foreground">Calculating health score...</CardContent>
-      </Card>
-    );
-  }
-
-  if (!data) return null;
+  if (data === undefined) return <Note>Loading...</Note>;
+  if (!data) return <Note tone="bad">We couldn&apos;t work out the score. Close this and try again.</Note>;
 
   return (
-    <Card className="border-border/60">
-      <CardHeader className="pb-3 flex flex-row items-center justify-between gap-4">
-        <div>
-          <CardTitle className="text-sm font-semibold">Health score</CardTitle>
-          <CardDescription className="text-xs">
-            From 0 to 100. Higher is better. It looks at whether your app works, is safe and is up to date
-          </CardDescription>
-        </div>
-        <div className="flex items-center gap-3">
-          {data.snapshots.length >= 2 && (
-            <div className="hidden sm:flex items-center gap-1.5 text-muted-foreground">
-              <TrendingUp className="h-3.5 w-3.5" />
-              <TrendSparkline points={data.snapshots} />
-            </div>
-          )}
-          <div className={`rounded-xl border px-3.5 py-1.5 text-center ${BAND_STYLES[data.band]}`}>
-            <span className="text-xl font-bold font-mono">{data.score}</span>
-            <span className="text-xs opacity-75">/100</span>
-          </div>
-        </div>
-      </CardHeader>
-      <CardContent>
-        {data.topFixes.length === 0 ? (
-          <div className="flex items-center gap-2 rounded-lg border border-emerald-500/20 bg-emerald-500/5 p-3 text-xs text-emerald-600 dark:text-emerald-400">
-            <CheckCircle2 className="h-4 w-4 shrink-0" />
-            <span>No active problems found in the checks that have run.</span>
-          </div>
-        ) : (
-          <div className="space-y-2">
-            <p className="text-xs font-semibold text-foreground">Top {data.topFixes.length} Things to Fix</p>
+    <Panel>
+      <div className="flex items-end justify-between gap-6">
+        <p>
+          <span className={cn("text-5xl font-semibold tracking-tight", TONE_TEXT[BAND[data.band]])}>{data.score}</span>
+          <span className="ml-2 text-muted-foreground">out of 100</span>
+        </p>
+        <Trend points={data.snapshots} />
+      </div>
+      {data.topFixes.length ? (
+        <Section title="Fix these first" hint="They raise the score the most.">
+          <List>
             {data.topFixes.map((fix) => (
-              <Link
-                key={fix.id}
-                href={fix.href}
-                className="flex items-center justify-between rounded-lg border border-border/60 bg-muted/20 p-2.5 text-xs hover:bg-muted/40 transition-colors"
-              >
-                <span className="font-medium text-foreground">{fix.title}</span>
-                <span className="inline-flex items-center gap-1 font-mono text-emerald-600 dark:text-emerald-400 shrink-0 ml-2">
-                  Fix this to gain +{fix.pointsRecovered}
-                  <ArrowRight className="h-3 w-3" />
-                </span>
+              <Link key={fix.id} href={fix.href} className="block rounded-sm transition-colors hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                <Row title={fix.title} value={`+${fix.pointsRecovered} points`} valueTone="ok">
+                  <ArrowRight aria-hidden className="h-4 w-4 shrink-0 text-muted-foreground" />
+                </Row>
               </Link>
             ))}
-          </div>
-        )}
-      </CardContent>
-    </Card>
+          </List>
+        </Section>
+      ) : (
+        <Note tone="ok">No problems found in the checks that have run.</Note>
+      )}
+    </Panel>
   );
 }

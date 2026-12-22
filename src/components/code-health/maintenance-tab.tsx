@@ -1,10 +1,10 @@
 "use client";
 
 import * as React from "react";
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { AlertCircle, CalendarClock, Trash2 } from "lucide-react";
+import { Field, Fold, List, Note, Panel, Row, Section, dateTime } from "@/components/shared/panel";
+import { Trash2 } from "lucide-react";
 import {
   createMaintenanceWindow,
   deleteMaintenanceWindow,
@@ -20,9 +20,9 @@ function localInput(d: Date): string {
 }
 
 const STATE = {
-  active: { label: "In progress", cls: "text-amber-600 dark:text-amber-400" },
-  upcoming: { label: "Scheduled", cls: "text-foreground" },
-  past: { label: "Finished", cls: "text-muted-foreground" },
+  active: { label: "In progress", tone: "warn" },
+  upcoming: { label: "Scheduled", tone: "ok" },
+  past: { label: "Finished", tone: "off" },
 } as const;
 
 export function MaintenanceTab({ applicationId }: { applicationId: string }) {
@@ -36,7 +36,7 @@ export function MaintenanceTab({ applicationId }: { applicationId: string }) {
   const load = React.useCallback(async () => {
     const res = await getMaintenanceWindows(applicationId).catch(() => ({ data: undefined, error: undefined }));
     setWindows(res.data ?? []);
-    if (!res.data) setError(res.error ?? "We couldn't load maintenance windows.");
+    if (!res.data) setError(res.error ?? "We couldn't load your planned maintenance.");
   }, [applicationId]);
 
   React.useEffect(() => {
@@ -76,82 +76,43 @@ export function MaintenanceTab({ applicationId }: { applicationId: string }) {
     );
   };
 
-  return (
-    <div className="space-y-4">
-      <Card className="border-border/60">
-        <CardHeader className="pb-3">
-          <CardTitle className="flex items-center gap-2 text-sm font-semibold">
-            <CalendarClock className="h-4 w-4 text-muted-foreground" /> Schedule maintenance
-          </CardTitle>
-          <CardDescription className="text-xs">
-            Pulse stops checking during this time, so planned work doesn&apos;t send alerts or count as an outage.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <form onSubmit={submit} className="grid grid-cols-1 items-end gap-3 text-xs sm:grid-cols-4">
-            <div className="sm:col-span-2">
-              <label htmlFor="mw-title" className="mb-1 block font-medium">Name (shown on your public status page)</label>
-              <Input id="mw-title" value={title} maxLength={80} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Database upgrade" />
-            </div>
-            <div>
-              <label htmlFor="mw-start" className="mb-1 block font-medium">Starts</label>
-              <Input id="mw-start" type="datetime-local" value={start} onChange={(e) => setStart(e.target.value)} />
-            </div>
-            <div>
-              <label htmlFor="mw-end" className="mb-1 block font-medium">Ends</label>
-              <Input id="mw-end" type="datetime-local" value={end} onChange={(e) => setEnd(e.target.value)} />
-            </div>
-            <div className="flex flex-wrap items-center gap-3 sm:col-span-4">
-              <Button type="submit" size="sm" disabled={busy}>{busy ? "Working…" : "Schedule"}</Button>
-              <span className="text-[11px] text-muted-foreground">Times are in your own timezone.</span>
-              {error && (
-                <span role="alert" className="flex items-center gap-1 text-red-500">
-                  <AlertCircle className="h-3.5 w-3.5" /> {error}
-                </span>
-              )}
-            </div>
-          </form>
-        </CardContent>
-      </Card>
+  const past = (windows ?? []).filter((w) => windowState(w) === "past");
+  const current = (windows ?? []).filter((w) => windowState(w) !== "past");
+  const row = (w: MaintenanceWindow) => {
+    const state = windowState(w);
+    return (
+      <Row key={w.id} tone={STATE[state].tone} title={w.title} note={`${dateTime(w.starts_at)} to ${dateTime(w.ends_at)}`} value={STATE[state].label}>
+        {state === "active" && <Button size="sm" variant="outline" disabled={busy} onClick={() => run(() => endMaintenanceWindow(w.id))}>End now</Button>}
+        <Button size="sm" variant="ghost" aria-label={`Delete ${w.title}`} disabled={busy} onClick={() => run(() => deleteMaintenanceWindow(w.id))}>
+          <Trash2 className="h-4 w-4" />
+        </Button>
+      </Row>
+    );
+  };
 
-      {windows === null ? (
-        <p className="p-4 text-xs text-muted-foreground">Loading…</p>
-      ) : windows.length === 0 ? (
-        <p className="p-4 text-xs text-muted-foreground">No maintenance scheduled.</p>
-      ) : (
-        <ul className="divide-y divide-border/60 rounded-lg border border-border/60">
-          {windows.map((w) => {
-            const state = windowState(w);
-            return (
-              <li key={w.id} className="flex flex-wrap items-center justify-between gap-3 p-3 text-xs">
-                <div className="min-w-0">
-                  <p className="truncate font-medium">{w.title}</p>
-                  <p className="text-muted-foreground">
-                    {new Date(w.starts_at).toLocaleString()} to {new Date(w.ends_at).toLocaleString()}
-                  </p>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className={STATE[state].cls}>{STATE[state].label}</span>
-                  {state === "active" && (
-                    <Button size="sm" variant="outline" disabled={busy} onClick={() => run(() => endMaintenanceWindow(w.id))}>
-                      End now
-                    </Button>
-                  )}
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    aria-label={`Delete ${w.title}`}
-                    disabled={busy}
-                    onClick={() => run(() => deleteMaintenanceWindow(w.id))}
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </Button>
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </div>
+  if (!windows) return <Note>Loading...</Note>;
+
+  return (
+    <Panel>
+      {error && <Note tone="bad">{error}</Note>}
+      <Section title={current.length ? "Planned work" : undefined} hint="Pulse stops checking during planned work, so it doesn't send alerts or count as an outage.">
+        {current.length > 0 && <List>{current.map(row)}</List>}
+      </Section>
+      <List>
+        <Fold title="Plan maintenance" defaultOpen={current.length === 0}>
+          <form onSubmit={submit} className="space-y-5">
+            <Field label="Name" hint="People see this on your public status page.">
+              <Input value={title} maxLength={80} onChange={(e) => setTitle(e.target.value)} placeholder="Database upgrade" />
+            </Field>
+            <div className="grid gap-5 sm:grid-cols-2">
+              <Field label="Starts"><Input type="datetime-local" value={start} onChange={(e) => setStart(e.target.value)} /></Field>
+              <Field label="Ends"><Input type="datetime-local" value={end} onChange={(e) => setEnd(e.target.value)} /></Field>
+            </div>
+            <Button type="submit" size="sm" disabled={busy}>{busy ? "Saving..." : "Plan it"}</Button>
+          </form>
+        </Fold>
+        {past.length > 0 && <Fold title="Finished" value={past.length}><List>{past.map(row)}</List></Fold>}
+      </List>
+    </Panel>
   );
 }

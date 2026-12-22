@@ -1,11 +1,11 @@
 "use client";
 
-import { plainMessage, severityLabel } from "@/lib/plain-words";
 import * as React from "react";
 import Link from "next/link";
-import { ArrowRight, RefreshCw, X } from "lucide-react";
+import { ArrowRight, X } from "lucide-react";
 import type { AppMapData } from "@/app/actions/app-map";
 import { markAlertRead } from "@/app/actions/alerts";
+import { scanApplicationExpiries } from "@/app/actions/expiry";
 import { triggerManualScan } from "@/app/actions/security";
 import { timeAgo } from "@/components/bounties/shared";
 import { CodeHealthCard } from "@/components/code-health/code-health-card";
@@ -19,40 +19,27 @@ import { PerformanceTab } from "@/components/code-health/performance-tab";
 import { ProtectionLevelsView } from "@/components/code-health/protection-levels-view";
 import { StatusPageTab } from "@/components/code-health/status-page-tab";
 import { DeepScanTab } from "@/components/security/deep-scan-tab";
+import { Fold, List, Note, Panel, Point, Row, Section, dateTime, severityTone, type Tone } from "@/components/shared/panel";
+import { ResponseChart, formatMs, formatTime } from "@/components/shared/response-chart";
 import { Button } from "@/components/ui/button";
+import { plainMessage, severityLabel } from "@/lib/plain-words";
 import { cn } from "@/lib/utils";
 import { STATE_TEXT, type PanelId } from "./app-map";
-import { ResponseChart, formatMs, formatTime } from "@/components/shared/response-chart";
-
-const SEVERITY: Record<string, string> = {
-  critical: "bg-rose-500/10 text-rose-600 dark:text-rose-400",
-  high: "bg-rose-500/10 text-rose-600 dark:text-rose-400",
-  medium: "bg-amber-500/10 text-amber-600 dark:text-amber-400",
-  low: "bg-muted text-muted-foreground",
-};
-
-function Severity({ level }: { level: string }) {
-  return <span className={cn("shrink-0 rounded px-1.5 py-0.5 text-[11px] font-medium ", SEVERITY[level] ?? SEVERITY.low)}>{severityLabel(level)}</span>;
-}
 
 function MoreLink({ href, children }: { href: string; children: React.ReactNode }) {
   return (
-    <Link href={href} className="inline-flex items-center gap-1 text-xs font-medium text-foreground underline-offset-4 hover:underline">
-      {children} <ArrowRight className="h-3 w-3" />
+    <Link href={href} className="inline-flex items-center gap-1.5 text-[13px] font-medium text-foreground underline-offset-4 hover:underline">
+      {children} <ArrowRight aria-hidden className="h-3.5 w-3.5" />
     </Link>
   );
 }
 
-function Empty({ children }: { children: React.ReactNode }) {
-  return <p className="rounded-lg border border-border/60 bg-card p-4 text-sm text-muted-foreground">{children}</p>;
-}
-
 function Stat({ label, value, note, bad }: { label: string; value: string; note: string; bad?: boolean }) {
   return (
-    <div className="rounded-lg border border-border/60 bg-card p-4">
-      <dt className="text-xs text-muted-foreground">{label}</dt>
+    <div>
+      <dt className="text-[13px] text-muted-foreground">{label}</dt>
       <dd className={cn("mt-1 text-2xl font-semibold tracking-tight", bad ? "text-rose-600 dark:text-rose-400" : "text-foreground")}>{value}</dd>
-      <dd className="mt-1 text-xs text-muted-foreground">{note}</dd>
+      <dd className="mt-1 text-xs leading-relaxed text-muted-foreground">{note}</dd>
     </div>
   );
 }
@@ -62,7 +49,7 @@ function MonitoringPanel({ data }: { data: AppMapData }) {
   const ok = checks.filter((r) => r.ms != null) as { at: string; ms: number }[];
   const failed = checks.length - ok.length;
   const history = <MoreLink href="/dashboard/monitoring">7 and 30 day history, and past outages</MoreLink>;
-  if (!checks.length) return <div className="space-y-4"><Empty>No checks in the last 24 hours.</Empty>{history}</div>;
+  if (!checks.length) return <Panel><Note>No checks in the last 24 hours.</Note>{history}</Panel>;
 
   const sorted = ok.map((r) => r.ms).sort((a, b) => a - b);
   // The middle value: a few slow checks don't change what visitors usually get
@@ -70,145 +57,141 @@ function MonitoringPanel({ data }: { data: AppMapData }) {
   const slowest = ok.length ? ok.reduce((a, b) => (b.ms > a.ms ? b : a)) : null;
   const last = checks[checks.length - 1];
   return (
-    <div className="space-y-4">
-      <p className="text-sm text-muted-foreground">
-        Last 24 hours. Latest check at {formatTime(last.at)}: <span className={cn("font-medium", last.ms == null ? "text-rose-600 dark:text-rose-400" : "text-foreground")}>{last.ms == null ? "failed" : `answered in ${formatMs(last.ms)}`}</span>
-      </p>
-      <dl className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Stat label="Time online" value={`${Number(((ok.length / checks.length) * 100).toFixed(2))}%`} note={`${ok.length} of ${checks.length} checks passed`} />
-        <Stat label="Failed checks" value={String(failed)} note={failed ? (slowest ? "Red marks on the chart" : "Your site never answered") : "Every check got an answer"} bad={failed > 0} />
-        <Stat label="Usual response" value={slowest ? formatMs(usual) : "None"} note={slowest ? "Half of checks were this fast or faster" : "No check got an answer"} />
-        <Stat label="Slowest response" value={slowest ? formatMs(slowest.ms) : "None"} note={slowest ? `At ${formatTime(slowest.at)}` : "No check got an answer"} />
-      </dl>
+    <Panel>
+      <Section title="Last 24 hours" hint={last.ms == null ? `The latest check, at ${formatTime(last.at)}, failed.` : `The latest check, at ${formatTime(last.at)}, was answered in ${formatMs(last.ms)}.`}>
+        <dl className="grid grid-cols-2 gap-x-6 gap-y-6 pt-2 sm:grid-cols-4">
+          <Stat label="Time online" value={`${Number(((ok.length / checks.length) * 100).toFixed(2))}%`} note={`${ok.length} of ${checks.length} checks`} />
+          <Stat label="Failed checks" value={String(failed)} note={failed ? (slowest ? "Red marks below" : "It never answered") : "None failed"} bad={failed > 0} />
+          <Stat label="Usual speed" value={slowest ? formatMs(usual) : "None"} note={slowest ? "Half were this fast" : "No answers"} />
+          <Stat label="Slowest" value={slowest ? formatMs(slowest.ms) : "None"} note={slowest ? `At ${formatTime(slowest.at)}` : "No answers"} />
+        </dl>
+      </Section>
       {slowest && (
-        <section aria-labelledby="response-title" className="rounded-lg border border-border/60 bg-card p-4">
-          <h3 id="response-title" className="text-sm font-semibold text-foreground">Response time</h3>
-          <p className="mb-5 mt-0.5 text-xs text-muted-foreground">Lower is faster. Point at the chart to see any check.</p>
-          <ResponseChart points={checks} />
-        </section>
+        <Section title="Speed" hint="Lower is faster. Point at the chart to see any check.">
+          <div className="pt-2"><ResponseChart points={checks} /></div>
+        </Section>
       )}
-      <details className="rounded-lg border border-border/60 bg-card">
-        <summary className="cursor-pointer rounded-lg px-4 py-3 text-sm font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Every check ({checks.length})</summary>
-        <div className="max-h-80 overflow-y-auto border-t border-border/60">
-          <table className="w-full text-sm">
-            <thead className="sticky top-0 bg-card text-left text-xs text-muted-foreground">
-              <tr><th className="px-4 py-2 font-medium">Time</th><th className="px-4 py-2 font-medium">Result</th><th className="px-4 py-2 text-right font-medium">Response</th></tr>
-            </thead>
-            <tbody className="divide-y divide-border/60">
-              {[...checks].reverse().map((c) => (
-                <tr key={c.at}>
-                  <td className="px-4 py-2 text-muted-foreground">{new Date(c.at).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" })}</td>
-                  <td className={cn("px-4 py-2", c.ms == null ? "font-medium text-rose-600 dark:text-rose-400" : "text-foreground")}>{c.ms == null ? "Failed" : "Answered"}</td>
-                  <td className="px-4 py-2 text-right tabular-nums text-foreground">{c.ms == null ? "No answer" : formatMs(c.ms)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </details>
+      <List>
+        <Fold title="Every check" value={checks.length}>
+          <div className="panel-scroll max-h-72 divide-y divide-border/60 overflow-y-auto pr-3">
+            {[...checks].reverse().map((c) => (
+              <Row key={c.at} title={c.ms == null ? "Failed" : "Answered"} note={dateTime(c.at)} value={c.ms == null ? "No answer" : formatMs(c.ms)} valueTone={c.ms == null ? "bad" : "off"} />
+            ))}
+          </div>
+        </Fold>
+      </List>
       {history}
-    </div>
+    </Panel>
   );
 }
 
 function AlertsPanel({ data, onChanged }: { data: AppMapData; onChanged: () => void }) {
   const [read, setRead] = React.useState<Set<string>>(new Set());
-  if (!data.alerts.length) return <Empty>No alerts for this app. If something breaks, it shows up here.</Empty>;
+  if (!data.alerts.length) return <Note>No alerts for this app. If something breaks, it shows up here.</Note>;
+
+  const isRead = (a: AppMapData["alerts"][number]) => a.is_read || read.has(a.id);
+  const markRead = async (id: string) => {
+    const res = await markAlertRead(id, true);
+    if (!res.ok) return;
+    setRead((prev) => new Set(prev).add(id));
+    onChanged();
+  };
+  const row = (a: AppMapData["alerts"][number]) => (
+    <Fold key={a.id} tone={isRead(a) ? "off" : severityTone(a.severity)} title={plainMessage(a.title)} note={timeAgo(a.created_at)} value={severityLabel(a.severity)}>
+      {a.description && <Note>{plainMessage(a.description)}</Note>}
+      <p className="text-[13px] text-muted-foreground">{dateTime(a.created_at)}</p>
+      {!isRead(a) && <Button size="sm" variant="outline" onClick={() => markRead(a.id)}>Mark as read</Button>}
+    </Fold>
+  );
+  const unread = data.alerts.filter((a) => !isRead(a));
+  const older = data.alerts.filter(isRead);
   return (
-    <div className="space-y-4">
-      <ul className="divide-y divide-border/60 rounded-lg border border-border/60 bg-card">
-        {data.alerts.map((a) => {
-          const isRead = a.is_read || read.has(a.id);
-          return (
-            <li key={a.id} className={cn("flex items-start gap-3 p-3", isRead && "opacity-60")}>
-              <Severity level={a.severity} />
-              <div className="min-w-0 flex-1">
-                <p className="text-sm font-medium text-foreground">{plainMessage(a.title)}</p>
-                <p className="mt-0.5 break-words text-xs text-muted-foreground">{plainMessage(a.description || "")}</p>
-                <p className="mt-1 text-xs text-muted-foreground">{timeAgo(a.created_at)}</p>
-              </div>
-              {!isRead && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={async () => {
-                    const res = await markAlertRead(a.id, true);
-                    if (!res.ok) return;
-                    setRead((prev) => new Set(prev).add(a.id));
-                    onChanged();
-                  }}
-                >
-                  Mark read
-                </Button>
-              )}
-            </li>
-          );
-        })}
-      </ul>
+    <Panel>
+      {unread.length > 0 ? <List>{unread.map(row)}</List> : <Note>You have read every alert.</Note>}
+      {older.length > 0 && <List><Fold title="Already read" value={older.length}><List>{older.map(row)}</List></Fold></List>}
       <MoreLink href="/dashboard/alerts">All alerts</MoreLink>
-    </div>
+    </Panel>
   );
 }
 
 function SecurityPanel({ data, onChanged }: { data: AppMapData; onChanged: () => void }) {
   const [running, setRunning] = React.useState(false);
-  const [message, setMessage] = React.useState<string | null>(null);
+  const [message, setMessage] = React.useState<{ tone: Tone; text: string } | null>(null);
   const scan = async () => {
     setRunning(true);
     setMessage(null);
     const res = await triggerManualScan(data.app.id);
-    setMessage(res.error || "Scan finished.");
+    setMessage(res.error ? { tone: "bad", text: res.error } : { tone: "ok", text: "Scan finished." });
     setRunning(false);
     onChanged();
   };
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <Button size="sm" onClick={scan} disabled={running} className="gap-1.5">
-          <RefreshCw className={cn("h-3.5 w-3.5", running && "animate-spin")} /> {running ? "Scanning..." : "Run scan"}
-        </Button>
-        <p role="status" className="text-xs text-muted-foreground">{message || (data.lastScanAt && `Last scan ${timeAgo(data.lastScanAt)}`)}</p>
-      </div>
-      {data.findings.length ? (
-        <ul className="divide-y divide-border/60 rounded-lg border border-border/60 bg-card">
-          {data.findings.slice(0, 30).map((f) => (
-            <li key={f.id} className="flex items-start gap-3 p-3">
-              <Severity level={f.severity} />
-              <div className="min-w-0 flex-1">
-                <p className="text-sm font-medium text-foreground">{f.title}</p>
-                {f.affected_resource && <p className="mt-0.5 break-all text-xs text-muted-foreground">{f.affected_resource}</p>}
-              </div>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <Empty>No open issues.</Empty>
-      )}
-      <MoreLink href="/dashboard/security">How to fix each issue</MoreLink>
-    </div>
+    <Panel>
+      <Section
+        title={data.findings.length ? "Things to fix" : "Nothing to fix"}
+        hint={data.lastScanAt ? `Last scan ${timeAgo(data.lastScanAt)}. Open an issue to see what it means and how to fix it.` : "Your app hasn't been scanned yet."}
+        action={<Button size="sm" onClick={scan} disabled={running}>{running ? "Scanning..." : "Scan now"}</Button>}
+      >
+        {message && <Note tone={message.tone}>{message.text}</Note>}
+        {data.findings.length > 0 && (
+          <List>
+            {data.findings.map((f) => (
+              <Fold key={f.id} tone={severityTone(f.severity)} title={f.title} value={severityLabel(f.severity)}>
+                <Point title="What is it?">{f.problem}</Point>
+                <Point title="Why does it matter?">{f.matters}</Point>
+                <Point title="How to fix it">{f.fix}</Point>
+                <Fold title="Details for your developer">
+                  <Point title="Fix">{f.developerFix}</Point>
+                  {f.where && <Point title="What the scan saw">{f.where}</Point>}
+                </Fold>
+              </Fold>
+            ))}
+          </List>
+        )}
+      </Section>
+      <MoreLink href="/dashboard/security">Open the Security page</MoreLink>
+    </Panel>
   );
 }
 
-function ExpiryPanel({ data }: { data: AppMapData }) {
+function ExpiryPanel({ data, onChanged }: { data: AppMapData; onChanged: () => void }) {
+  const [checking, setChecking] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
+  const check = async () => {
+    setChecking(true);
+    setError(null);
+    const res = await scanApplicationExpiries();
+    if (res.error) setError("We couldn't check the dates. Try again.");
+    onChanged();
+    setChecking(false);
+  };
   return (
-    <div className="space-y-4">
-      {data.expiries.length ? (
-        <ul className="divide-y divide-border/60 rounded-lg border border-border/60 bg-card">
-          {data.expiries.map((e, i) => (
-            <li key={i} className="flex items-center justify-between gap-4 p-3 text-sm">
-              <span className="min-w-0 truncate font-medium text-foreground">{e.category === "ssl_certificate" ? "Security certificate" : e.category === "domain" ? "Domain" : e.name}</span>
-              <span className="shrink-0 text-xs text-muted-foreground">
-                {e.days_remaining == null ? "Date unknown" : e.days_remaining < 0 ? "Expired" : `${e.days_remaining} days left`}
-                {e.expiry_date && `, ${new Date(e.expiry_date).toLocaleDateString()}`}
-              </span>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <Empty>No dates yet. Run a check on the Expiry page to see when your security certificate and web address run out.</Empty>
-      )}
-      <MoreLink href="/dashboard/expiry">Check now and add reminders</MoreLink>
-    </div>
+    <Panel>
+      <Section
+        title={data.expiries.length ? "When things run out" : "No dates yet"}
+        hint="If your security certificate or web address runs out, people can't open your site."
+        action={<Button size="sm" variant={data.expiries.length ? "outline" : "default"} onClick={check} disabled={checking}>{checking ? "Checking..." : "Check now"}</Button>}
+      >
+        {error && <Note tone="bad">{error}</Note>}
+        {data.expiries.length > 0 && (
+          <List>
+            {data.expiries.map((e, i) => {
+              const days = e.days_remaining;
+              return (
+                <Row
+                  key={i}
+                  tone={days == null ? "off" : days <= 7 ? "bad" : days <= 30 ? "warn" : "ok"}
+                  title={e.category === "ssl_certificate" ? "Security certificate" : e.category === "domain" ? "Web address" : e.name}
+                  note={e.expiry_date ? `Until ${new Date(e.expiry_date).toLocaleDateString([], { dateStyle: "medium" })}` : "Pulse couldn't find the date"}
+                  value={days == null ? "Unknown" : days < 0 ? "Expired" : days === 1 ? "1 day left" : `${days} days left`}
+                />
+              );
+            })}
+          </List>
+        )}
+      </Section>
+      <MoreLink href="/dashboard/expiry">Add your own reminders</MoreLink>
+    </Panel>
   );
 }
 
@@ -226,12 +209,12 @@ function PanelBody({ id, data, onChanged }: { id: PanelId; data: AppMapData; onC
     case "alerts": return <AlertsPanel data={data} onChanged={onChanged} />;
     case "security": return <SecurityPanel data={data} onChanged={onChanged} />;
     case "deep-scan": return <DeepScanTab applicationId={app.id} applicationName={app.name} applicationUrl={app.url} />;
-    case "expiry": return <ExpiryPanel data={data} />;
+    case "expiry": return <ExpiryPanel data={data} onChanged={onChanged} />;
     case "code":
       return (
-        <div className="space-y-4">
+        <div className="space-y-8">
           <CodeHealthCard applicationId={app.id} hasGithubRepo={data.branches.some((b) => b.id === "code" && b.state !== "off")} />
-          <MoreLink href="/dashboard/settings">Manage the GitHub connection</MoreLink>
+          <MoreLink href="/dashboard/settings">Change the GitHub connection</MoreLink>
         </div>
       );
     case "protection": return <ProtectionLevelsView applicationId={app.id} />;
@@ -244,7 +227,10 @@ export function BranchPanel({ id, data, onClose, onChanged }: { id: PanelId; dat
   const ref = React.useRef<HTMLDialogElement>(null);
   React.useEffect(() => {
     const dialog = ref.current;
-    if (dialog && !dialog.open) dialog.showModal();
+    if (dialog && !dialog.open) {
+      dialog.showModal();
+      dialog.focus(); // otherwise the Close button opens with a focus ring
+    }
     const overflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => {
@@ -256,23 +242,24 @@ export function BranchPanel({ id, data, onClose, onChanged }: { id: PanelId; dat
   return (
     <dialog
       ref={ref}
+      tabIndex={-1}
       aria-labelledby="branch-panel-title"
       onClose={onClose}
       onClick={(e) => e.target === ref.current && ref.current?.close()}
-      className="app-map-panel !m-auto w-[calc(100%-1.5rem)] max-w-3xl overflow-hidden rounded-xl border border-border bg-background p-0 text-foreground shadow-2xl backdrop:bg-black/60"
+      className="app-map-panel !m-auto w-[calc(100%-1.5rem)] max-w-3xl overflow-hidden rounded-xl border border-border bg-background p-0 text-foreground shadow-2xl outline-none backdrop:bg-black/60"
     >
       <div className="flex max-h-[85dvh] flex-col">
-        <header className="flex shrink-0 items-start justify-between gap-4 border-b border-border px-5 py-4">
+        <header className="flex shrink-0 items-start justify-between gap-4 px-5 pb-5 pt-6 sm:px-8 sm:pt-7">
           <div className="min-w-0">
-            <h2 id="branch-panel-title" className="text-base font-semibold">
+            <h2 id="branch-panel-title" className="text-lg font-semibold leading-6 tracking-tight">
               {id === "score" ? "Health score" : branch?.label}
               {branch && <span className={cn("ml-2 text-sm font-medium", STATE_TEXT[branch.state])}>{branch.value}</span>}
             </h2>
-            <p className="mt-0.5 line-clamp-2 break-words text-xs text-muted-foreground">{branch?.detail || data.app.name}</p>
+            <p className="mt-1 line-clamp-2 break-words text-[13px] text-muted-foreground">{branch?.detail || data.app.name}</p>
           </div>
-          <Button size="sm" variant="outline" onClick={() => ref.current?.close()} className="gap-1.5"><X className="h-3.5 w-3.5" /> Close</Button>
+          <Button size="icon" variant="ghost" aria-label="Close" onClick={() => ref.current?.close()} className="-mr-2 -mt-1.5 shrink-0 text-muted-foreground"><X className="h-5 w-5" /></Button>
         </header>
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-5"><PanelBody key={id} id={id} data={data} onChanged={onChanged} /></div>
+        <div className="panel-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-8 pt-1 sm:px-8"><PanelBody key={id} id={id} data={data} onChanged={onChanged} /></div>
       </div>
     </dialog>
   );

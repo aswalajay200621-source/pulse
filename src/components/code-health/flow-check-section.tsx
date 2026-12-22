@@ -2,6 +2,7 @@
 
 import { describeStatusCode } from "@/lib/plain-words";
 import * as React from "react";
+import Link from "next/link";
 import {
   getFlowChecks,
   createFlowCheck,
@@ -12,14 +13,7 @@ import {
 } from "@/app/actions/flow-checks";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  CheckCircle2,
-  XCircle,
-  KeyRound,
-  Trash2,
-  Plus,
-  AlertTriangle,
-} from "lucide-react";
+import { CheckField, Field, Fold, List, Note, Panel, Row, SELECT, Section, dateTime } from "@/components/shared/panel";
 
 interface FlowCheckSectionProps {
   applicationId: string;
@@ -34,7 +28,7 @@ export function FlowCheckSection({
 }: FlowCheckSectionProps) {
   const [checks, setChecks] = React.useState<FlowCheckPublic[]>([]);
   const [loading, setLoading] = React.useState(true);
-  const [showForm, setShowForm] = React.useState(false);
+  const [formKey, setFormKey] = React.useState(0);
   const [error, setError] = React.useState<string | null>(null);
   const [submitting, setSubmitting] = React.useState(false);
 
@@ -83,18 +77,18 @@ export function FlowCheckSection({
     setSubmitting(false);
 
     if (!res.success) {
-      setError(res.error || "Failed to create flow check.");
+      setError(res.error || "The login check wasn't saved. Try again.");
       return;
     }
 
     setPassword("");
-    setShowForm(false);
+    setFormKey((k) => k + 1); // closes the form
     await load();
     onChanged?.();
   };
 
   const handleReplacePassword = async (id: string) => {
-    const newPwd = window.prompt("Enter new throwaway test account password:");
+    const newPwd = window.prompt("New password for the test account:");
     if (!newPwd) return;
     await replaceFlowCheckPassword(id, newPwd);
     await load();
@@ -102,12 +96,14 @@ export function FlowCheckSection({
   };
 
   const handleDeleteCredentials = async (id: string) => {
+    if (!confirm("Remove the saved test login? The check stops until you add a new password.")) return;
     await deleteFlowCheckCredentials(id);
     await load();
     onChanged?.();
   };
 
   const handleDelete = async (id: string) => {
+    if (!confirm("Delete this login check?")) return;
     await deleteFlowCheck(id);
     await load();
     onChanged?.();
@@ -115,247 +111,74 @@ export function FlowCheckSection({
 
   if (!domainVerified) {
     return (
-      <div className="rounded-md border border-amber-500/30 bg-amber-500/5 p-3 text-xs text-amber-600 dark:text-amber-400 flex items-center gap-2">
-        <AlertTriangle className="h-4 w-4 shrink-0" />
-        Verify your domain (Level 2) first before setting up a login flow check.
-      </div>
+      <Section title="First, prove the site is yours" hint="Pulse only tries to log in to sites you own. It takes a few minutes, and you do it in Deep Scan.">
+        <Link href={`/dashboard/applications/${applicationId}?tab=deep-scan`} className="inline-flex h-8 items-center rounded-md border border-border px-3 text-[13px] font-medium text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          Open Deep Scan
+        </Link>
+      </Section>
     );
   }
+  if (loading && !checks.length) return <Note>Loading...</Note>;
 
   return (
-    <div className="space-y-3 pt-2">
-      {!loading && checks.length > 0 && (
-        <div className="space-y-2.5">
-          {checks.map((c) => (
-            <div
-              key={c.id}
-              className="rounded-md border border-border/70 bg-muted/20 p-3 space-y-2 text-xs"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <span className="font-semibold text-foreground">{c.name}</span>{" "}
-                  <span className="font-mono text-[11px] text-muted-foreground">
-                    ({c.login_url})
-                  </span>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="h-7 px-2 text-[11px] gap-1"
-                    onClick={() => handleReplacePassword(c.id)}
-                  >
-                    <KeyRound className="h-3 w-3" />
-                    Replace password
-                  </Button>
-                  {c.has_password && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="h-7 px-2 text-[11px]"
-                      onClick={() => handleDeleteCredentials(c.id)}
-                    >
-                      Delete test login
-                    </Button>
-                  )}
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="h-7 px-2 text-[11px] text-rose-500"
-                    onClick={() => handleDelete(c.id)}
-                  >
-                    <Trash2 className="h-3 w-3" />
-                  </Button>
-                </div>
-              </div>
-
-              <div className="text-[11px] text-muted-foreground font-mono">
-                Account: {c.test_email} · Password: {c.masked_password} · A working login answers with code {c.expected_status}
-              </div>
-
+    <Panel>
+      {error && <Note tone="bad">{error}</Note>}
+      <List>
+        {checks.map((c) => {
+          const last = c.recent_results[0];
+          return (
+            <Fold key={c.id} tone={!last ? "off" : last.ok ? "ok" : "bad"} title={c.name} note={last ? `Last tested ${dateTime(last.checked_at)}` : "The first test runs soon"} value={!last ? "Waiting" : last.ok ? "Working" : "Not working"}>
+              <Note>Signs in as {c.test_email} at <span className="break-all">{c.login_url}</span></Note>
               {c.recent_results.length > 0 && (
-                <div className="space-y-1 pt-1 border-t border-border/50">
-                  <div className="text-[11px] font-medium text-muted-foreground">
-                    Recent results:
-                  </div>
+                <List>
                   {c.recent_results.map((r) => (
-                    <div
-                      key={r.id}
-                      className="flex items-center justify-between text-[11px] font-mono"
-                    >
-                      <span className="inline-flex items-center gap-1.5">
-                        {r.ok ? (
-                          <CheckCircle2 className="h-3 w-3 text-emerald-500" />
-                        ) : (
-                          <XCircle className="h-3 w-3 text-rose-500" />
-                        )}
-                        {r.status_code ? describeStatusCode(r.status_code) : "No answer"} · {(r.duration_ms / 1000).toFixed(1)} s
-                      </span>
-                      <span className="text-muted-foreground">
-                        {new Date(r.checked_at).toLocaleString()}
-                      </span>
-                    </div>
+                    <Row key={r.id} tone={r.ok ? "ok" : "bad"} title={r.ok ? "Login worked" : r.status_code ? describeStatusCode(r.status_code) : "No answer"} note={dateTime(r.checked_at)} value={`${(r.duration_ms / 1000).toFixed(1)} s`} valueTone="off" />
                   ))}
-                </div>
+                </List>
               )}
-            </div>
-          ))}
-        </div>
-      )}
+              <div className="flex flex-wrap gap-2">
+                <Button size="sm" variant="outline" onClick={() => handleReplacePassword(c.id)}>Change password</Button>
+                {c.has_password && <Button size="sm" variant="outline" onClick={() => handleDeleteCredentials(c.id)}>Remove test login</Button>}
+                <Button size="sm" variant="ghost" className="text-rose-600 hover:text-rose-600 dark:text-rose-400 dark:hover:text-rose-400" onClick={() => handleDelete(c.id)}>Delete</Button>
+              </div>
+            </Fold>
+          );
+        })}
 
-      {!showForm ? (
-        <Button
-          size="sm"
-          variant="outline"
-          className="h-8 gap-1.5 text-xs"
-          onClick={() => setShowForm(true)}
-          disabled={checks.length >= 2}
-        >
-          <Plus className="h-3.5 w-3.5" />
-          {checks.length >= 2 ? "Max 2 flow checks reached" : "Add login flow check"}
-        </Button>
-      ) : (
-        <form
-          onSubmit={handleCreate}
-          className="rounded-md border border-border/70 p-3 space-y-3 text-xs"
-        >
-          {error && (
-            <div className="rounded border border-red-500/30 bg-red-500/10 p-2 text-red-500">
-              {error}
-            </div>
-          )}
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            <div>
-              <label className="block font-medium mb-1">Check name</label>
-              <Input
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                required
-                className="h-8 text-xs"
-              />
-            </div>
-            <div>
-              <label className="block font-medium mb-1">Address the login form sends to</label>
-              <Input
-                value={loginUrl}
-                onChange={(e) => setLoginUrl(e.target.value)}
-                placeholder="https://yourapp.com/api/login"
-                required
-                className="h-8 text-xs"
-              />
-            </div>
-            <div>
-              <label className="block font-medium mb-1">How the login is sent</label>
-              <select
-                value={contentType}
-                onChange={(e) => setContentType(e.target.value as "json" | "form")}
-                className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs"
-              >
-                <option value="json">As data (JSON), most modern apps</option>
-                <option value="form">As a classic web form</option>
-              </select>
-            </div>
-            <div>
-              <label className="block font-medium mb-1">Code when login works (usually 200)</label>
-              <Input
-                type="number"
-                value={expectedStatus}
-                onChange={(e) => setExpectedStatus(e.target.value)}
-                className="h-8 text-xs"
-              />
-            </div>
-            <div>
-              <label className="block font-medium mb-1">Name of the email field</label>
-              <Input
-                value={emailField}
-                onChange={(e) => setEmailField(e.target.value)}
-                className="h-8 text-xs"
-              />
-            </div>
-            <div>
-              <label className="block font-medium mb-1">Password field name</label>
-              <Input
-                value={passwordField}
-                onChange={(e) => setPasswordField(e.target.value)}
-                className="h-8 text-xs"
-              />
-            </div>
-            <div>
-              <label className="block font-medium mb-1">Throwaway test email</label>
-              <Input
-                value={testEmail}
-                onChange={(e) => setTestEmail(e.target.value)}
-                placeholder="throwaway-test@example.com"
-                required
-                className="h-8 text-xs"
-              />
-            </div>
-            <div>
-              <label className="block font-medium mb-1">Throwaway test password</label>
-              <Input
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-                className="h-8 text-xs"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="block font-medium mb-1">
-              Optional: response must contain (case-sensitive, max 100 chars)
-            </label>
-            <Input
-              value={expectedText}
-              onChange={(e) => setExpectedText(e.target.value)}
-              maxLength={100}
-              className="h-8 text-xs"
-            />
-          </div>
-
-          <div className="space-y-1.5 pt-1">
-            <label className="flex items-start gap-2 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={confirmThrowaway}
-                onChange={(e) => setConfirmThrowaway(e.target.checked)}
-                className="mt-0.5"
-              />
-              <span>
-                This is a throwaway test account with no real data and no admin rights
-              </span>
-            </label>
-            <label className="flex items-start gap-2 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={confirmAuthorize}
-                onChange={(e) => setConfirmAuthorize(e.target.checked)}
-                className="mt-0.5"
-              />
-              <span>
-                I authorize Pulse to send this login request to my app about every 30 minutes
-              </span>
-            </label>
-          </div>
-
-          <div className="flex items-center gap-2 pt-1">
-            <Button type="submit" size="sm" disabled={submitting} className="h-8 text-xs">
-              {submitting ? "Saving..." : "Save login check"}
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={() => setShowForm(false)}
-              className="h-8 text-xs"
-            >
-              Cancel
-            </Button>
-          </div>
-        </form>
-      )}
-    </div>
+        {checks.length < 2 && (
+          <Fold key={formKey} title="Add a login check" note="Pulse signs in with a test account and tells you if it stops working" defaultOpen={checks.length === 0}>
+            <form onSubmit={handleCreate} className="space-y-5">
+              <Field label="Name"><Input value={name} onChange={(e) => setName(e.target.value)} required /></Field>
+              <Field label="Address the login form sends to" hint="Ask your developer if you're not sure.">
+                <Input value={loginUrl} onChange={(e) => setLoginUrl(e.target.value)} placeholder="https://yourapp.com/api/login" required />
+              </Field>
+              <div className="grid gap-5 sm:grid-cols-2">
+                <Field label="Test account email"><Input value={testEmail} onChange={(e) => setTestEmail(e.target.value)} placeholder="test@example.com" required /></Field>
+                <Field label="Test account password"><Input type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} required /></Field>
+              </div>
+              <Fold title="More options" note="For your developer">
+                <div className="grid gap-5 sm:grid-cols-2">
+                  <Field label="How the login is sent">
+                    <select value={contentType} onChange={(e) => setContentType(e.target.value as "json" | "form")} className={SELECT}>
+                      <option value="json">As data (JSON)</option>
+                      <option value="form">As a classic web form</option>
+                    </select>
+                  </Field>
+                  <Field label="Code when login works"><Input type="number" value={expectedStatus} onChange={(e) => setExpectedStatus(e.target.value)} /></Field>
+                  <Field label="Name of the email field"><Input value={emailField} onChange={(e) => setEmailField(e.target.value)} /></Field>
+                  <Field label="Name of the password field"><Input value={passwordField} onChange={(e) => setPasswordField(e.target.value)} /></Field>
+                </div>
+                <Field label="Text the answer must contain (optional)"><Input value={expectedText} onChange={(e) => setExpectedText(e.target.value)} maxLength={100} /></Field>
+              </Fold>
+              <div className="space-y-3">
+                <CheckField checked={confirmThrowaway} onChange={setConfirmThrowaway}>This is a test account with no real data and no admin rights</CheckField>
+                <CheckField checked={confirmAuthorize} onChange={setConfirmAuthorize}>Pulse may send this login to my app about every 30 minutes</CheckField>
+              </div>
+              <Button type="submit" size="sm" disabled={submitting}>{submitting ? "Saving..." : "Save login check"}</Button>
+            </form>
+          </Fold>
+        )}
+      </List>
+    </Panel>
   );
 }

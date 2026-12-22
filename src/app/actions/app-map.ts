@@ -21,7 +21,11 @@ export interface AppMapFinding {
   id: string;
   severity: string;
   title: string;
-  affected_resource: string | null;
+  problem: string;
+  matters: string;
+  fix: string;
+  developerFix: string;
+  where: string | null;
 }
 
 export interface AppMapData {
@@ -90,10 +94,18 @@ export async function getAppMap(applicationId: string): Promise<{ data?: AppMapD
   const pages = rows(page);
 
   // Shown in everyday words; the Security page keeps the technical title for developers
-  const plainFindings = rows(findings)?.map((f) => ({
-    ...f,
-    title: explainFinding({ ruleId: f.rule_id, category: f.category, source: f.source, title: f.title, affectedResource: f.affected_resource, packageName: f.package_name, fixedVersion: f.fixed_version }).plainTitle,
-  })) ?? null;
+  const explain = (f: any) =>
+    explainFinding({ ruleId: f.rule_id, category: f.category, source: f.source, severity: f.severity, title: f.title, affectedResource: f.affected_resource, packageName: f.package_name, fixedVersion: f.fixed_version });
+  const worst = ["critical", "high", "medium", "low"];
+  const rank = (severity: string) => (worst.includes(severity) ? worst.indexOf(severity) : worst.length);
+  const securityIssues: AppMapFinding[] = (rows(findings) ?? [])
+    .filter((f) => f.source !== "deep_scan")
+    .sort((a, b) => rank(a.severity) - rank(b.severity))
+    .slice(0, 30)
+    .map((f) => {
+      const x = explain(f);
+      return { id: f.id, severity: f.severity, title: x.plainTitle, problem: x.whatHappened, matters: x.whyItMatters, fix: x.howToFix, developerFix: x.developerFix, where: f.affected_resource };
+    });
   const input: AppMapInput = {
     app: app as ApplicationRecord,
     checks: rows(checks),
@@ -108,7 +120,7 @@ export async function getAppMap(applicationId: string): Promise<{ data?: AppMapD
     windows: rows(windows),
     alerts: rows(alerts),
     unreadAlerts: total(unread),
-    findings: plainFindings,
+    findings: rows(findings),
     scans: rows(scans),
     deepScans: rows(deepScans),
     expiries: rows(expiries),
@@ -135,7 +147,7 @@ export async function getAppMap(applicationId: string): Promise<{ data?: AppMapD
       activity: buildActivity(input),
       responseTimes: (input.checks ?? []).map((c) => ({ at: c.checked_at, ms: c.status === "down" ? null : c.response_time })).reverse(),
       alerts: rows(alerts) ?? [],
-      findings: (plainFindings ?? []).filter((f) => f.source !== "deep_scan").map(({ id, severity, title, affected_resource }) => ({ id, severity, title, affected_resource })),
+      findings: securityIssues,
       lastScanAt: rows(scans)?.[0]?.scanned_at ?? null,
       expiries: rows(expiries) ?? [],
       domainVerified: Boolean(protection.data?.domainVerified),

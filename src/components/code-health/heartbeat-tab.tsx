@@ -1,9 +1,6 @@
 "use client";
 
 import * as React from "react";
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import {
   getHeartbeatMonitors,
   createHeartbeatMonitor,
@@ -12,183 +9,112 @@ import {
   deleteHeartbeatMonitor,
   type HeartbeatMonitorRecord,
 } from "@/app/actions/heartbeat";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Code, CopyLine, Field, Fold, List, Note, Panel, Point, dateTime, type Tone } from "@/components/shared/panel";
 import { heartbeatState } from "@/lib/monitoring/heartbeat-state";
-import { Activity, Copy, RefreshCw, Trash2, Pause, Play, AlertCircle } from "lucide-react";
 
-const STATE_STYLE = {
-  paused: { label: "Paused", color: "text-muted-foreground" },
-  waiting: { label: "Waiting for the first run", color: "text-amber-500" },
-  healthy: { label: "Running on time", color: "text-emerald-500" },
-  late: { label: "Late", color: "text-amber-500" },
-  missed: { label: "Didn't run", color: "text-red-500" },
-} as const;
+const STATE: Record<ReturnType<typeof heartbeatState>, { label: string; tone: Tone }> = {
+  paused: { label: "Paused", tone: "off" },
+  waiting: { label: "Waiting for the first run", tone: "off" },
+  healthy: { label: "On time", tone: "ok" },
+  late: { label: "Late", tone: "warn" },
+  missed: { label: "Didn't run", tone: "bad" },
+};
 
-function computeMonitorState(m: HeartbeatMonitorRecord): { label: string; color: string; nextExpected: string | null } {
-  const state = heartbeatState(m);
-  const { label, color } = STATE_STYLE[state];
-  if (state === "paused" || state === "waiting" || !m.last_ping_at) {
-    // Resumed after a pause: it has pinged before, so it's the next ping we wait for
-    return { label: m.last_ping_at && state === "waiting" ? "Waiting for the next run" : label, color, nextExpected: null };
-  }
-  const nextMs = new Date(m.last_ping_at).getTime() + m.expected_interval_minutes * 60_000;
-  return { label, color, nextExpected: new Date(nextMs).toLocaleString() };
-}
+const minutes = (n: number) => (n === 1 ? "minute" : n === 60 ? "hour" : n === 1440 ? "day" : n % 60 === 0 ? `${n / 60} hours` : `${n} minutes`);
 
 export function HeartbeatTab({ applicationId }: { applicationId: string }) {
-  const [monitors, setMonitors] = React.useState<HeartbeatMonitorRecord[]>([]);
-  const [loading, setLoading] = React.useState(true);
+  const [monitors, setMonitors] = React.useState<HeartbeatMonitorRecord[] | null>(null);
   const [name, setName] = React.useState("");
   const [interval, setInterval] = React.useState("5");
   const [grace, setGrace] = React.useState("2");
-  const [creating, setCreating] = React.useState(false);
-  const [errorMsg, setErrorMsg] = React.useState<string | null>(null);
-  const [copiedId, setCopiedId] = React.useState<string | null>(null);
+  const [busy, setBusy] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
 
-  const load = React.useCallback(async () => {
-    const res = await getHeartbeatMonitors(applicationId);
-    if (res.data) setMonitors(res.data);
-    setLoading(false);
+  React.useEffect(() => {
+    getHeartbeatMonitors(applicationId).then((res) => {
+      setMonitors(res.data ?? []);
+      if (!res.data) setError(res.error ?? "We couldn't load your scheduled jobs.");
+    });
   }, [applicationId]);
 
-  React.useEffect(() => { load(); }, [load]);
-
-  const handleCreate = async (e: React.FormEvent) => {
+  const create = async (e: React.FormEvent) => {
     e.preventDefault();
-    setErrorMsg(null);
-    setCreating(true);
-    const res = await createHeartbeatMonitor(applicationId, {
-      name,
-      expectedIntervalMinutes: Number(interval),
-      graceMinutes: Number(grace),
-    });
-    if (res.error) setErrorMsg(res.error);
-    else if (res.data) {
-      setMonitors((prev) => [res.data!, ...prev]);
+    setError(null);
+    setBusy(true);
+    const res = await createHeartbeatMonitor(applicationId, { name, expectedIntervalMinutes: Number(interval), graceMinutes: Number(grace) });
+    if (res.data) {
+      setMonitors((prev) => [res.data!, ...(prev ?? [])]);
       setName("");
-    }
-    setCreating(false);
+    } else setError(res.error ?? "The job wasn't added. Try again.");
+    setBusy(false);
   };
 
-  const baseUrl = typeof window !== "undefined" ? window.location.origin : "";
-
-  const copy = (id: string, text: string) => {
-    navigator.clipboard.writeText(text).catch(() => {});
-    setCopiedId(id);
-    setTimeout(() => setCopiedId(null), 2000);
+  const change = async (action: Promise<{ data?: HeartbeatMonitorRecord; error?: string }>) => {
+    setBusy(true);
+    setError(null);
+    const res = await action;
+    if (res.data) setMonitors((prev) => (prev ?? []).map((m) => (m.id === res.data!.id ? res.data! : m)));
+    else setError(res.error ?? "That didn't save. Try again.");
+    setBusy(false);
   };
 
-  if (loading) return <div className="p-4 text-xs text-muted-foreground">Loading scheduled jobs...</div>;
+  const remove = async (m: HeartbeatMonitorRecord) => {
+    if (!confirm(`Delete "${m.name}"? Its link will stop working.`)) return;
+    const res = await deleteHeartbeatMonitor(m.id);
+    if (res.ok) setMonitors((prev) => (prev ?? []).filter((x) => x.id !== m.id));
+    else setError(res.error ?? "The job wasn't deleted. Try again.");
+  };
+
+  if (!monitors) return <Note>Loading...</Note>;
 
   return (
-    <div className="space-y-4">
-      <Card className="border-border/60">
-        <CardHeader className="pb-3">
-          <CardTitle className="text-sm font-semibold flex items-center gap-2">
-            <Activity className="h-4 w-4 text-muted-foreground" />
-            Scheduled jobs
-</CardTitle>
-          <CardDescription className="text-xs">
-            For things that run by themselves, like a nightly backup. The job opens a Pulse link each time it runs. If that doesn't arrive in time, PULSE alerts you, usually within 10 minutes. You also hear when it starts again.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <form onSubmit={handleCreate} className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end text-xs">
-            <div className="sm:col-span-2">
-              <label className="block font-medium mb-1">Name</label>
-              <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Nightly Backup" />
+    <Panel>
+      {error && <Note tone="bad">{error}</Note>}
+      <List>
+        {monitors.map((m) => {
+          const state = heartbeatState(m);
+          const { label, tone } = STATE[state];
+          const url = `${window.location.origin}/api/heartbeat/${m.slug}`;
+          const next = m.last_ping_at && state !== "paused" && state !== "waiting" ? new Date(m.last_ping_at).getTime() + m.expected_interval_minutes * 60_000 : null;
+          return (
+            <Fold
+              key={m.id}
+              tone={tone}
+              title={m.name}
+              note={`Every ${minutes(m.expected_interval_minutes)}. ${m.last_ping_at ? `Last ran ${dateTime(m.last_ping_at)}` : "Hasn't run yet"}`}
+              value={state === "waiting" && m.last_ping_at ? "Waiting for the next run" : label}
+            >
+              {next && <Point title={next < Date.now() ? "Should have run" : "Next run expected"}>{dateTime(next)}. Pulse waits {m.grace_minutes} extra {m.grace_minutes === 1 ? "minute" : "minutes"} before alerting you.</Point>}
+              <div className="space-y-2">
+                <p className="text-[13px] font-medium text-foreground">Link the job opens each time it runs</p>
+                <CopyLine text={url} />
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Button size="sm" variant="outline" disabled={busy} onClick={() => change(toggleHeartbeatPause(m.id, m.status !== "paused"))}>{m.status === "paused" ? "Resume" : "Pause"}</Button>
+                <Button size="sm" variant="outline" disabled={busy} onClick={() => confirm("Make a new link? The old one will stop working.") && change(regenerateHeartbeatSlug(m.id))}>Make a new link</Button>
+                <Button size="sm" variant="ghost" className="text-rose-600 hover:text-rose-600 dark:text-rose-400 dark:hover:text-rose-400" onClick={() => remove(m)}>Delete</Button>
+              </div>
+              <Fold title="Code for your developer">
+                <Code title="Command line" code={`curl -fsS "${url}"`} />
+                <Code title="JavaScript" code={`await fetch("${url}");`} />
+              </Fold>
+            </Fold>
+          );
+        })}
+        <Fold title="Add a job" note="For things that run by themselves, like a nightly backup" defaultOpen={monitors.length === 0}>
+          <form onSubmit={create} className="space-y-5">
+            <Note>The job opens a Pulse link each time it runs. If that doesn&apos;t happen in time, Pulse alerts you, usually within 10 minutes.</Note>
+            <Field label="Name"><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Nightly backup" /></Field>
+            <div className="grid gap-5 sm:grid-cols-2">
+              <Field label="Runs every (minutes)"><Input type="number" min={1} value={interval} onChange={(e) => setInterval(e.target.value)} /></Field>
+              <Field label="Extra wait before alerting (minutes)"><Input type="number" min={0} value={grace} onChange={(e) => setGrace(e.target.value)} /></Field>
             </div>
-            <div>
-              <label className="block font-medium mb-1">Runs every (minutes)</label>
-              <Input type="number" min={1} value={interval} onChange={(e) => setInterval(e.target.value)} />
-            </div>
-            <div>
-              <label className="block font-medium mb-1">Extra wait before alerting (minutes)</label>
-              <Input type="number" min={0} value={grace} onChange={(e) => setGrace(e.target.value)} />
-            </div>
-            <div className="sm:col-span-4 flex items-center gap-3">
-              <Button type="submit" size="sm" disabled={creating}>
-                {creating ? "Creating..." : "Add job"}
-              </Button>
-              {errorMsg && (
-                <span className="text-xs text-red-500 flex items-center gap-1">
-                  <AlertCircle className="h-3.5 w-3.5" /> {errorMsg}
-                </span>
-              )}
-            </div>
+            <Button type="submit" size="sm" disabled={busy}>{busy ? "Adding..." : "Add job"}</Button>
           </form>
-        </CardContent>
-      </Card>
-
-      {monitors.map((m) => {
-        const st = computeMonitorState(m);
-        const pingUrl = `${baseUrl}/api/heartbeat/${m.slug}`;
-        const curlCmd = `curl -fsS "${pingUrl}"`;
-        const nodeCmd = `await fetch("${pingUrl}");`;
-        return (
-          <Card key={m.id} className="border-border/60">
-            <CardContent className="p-4 space-y-3 text-xs">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <span className="font-semibold text-sm">{m.name}</span>
-                  <span className={`ml-2 font-mono font-semibold ${st.color}`}>{st.label}</span>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={async () => {
-                      const res = await toggleHeartbeatPause(m.id, m.status !== "paused");
-                      if (res.data) setMonitors((p) => p.map((x) => (x.id === m.id ? res.data! : x)));
-                    }}
-                  >
-                    {m.status === "paused" ? <Play className="h-3 w-3 mr-1" /> : <Pause className="h-3 w-3 mr-1" />}
-                    {m.status === "paused" ? "Resume" : "Pause"}
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={async () => {
-                      const res = await regenerateHeartbeatSlug(m.id);
-                      if (res.data) setMonitors((p) => p.map((x) => (x.id === m.id ? res.data! : x)));
-                    }}
-                  >
-                    <RefreshCw className="h-3 w-3 mr-1" /> New link
-</Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="text-red-500"
-                    onClick={async () => {
-                      const res = await deleteHeartbeatMonitor(m.id);
-                      if (res.ok) setMonitors((p) => p.filter((x) => x.id !== m.id));
-                    }}
-                  >
-                    <Trash2 className="h-3 w-3" />
-                  </Button>
-                </div>
-              </div>
-
-              <div className="text-muted-foreground flex flex-wrap gap-4">
-                <span>Runs every: {m.expected_interval_minutes}m (+{m.grace_minutes}m grace)</span>
-                <span>Last run: {m.last_ping_at ? new Date(m.last_ping_at).toLocaleString() : "Never"}</span>
-                {st.nextExpected && <span>Next expected: {st.nextExpected}</span>}
-              </div>
-
-              <div className="flex items-center gap-2">
-                <code className="flex-1 rounded bg-muted px-3 py-1.5 font-mono truncate">{pingUrl}</code>
-                <Button size="sm" variant="outline" onClick={() => copy(m.id, pingUrl)}>
-                  <Copy className="h-3 w-3 mr-1" /> {copiedId === m.id ? "Copied" : "Copy"}
-                </Button>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <pre className="rounded bg-muted/50 p-2 font-mono text-[10px] overflow-x-auto">{curlCmd}</pre>
-                <pre className="rounded bg-muted/50 p-2 font-mono text-[10px] overflow-x-auto">{nodeCmd}</pre>
-              </div>
-            </CardContent>
-          </Card>
-        );
-      })}
-    </div>
+        </Fold>
+      </List>
+    </Panel>
   );
 }

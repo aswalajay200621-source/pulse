@@ -1,11 +1,13 @@
 "use client";
 
-import { describeStatusCode, severityLabel, explainError } from "@/lib/plain-words";
+import { describeStatusCode, explainError, severityLabel } from "@/lib/plain-words";
 import * as React from "react";
 import Link from "next/link";
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import { timeAgo } from "@/components/bounties/shared";
+import { Code, CopyLine, Fold, List, Note, Panel, Point, Row, Section, severityTone } from "@/components/shared/panel";
+import { cn } from "@/lib/utils";
 import {
   getErrorGroups,
   getErrorEvents,
@@ -21,45 +23,23 @@ import {
   type SourceMapRelease,
 } from "@/app/actions/errors";
 import { SetupAssistant } from "@/components/code-health/setup-assistant";
-import { AlertTriangle, Bug, CheckCircle2, ChevronDown, ChevronRight, Copy, Eye, EyeOff, FileCode2, KeyRound, Plus, RefreshCw, Trash2, XCircle } from "lucide-react";
 
 interface Props {
   applicationId: string;
   applicationUrl: string;
 }
 
-const SEVERITY_COLORS: Record<string, string> = {
-  critical: "bg-red-500/15 text-red-600 dark:text-red-400 border-red-500/30",
-  high: "bg-orange-500/15 text-orange-600 dark:text-orange-400 border-orange-500/30",
-  medium: "bg-yellow-500/15 text-yellow-600 dark:text-yellow-400 border-yellow-500/30",
-  low: "bg-blue-500/15 text-blue-600 dark:text-blue-400 border-blue-500/30",
-};
-
-const STATUS_COLORS: Record<string, string> = {
-  open: "bg-red-500/10 text-red-600 dark:text-red-400",
-  resolved: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
-  ignored: "bg-muted text-muted-foreground",
-};
-
-function timeAgo(iso: string): string {
-  const diff = Date.now() - new Date(iso).getTime();
-  if (diff < 60000) return "just now";
-  if (diff < 3600000) return `${Math.floor(diff / 60000)}m ago`;
-  if (diff < 86400000) return `${Math.floor(diff / 3600000)}h ago`;
-  return `${Math.floor(diff / 86400000)}d ago`;
-}
+/** A git commit is shown short; other version names stay as they are. */
+const version = (release: string) => (/^[0-9a-f]{40}$/i.test(release) ? release.slice(0, 7) : release);
+const times = (n: number) => (n === 1 ? "once" : `${n} times`);
 
 export function ErrorReportingTab({ applicationId, applicationUrl }: Props) {
   const [groups, setGroups] = React.useState<ErrorGroupRecord[]>([]);
   const [keys, setKeys] = React.useState<IngestKeyRecord[]>([]);
   const [loading, setLoading] = React.useState(true);
-  const [selectedGroup, setSelectedGroup] = React.useState<ErrorGroupRecord | null>(null);
-  const [events, setEvents] = React.useState<ErrorEventRecord[]>([]);
-  const [eventsLoading, setEventsLoading] = React.useState(false);
+  const [events, setEvents] = React.useState<Record<string, ErrorEventRecord[]>>({});
   const [newKeyData, setNewKeyData] = React.useState<{ rawKey: string; keyPrefix: string } | null>(null);
   const [creating, setCreating] = React.useState(false);
-  const [showSnippets, setShowSnippets] = React.useState(false);
-  const [copiedKey, setCopiedKey] = React.useState(false);
   const [activeSection, setActiveSection] = React.useState<"errors" | "setup">("errors");
   const [testKey, setTestKey] = React.useState("");
   const [testStatus, setTestStatus] = React.useState<"idle" | "sending" | "received" | "error">("idle");
@@ -69,7 +49,6 @@ export function ErrorReportingTab({ applicationId, applicationUrl }: Props) {
   const [creatingUploadKey, setCreatingUploadKey] = React.useState(false);
   const [mapReleases, setMapReleases] = React.useState<SourceMapRelease[]>([]);
   const [showMinified, setShowMinified] = React.useState<Record<string, boolean>>({});
-  const [showCrumbs, setShowCrumbs] = React.useState<Record<string, boolean>>({});
 
   const loadData = React.useCallback(async () => {
     setLoading(true);
@@ -88,18 +67,15 @@ export function ErrorReportingTab({ applicationId, applicationUrl }: Props) {
 
   React.useEffect(() => { loadData(); }, [loadData]);
 
-  const handleSelectGroup = async (group: ErrorGroupRecord) => {
-    setSelectedGroup(group);
-    setEventsLoading(true);
-    const res = await getErrorEvents(group.id);
-    if (res.success) setEvents(res.data || []);
-    setEventsLoading(false);
+  const loadEvents = async (groupId: string) => {
+    if (events[groupId]) return;
+    const res = await getErrorEvents(groupId);
+    setEvents((prev) => ({ ...prev, [groupId]: (res.success && res.data) || [] }));
   };
 
   const handleUpdateStatus = async (groupId: string, status: "open" | "resolved" | "ignored") => {
     await updateErrorGroupStatus(groupId, status);
     setGroups((prev) => prev.map((g) => g.id === groupId ? { ...g, status } : g));
-    if (selectedGroup?.id === groupId) setSelectedGroup((g) => g ? { ...g, status } : g);
   };
 
   const handleCreateKey = async () => {
@@ -188,12 +164,6 @@ export function ErrorReportingTab({ applicationId, applicationUrl }: Props) {
     if (res.success) setMapReleases((prev) => prev.filter((r) => r.release !== release));
   };
 
-  const handleCopy = (text: string) => {
-    navigator.clipboard.writeText(text).catch(() => {});
-    setCopiedKey(true);
-    setTimeout(() => setCopiedKey(false), 2000);
-  };
-
   const pulseOrigin =
     process.env.NEXT_PUBLIC_APP_URL ||
     (typeof window !== "undefined" ? window.location.origin : "https://pulse-woad-nine.vercel.app");
@@ -249,462 +219,181 @@ next build && node scripts/pulse-sourcemaps.mjs \\
 # --delete-after removes the .map files so your source isn't served publicly.`;
 
   const displayKey = keys[0];
-  const displayRawKey = newKeyData?.rawKey || "";
+
+  const openGroups = groups.filter((g) => g.status === "open");
+  const doneGroups = groups.filter((g) => g.status !== "open");
+  const shownKey = newKeyData?.rawKey || (displayKey ? displayKey.key_prefix + "••••" : "");
+  const turnOff = "text-rose-600 hover:text-rose-600 dark:text-rose-400 dark:hover:text-rose-400";
+
+  const errorRow = (g: ErrorGroupRecord) => {
+    const list = events[g.id];
+    const last = list?.[0];
+    const crumbs = last?.breadcrumbs || [];
+    const raw = last ? showMinified[last.id] && last.raw_stack_excerpt : null;
+    return (
+      <Fold
+        key={g.id}
+        tone={g.status === "open" ? severityTone(g.severity) : "off"}
+        title={g.title}
+        note={`Last seen ${timeAgo(g.last_seen)}${g.count_24h ? `, ${times(g.count_24h)} in 24 hours` : ""}`}
+        value={g.status === "open" ? severityLabel(g.severity) : g.status === "resolved" ? "Fixed" : "Ignored"}
+        onOpen={() => loadEvents(g.id)}
+      >
+        <Point title="What it means">{explainError(g.title) ?? "Something in your app's code went wrong. Show the details below to your developer."}</Point>
+        {!list ? (
+          <Note>Loading...</Note>
+        ) : !last ? (
+          <Note>It hasn&apos;t happened recently.</Note>
+        ) : (
+          <Point title="Where it last happened">
+            {[last.route && `Page ${last.route}`, last.user_agent_family, last.environment, last.release && `version ${version(last.release)}`].filter(Boolean).join(", ") || "Unknown page"}
+          </Point>
+        )}
+        <div className="flex flex-wrap gap-2">
+          {g.status !== "resolved" && <Button size="sm" onClick={() => handleUpdateStatus(g.id, "resolved")}>Mark as fixed</Button>}
+          {g.status === "open" && <Button size="sm" variant="outline" onClick={() => handleUpdateStatus(g.id, "ignored")}>Ignore</Button>}
+          {g.status !== "open" && <Button size="sm" variant="outline" onClick={() => handleUpdateStatus(g.id, "open")}>Reopen</Button>}
+          <Link href={`/dashboard/bounties/new?group=${g.id}`} title="Offer a reward for someone to fix this error" className="inline-flex h-8 items-center rounded-md px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            Pay someone to fix it
+          </Link>
+        </div>
+        {last && (last.stack_excerpt || crumbs.length > 0) && (
+          <Fold title="Details for your developer">
+            {last.stack_excerpt && <Code title={raw ? "Raw code" : last.symbolicated ? "Readable code" : "Code"} code={raw || last.stack_excerpt} />}
+            {last.raw_stack_excerpt && (
+              <Button size="sm" variant="ghost" onClick={() => setShowMinified((m) => ({ ...m, [last.id]: !m[last.id] }))}>{raw ? "Show readable code" : "Show raw code"}</Button>
+            )}
+            {crumbs.length > 0 && (
+              <Point title="What the visitor did before the error">
+                <ol className="space-y-1">
+                  {crumbs.map((c, i) => (
+                    <li key={i} className="break-all">
+                      <span className="tabular-nums">{c.t ? new Date(c.t).toLocaleTimeString() : ""}</span> <span className={c.level === "error" ? "text-rose-600 dark:text-rose-400" : "text-foreground"}>{c.type}</span> {c.message}
+                    </li>
+                  ))}
+                </ol>
+              </Point>
+            )}
+            {list.length > 1 && <Point title="Other times">{list.slice(1, 5).map((e) => timeAgo(e.occurred_at)).join(", ")}</Point>}
+          </Fold>
+        )}
+      </Fold>
+    );
+  };
 
   return (
-    <div className="space-y-4">
-      {/* Section toggle */}
-      <div className="flex items-center gap-2 border-b border-border/60 pb-2">
-        <button
-          onClick={() => setActiveSection("errors")}
-          className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${activeSection === "errors" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}
-        >
-          Errors
-          {groups.filter((g) => g.status === "open").length > 0 && (
-            <span className="ml-1.5 rounded-full bg-red-500 text-white text-[10px] px-1.5 py-0.5">
-              {groups.filter((g) => g.status === "open").length}
-            </span>
-          )}
-        </button>
-        <button
-          onClick={() => setActiveSection("setup")}
-          className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${activeSection === "setup" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}
-        >
-          Setup &amp; Keys
-        </button>
+    <Panel>
+      <div role="group" aria-label="Errors or setup" className="flex gap-6 border-b border-border/60">
+        {([["errors", "Errors"], ["setup", "Setup"]] as const).map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            aria-pressed={activeSection === id}
+            onClick={() => setActiveSection(id)}
+            className={cn("-mb-px border-b-2 pb-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", activeSection === id ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground")}
+          >
+            {label}
+            {id === "errors" && openGroups.length > 0 && <span className="ml-2 text-rose-600 dark:text-rose-400">{openGroups.length}</span>}
+          </button>
+        ))}
       </div>
 
       {activeSection === "errors" ? (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          {/* Error groups list */}
-          <Card className="border-border/60">
-            <CardHeader className="pb-3 flex flex-row items-center justify-between">
-              <div>
-                <CardTitle className="text-sm font-semibold flex items-center gap-2">
-                  <Bug className="h-4 w-4 text-muted-foreground" />
-                  Errors
-                </CardTitle>
-                <CardDescription className="text-xs">The same error is listed once, with how often it happened</CardDescription>
-              </div>
-              <Button size="sm" variant="ghost" onClick={loadData} className="h-7 w-7 p-0">
-                <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-              </Button>
-            </CardHeader>
-            <CardContent>
-              {loading ? (
-                <div className="text-xs text-muted-foreground text-center py-6">Loading...</div>
-              ) : groups.length === 0 ? (
-                <div className="text-center py-8">
-                  <CheckCircle2 className="mx-auto h-8 w-8 text-emerald-500 mb-2" />
-                  <p className="text-xs text-muted-foreground">No errors reported yet.</p>
-                  <p className="text-xs text-muted-foreground mt-1">Add the Pulse script to your app to see errors here. Open Setup &amp; Keys.</p>
-                </div>
-              ) : (
-                <div className="space-y-2">
-                  {groups.map((group) => (
-                    <button
-                      key={group.id}
-                      onClick={() => handleSelectGroup(group)}
-                      className={`w-full text-left rounded-lg border p-3 transition-colors hover:bg-muted/40 ${selectedGroup?.id === group.id ? "border-primary/50 bg-muted/40" : "border-border/60"}`}
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <span className="text-xs font-medium text-foreground line-clamp-2 flex-1">{group.title}</span>
-                        <span className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold border ${SEVERITY_COLORS[group.severity] || ""}`}>
-                          {severityLabel(group.severity)}
-</span>
-                      </div>
-                      <div className="flex items-center gap-2 mt-1.5 text-[11px] text-muted-foreground">
-                        <span className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${STATUS_COLORS[group.status] || ""}`}>
-                          {group.status === "resolved" ? "fixed" : group.status}
-</span>
-                        <span>{group.count_24h} times in 24 hours</span>
-                        <span>·</span>
-                        <span>{timeAgo(group.last_seen)}</span>
-                        {group.last_route && <span className="font-mono truncate max-w-[100px]">{group.last_route}</span>}
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </CardContent>
-          </Card>
-
-          {/* Event detail */}
-          <Card className="border-border/60">
-            <CardHeader className="pb-3">
-              <CardTitle className="text-sm font-semibold">
-                {selectedGroup ? selectedGroup.title.slice(0, 60) : "Choose an error"}
-              </CardTitle>
-              {selectedGroup && (
-                <CardDescription className="text-xs">{explainError(selectedGroup.title) ?? "Show the details below to your developer."}</CardDescription>
-              )}
-            </CardHeader>
-            <CardContent>
-              {!selectedGroup ? (
-                <p className="text-xs text-muted-foreground text-center py-8">Click an error to see what happened.</p>
-              ) : (
-                <div className="space-y-3">
-                  <div className="flex items-center gap-2">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="h-7 text-xs"
-                      onClick={() => handleUpdateStatus(selectedGroup.id, "resolved")}
-                      disabled={selectedGroup.status === "resolved"}
-                    >
-                      <CheckCircle2 className="h-3 w-3 mr-1" />Mark as fixed
-</Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="h-7 text-xs"
-                      onClick={() => handleUpdateStatus(selectedGroup.id, "ignored")}
-                      disabled={selectedGroup.status === "ignored"}
-                    >
-                      <EyeOff className="h-3 w-3 mr-1" />Ignore
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="h-7 text-xs"
-                      onClick={() => handleUpdateStatus(selectedGroup.id, "open")}
-                      disabled={selectedGroup.status === "open"}
-                    >
-                      <Eye className="h-3 w-3 mr-1" />Reopen
-                    </Button>
-                    <Link
-                      href={`/dashboard/bounties/new?group=${selectedGroup.id}`}
-                      className="ml-auto inline-flex h-7 items-center rounded-md border border-primary/40 px-2.5 text-xs font-medium text-primary hover:bg-primary/10"
-                      title="Offer a reward for someone to fix this error"
-                    >
-                      Post bounty
-                    </Link>
-                  </div>
-
-                  {eventsLoading ? (
-                    <div className="text-xs text-muted-foreground text-center py-4">Loading...</div>
-                  ) : events.length === 0 ? (
-                    <p className="text-xs text-muted-foreground text-center py-4">It hasn&apos;t happened recently.</p>
-                  ) : (
-                    <div className="space-y-2">
-                      {events.slice(0, 5).map((ev) => {
-                        const minified = showMinified[ev.id] && ev.raw_stack_excerpt;
-                        const crumbs = ev.breadcrumbs || [];
-                        return (
-                          <div key={ev.id} className="rounded-lg border border-border/60 bg-muted/20 p-2.5 space-y-1.5">
-                            <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
-                              <span>{timeAgo(ev.occurred_at)}</span>
-                              {ev.route && <span className="font-mono truncate max-w-[120px]">{ev.route}</span>}
-                              {ev.user_agent_family && <span>{ev.user_agent_family}</span>}
-                              {ev.environment && (
-                                <span className="rounded bg-muted px-1.5 py-0.5 text-[10px]">{ev.environment}</span>
-                              )}
-                              {ev.release && (
-                                <span className="font-mono" title={ev.release}>
-                                  {/^[0-9a-f]{40}$/i.test(ev.release) ? ev.release.slice(0, 7) : ev.release}
-                                </span>
-                              )}
-                              {ev.symbolicated && (
-                                <span className="rounded bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 px-1.5 py-0.5 text-[10px] font-medium">
-                                  Readable code
-                                </span>
-                              )}
-                            </div>
-                            {ev.stack_excerpt && (
-                              <details>
-                                <summary className="cursor-pointer text-[11px] text-muted-foreground hover:text-foreground">Details for your developer</summary>
-                                <pre className="mt-1.5 text-[10px] font-mono bg-muted/50 rounded p-2 overflow-x-auto whitespace-pre-wrap break-all max-h-48">
-                                  {minified ? ev.raw_stack_excerpt : ev.stack_excerpt}
-                                </pre>
-                              </details>
-                            )}
-                            <div className="flex items-center gap-3">
-                              {ev.raw_stack_excerpt && (
-                                <button
-                                  className="text-[10px] text-muted-foreground hover:text-foreground underline-offset-2 hover:underline"
-                                  onClick={() => setShowMinified((m) => ({ ...m, [ev.id]: !m[ev.id] }))}
-                                >
-                                  {minified ? "Show readable code" : "Show raw code"}
-                                </button>
-                              )}
-                              {crumbs.length > 0 && (
-                                <button
-                                  className="text-[10px] text-muted-foreground hover:text-foreground underline-offset-2 hover:underline"
-                                  onClick={() => setShowCrumbs((m) => ({ ...m, [ev.id]: !m[ev.id] }))}
-                                >
-                                  {showCrumbs[ev.id] ? "Hide" : "Show"} what they did before the error ({crumbs.length})
-                                </button>
-                              )}
-                            </div>
-                            {showCrumbs[ev.id] && crumbs.length > 0 && (
-                              <ol className="space-y-0.5 border-l border-border/60 pl-2">
-                                {crumbs.map((c, i) => (
-                                  <li key={i} className="text-[10px] font-mono flex gap-2">
-                                    <span className="text-muted-foreground shrink-0 w-14">
-                                      {c.t ? new Date(c.t).toISOString().slice(11, 19) : ""}
-                                    </span>
-                                    <span className={`shrink-0 w-16 ${c.level === "error" ? "text-red-500" : c.level === "warning" ? "text-yellow-600 dark:text-yellow-400" : "text-muted-foreground"}`}>
-                                      {c.type}
-                                    </span>
-                                    <span className="break-all">{c.message}</span>
-                                  </li>
-                                ))}
-                              </ol>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        </div>
+        loading && !groups.length ? (
+          <Note>Loading...</Note>
+        ) : (
+          <>
+            {openGroups.length ? (
+              <List>{openGroups.map(errorRow)}</List>
+            ) : (
+              <Section title="No errors to fix" hint={keys.length ? "If something breaks for a visitor, it shows up here." : "To see errors here, add the small Pulse script to your app first."}>
+                {!keys.length && <Button size="sm" onClick={() => setActiveSection("setup")}>Set it up</Button>}
+              </Section>
+            )}
+            {doneGroups.length > 0 && (
+              <List>
+                <Fold title="Fixed and ignored" value={doneGroups.length}><List>{doneGroups.map(errorRow)}</List></Fold>
+              </List>
+            )}
+          </>
+        )
       ) : (
-        <div className="space-y-4">
+        <>
           <SetupAssistant applicationId={applicationId} />
 
-          {/* New key revealed */}
-          {newKeyData && (
-            <Card className="border-emerald-500/30 bg-emerald-500/5">
-              <CardContent className="p-4 space-y-2">
-                <p className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
-                  <CheckCircle2 className="h-4 w-4" />
-                  Your key. Save it now, it won&apos;t be shown again
-                </p>
-                <div className="flex items-center gap-2">
-                  <code className="flex-1 rounded bg-muted px-3 py-2 text-xs font-mono break-all">{newKeyData.rawKey}</code>
-                  <Button size="sm" variant="outline" className="h-8 shrink-0" onClick={() => handleCopy(newKeyData.rawKey)}>
-                    <Copy className="h-3.5 w-3.5 mr-1" />
-                    {copiedKey ? "Copied!" : "Copy"}
-                  </Button>
+          <List>
+            <Fold title="Your keys" note="A key lets your app send errors to Pulse" value={keys.length || "None"}>
+              {newKeyData && (
+                <div className="space-y-2">
+                  <Note tone="warn">Save this key now. You won&apos;t see it again.</Note>
+                  <CopyLine text={newKeyData.rawKey}><Button size="sm" variant="ghost" onClick={() => setNewKeyData(null)}>Done</Button></CopyLine>
                 </div>
-                <Button size="sm" variant="ghost" className="h-7 text-xs text-muted-foreground" onClick={() => setNewKeyData(null)}>
-                  I have saved it — dismiss
-                </Button>
-              </CardContent>
-            </Card>
-          )}
+              )}
+              {keys.length > 0 && (
+                <List>
+                  {keys.map((k) => (
+                    <Row key={k.id} title={`${k.key_prefix}••••••`} note={`Made ${new Date(k.created_at).toLocaleDateString([], { dateStyle: "medium" })}${k.allowed_origins.length ? `, works on ${k.allowed_origins.length} ${k.allowed_origins.length === 1 ? "website" : "websites"}` : ""}`}>
+                      <Button size="sm" variant="ghost" className={turnOff} onClick={() => handleRevokeKey(k.id)}>Turn off</Button>
+                    </Row>
+                  ))}
+                </List>
+              )}
+              <Button size="sm" variant="outline" onClick={handleCreateKey} disabled={creating}>{creating ? "Making..." : "Make a new key"}</Button>
+              <Note>It is safe for visitors to see this key. It can only send reports, never read them. To replace a key, make a new one, put it in your app, then turn off the old one.</Note>
+            </Fold>
 
-          {/* Key management */}
-          <Card className="border-border/60">
-            <CardHeader className="pb-3 flex flex-row items-center justify-between">
-              <div>
-                <CardTitle className="text-sm font-semibold flex items-center gap-2">
-                  <KeyRound className="h-4 w-4 text-muted-foreground" />
-                  Your keys
-                </CardTitle>
-                <CardDescription className="text-xs">
-                  Keys are safe to use in browser code — they can only send reports, not read data.
-                </CardDescription>
+            <Fold title="Send a test error" note="Check that your key works">
+              <div className="flex flex-wrap gap-2">
+                <Input type="password" autoComplete="off" aria-label="Your full key" value={testKey} onChange={(e) => setTestKey(e.target.value)} placeholder="Paste your full key (pk_...)" className="min-w-0 flex-1 basis-56" />
+                <Button variant="outline" onClick={handleSendTestError} disabled={testStatus === "sending"}>{testStatus === "sending" ? "Sending..." : "Send test"}</Button>
               </div>
-              <Button size="sm" variant="outline" className="gap-1.5 h-8" onClick={handleCreateKey} disabled={creating}>
-                <Plus className="h-3.5 w-3.5" />
-                {creating ? "Creating..." : "New Key"}
-              </Button>
-            </CardHeader>
-            <CardContent>
-              {keys.length === 0 ? (
-                <p className="text-xs text-muted-foreground text-center py-4">No keys yet. Create one to start collecting errors.</p>
+              {testMessage && <Note tone={testStatus === "received" ? "ok" : "bad"}>{testMessage}</Note>}
+            </Fold>
+
+            <Fold title="More code examples" note="For your developer">
+              {displayKey ? (
+                <>
+                  <Code title="Any website" hint="It also sends the last 30 things a visitor did, like clicks. It never records what people type." code={browserSnippet(shownKey)} />
+                  <Code title="Next.js, in the browser" code={nextSnippet(shownKey)} />
+                  <Code title="Next.js or Node.js, on the server" code={nodeSnippet()} />
+                  <Note>Don&apos;t put passwords or personal details in error messages. Pulse removes most of them, but not everything.</Note>
+                </>
               ) : (
-                <div className="space-y-2">
-                  {keys.map((key) => (
-                    <div key={key.id} className="flex items-center justify-between rounded-lg border border-border/60 bg-muted/20 p-3">
-                      <div className="space-y-0.5">
-                        <code className="text-xs font-mono text-foreground">{key.key_prefix}••••••••••</code>
-                        <p className="text-[11px] text-muted-foreground">
-                          Created {new Date(key.created_at).toLocaleDateString()}
-                          {key.allowed_origins.length > 0 && ` · ${key.allowed_origins.length} origin(s)`}
-                        </p>
-                      </div>
-                      <Button size="sm" variant="ghost" className="h-7 text-xs text-destructive hover:text-destructive" onClick={() => handleRevokeKey(key.id)}>
-                        <XCircle className="h-3.5 w-3.5 mr-1" />Turn off
-</Button>
-                    </div>
-                  ))}
-                </div>
+                <Note>Make a key first to see the code.</Note>
               )}
-            </CardContent>
-          </Card>
+            </Fold>
 
-          {/* Source maps */}
-          <Card className="border-border/60">
-            <CardHeader className="pb-3 flex flex-row items-center justify-between">
-              <div>
-                <CardTitle className="text-sm font-semibold flex items-center gap-2">
-                  <FileCode2 className="h-4 w-4 text-muted-foreground" />
-                  Code maps
-</CardTitle>
-                <CardDescription className="text-xs">
-                  For developers: upload source maps when you build your app, so errors point to the exact line in your code.
-                </CardDescription>
-              </div>
-              <Button size="sm" variant="outline" className="gap-1.5 h-8 shrink-0" onClick={handleCreateUploadKey} disabled={creatingUploadKey}>
-                <Plus className="h-3.5 w-3.5" />
-                {creatingUploadKey ? "Creating..." : "New Upload Key"}
-              </Button>
-            </CardHeader>
-            <CardContent className="space-y-4">
+            <Fold title="Code maps" note="For your developer: errors then point to the exact line of code" value={mapReleases.length || "None"}>
               {newUploadKey && (
-                <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 space-y-2">
-                  <p className="text-xs font-semibold text-amber-700 dark:text-amber-300">
-                    Upload key. Save it now as a secret setting called PULSE_UPLOAD_KEY. It won&apos;t be shown again.
-                  </p>
-                  <div className="flex items-center gap-2">
-                    <code className="flex-1 rounded bg-muted px-3 py-2 text-xs font-mono break-all">{newUploadKey}</code>
-                    <Button size="sm" variant="outline" className="h-8 shrink-0" onClick={() => handleCopy(newUploadKey)}>
-                      <Copy className="h-3.5 w-3.5 mr-1" />
-                      {copiedKey ? "Copied!" : "Copy"}
-                    </Button>
-                  </div>
-                  <p className="text-[11px] text-muted-foreground">
-                    Keep this key secret. Never put it in your website&apos;s code or on GitHub.
-                  </p>
-                  <Button size="sm" variant="ghost" className="h-7 text-xs text-muted-foreground" onClick={() => setNewUploadKey(null)}>
-                    I have saved it — dismiss
-                  </Button>
-                </div>
-              )}
-
-              {uploadKeys.length > 0 && (
                 <div className="space-y-2">
-                  {uploadKeys.map((key) => (
-                    <div key={key.id} className="flex items-center justify-between rounded-lg border border-border/60 bg-muted/20 p-3">
-                      <div className="space-y-0.5">
-                        <code className="text-xs font-mono text-foreground">{key.key_prefix}••••••••••</code>
-                        <p className="text-[11px] text-muted-foreground">Upload key · created {new Date(key.created_at).toLocaleDateString()}</p>
-                      </div>
-                      <Button size="sm" variant="ghost" className="h-7 text-xs text-destructive hover:text-destructive" onClick={() => handleRevokeUploadKey(key.id)}>
-                        <XCircle className="h-3.5 w-3.5 mr-1" />Turn off
-</Button>
-                    </div>
-                  ))}
+                  <Note tone="warn">Save this now as a secret setting called PULSE_UPLOAD_KEY. You won&apos;t see it again. Never put it in your website&apos;s code or on GitHub.</Note>
+                  <CopyLine text={newUploadKey}><Button size="sm" variant="ghost" onClick={() => setNewUploadKey(null)}>Done</Button></CopyLine>
                 </div>
               )}
-
-              <pre className="text-[10px] font-mono bg-muted/50 rounded p-3 overflow-x-auto whitespace-pre-wrap">{uploadSnippet}</pre>
-
-              <div className="space-y-2">
-                <p className="text-xs font-semibold text-foreground">Uploaded releases</p>
-                {mapReleases.length === 0 ? (
-                  <p className="text-[11px] text-muted-foreground">No code maps yet.</p>
-                ) : (
-                  mapReleases.map((r) => (
-                    <div key={r.release} className="flex items-center justify-between rounded-lg border border-border/60 bg-muted/20 p-2.5">
-                      <div className="space-y-0.5">
-                        <code className="text-xs font-mono text-foreground" title={r.release}>
-                          {/^[0-9a-f]{40}$/i.test(r.release) ? r.release.slice(0, 7) : r.release}
-                        </code>
-                        <p className="text-[11px] text-muted-foreground">
-                          {r.files} file{r.files === 1 ? "" : "s"} · {(r.bytes / 1024).toFixed(0)} KB · {timeAgo(r.lastUploaded)}
-                        </p>
-                      </div>
-                      <Button size="sm" variant="ghost" className="h-7 text-xs text-destructive hover:text-destructive" onClick={() => handleDeleteRelease(r.release)}>
-                        <Trash2 className="h-3.5 w-3.5 mr-1" />Delete
-                      </Button>
-                    </div>
-                  ))
-                )}
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Send Test Error */}
-          <Card className="border-border/60">
-            <CardHeader className="pb-3">
-              <CardTitle className="text-sm font-semibold">Send Test Error</CardTitle>
-              <CardDescription className="text-xs">
-                Check that your key works. A test never sends you an alert.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              <div className="flex flex-col sm:flex-row gap-2">
-                <input
-                  type="password"
-                  value={testKey}
-                  onChange={(e) => setTestKey(e.target.value)}
-                  placeholder="Paste your full key (pk_...)"
-                  className="flex-1 rounded-md border border-border/60 bg-background px-3 py-1.5 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-primary/30"
-                />
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={handleSendTestError}
-                  disabled={testStatus === "sending"}
-                  className="h-8 text-xs shrink-0"
-                >
-                  {testStatus === "sending" ? "Sending..." : "Send test error"}
-                </Button>
-              </div>
-              {testMessage && (
-                <p
-                  className={`text-xs ${
-                    testStatus === "received"
-                      ? "text-emerald-600 dark:text-emerald-400"
-                      : "text-red-500"
-                  }`}
-                >
-                  {testMessage}
-                </p>
+              {uploadKeys.length > 0 && (
+                <List>
+                  {uploadKeys.map((k) => (
+                    <Row key={k.id} title={`${k.key_prefix}••••••`} note={`Upload key, made ${new Date(k.created_at).toLocaleDateString([], { dateStyle: "medium" })}`}>
+                      <Button size="sm" variant="ghost" className={turnOff} onClick={() => handleRevokeUploadKey(k.id)}>Turn off</Button>
+                    </Row>
+                  ))}
+                </List>
               )}
-            </CardContent>
-          </Card>
-
-          {/* Snippets */}
-          <Card className="border-border/60">
-            <CardHeader className="pb-3">
-              <button
-                className="flex items-center justify-between w-full text-left"
-                onClick={() => setShowSnippets((s) => !s)}
-              >
-                <CardTitle className="text-sm font-semibold">Add Pulse to your app</CardTitle>
-                {showSnippets ? <ChevronDown className="h-4 w-4 text-muted-foreground" /> : <ChevronRight className="h-4 w-4 text-muted-foreground" />}
-              </button>
-            </CardHeader>
-            {showSnippets && (
-              <CardContent className="space-y-4">
-                {displayKey ? (
-                  <>
-                    <div className="rounded-lg border border-border/60 bg-muted/10 p-3 space-y-2">
-                      <p className="text-xs font-semibold text-foreground">🌐 Browser (any site)</p>
-                      <p className="text-[11px] text-muted-foreground">
-                        One line to paste. It reports errors your visitors run into, with the last 30 things they did before it (like clicks and page changes). It never records what people type.
-                      </p>
-                      <pre className="text-[10px] font-mono bg-muted/50 rounded p-3 overflow-x-auto whitespace-pre-wrap">
-                        {browserSnippet(newKeyData?.rawKey || displayKey.key_prefix + "••••")}
-                      </pre>
-                    </div>
-                    <div className="rounded-lg border border-border/60 bg-muted/10 p-3 space-y-2">
-                      <p className="text-xs font-semibold text-foreground">▲ Next.js (browser)</p>
-                      <pre className="text-[10px] font-mono bg-muted/50 rounded p-3 overflow-x-auto whitespace-pre-wrap">
-                        {nextSnippet(newKeyData?.rawKey || displayKey.key_prefix + "••••")}
-                      </pre>
-                    </div>
-                    <div className="rounded-lg border border-border/60 bg-muted/10 p-3 space-y-2">
-                      <p className="text-xs font-semibold text-foreground">🖥 Node.js / Next.js server</p>
-                      <pre className="text-[10px] font-mono bg-muted/50 rounded p-3 overflow-x-auto whitespace-pre-wrap">
-                        {nodeSnippet()}
-                      </pre>
-                    </div>
-                    <div className="rounded-lg border border-blue-500/20 bg-blue-500/5 p-3 space-y-1">
-                      <p className="text-xs font-semibold text-blue-700 dark:text-blue-300">🔒 Security notes</p>
-                      <ul className="text-[11px] text-muted-foreground space-y-0.5 list-disc list-inside">
-                        <li>It is safe for visitors to see this key. It can only <em>send</em> reports, never read them.</li>
-                        <li>You can limit a key to your own website, so nobody else can use it.</li>
-                        <li>Don&apos;t put passwords or personal details in error messages. Pulse removes most of them, but not everything.</li>
-                        <li>To replace a key: make a new one, put it in your app, then turn off the old one.</li>
-                      </ul>
-                    </div>
-                  </>
-                ) : (
-                  <p className="text-xs text-muted-foreground">Create a key above to see what to paste.</p>
-                )}
-              </CardContent>
-            )}
-          </Card>
-        </div>
+              <Button size="sm" variant="outline" onClick={handleCreateUploadKey} disabled={creatingUploadKey}>{creatingUploadKey ? "Making..." : "Make an upload key"}</Button>
+              <Code title="How to upload them" code={uploadSnippet} />
+              {mapReleases.length > 0 && (
+                <List>
+                  {mapReleases.map((r) => (
+                    <Row key={r.release} title={`Version ${version(r.release)}`} note={`${r.files} ${r.files === 1 ? "file" : "files"}, ${(r.bytes / 1024).toFixed(0)} KB, added ${timeAgo(r.lastUploaded)}`}>
+                      <Button size="sm" variant="ghost" className={turnOff} onClick={() => handleDeleteRelease(r.release)}>Delete</Button>
+                    </Row>
+                  ))}
+                </List>
+              )}
+            </Fold>
+          </List>
+        </>
       )}
-    </div>
+    </Panel>
   );
 }
