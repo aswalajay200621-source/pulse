@@ -95,3 +95,41 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* App map: phones get a list hanging off one line, wide screens get branches on both sides.
+   Container queries, because the sidebar changes how much room the page really has. */
+.app-map { container-type: inline-size; }
+.app-map-grid { display: flex; flex-direction: column; gap: 0.5rem; margin-bottom: 0.5rem; }
+.app-map-lines, .app-map-spacer { display: none; }
+.app-map-list { position: relative; padding-left: 1.75rem; }
+.app-map-list::before { content: ""; position: absolute; left: 0.5rem; top: -0.5rem; bottom: 0; width: 1.5px; background: hsl(var(--border)); }
+.app-map-list-right::before { bottom: 30px; }
+.app-map-dot { left: -1.6rem; }
+
+@container (min-width: 820px) {
+  .app-map-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(48px, 0.4fr) 232px minmax(48px, 0.4fr) minmax(0, 1fr); gap: 0; margin-bottom: 1.5rem; }
+  .app-map-grid > * { grid-row: 1; }
+  .app-map-core { grid-column: 3; }
+  .app-map-list { padding-left: 0; }
+  .app-map-list::before { display: none; }
+  .app-map-list-left { grid-column: 1; }
+  .app-map-list-right { grid-column: 5; }
+  .app-map-lines { display: block; }
+  .app-map-lines-left { grid-column: 2; }
+  .app-map-lines-right { grid-column: 4; }
+  .app-map-spacer { display: block; flex: 1 1 0; min-height: 1rem; }
+  .app-map-stem { position: relative; width: 1.5px; background: hsl(var(--border)); }
+  .app-map-stem::after { content: ""; position: absolute; left: 0; top: 100%; width: 1.5px; height: 1.5rem; background: inherit; }
+  .app-map-dot[data-side="left"] { left: auto; right: -5px; }
+  .app-map-dot[data-side="right"] { left: -5px; }
+}
+
+@keyframes app-map-flow { from { stroke-dashoffset: 260; } to { stroke-dashoffset: 0; } }
+.app-map-flow { stroke-dasharray: 1 259; animation: app-map-flow 7s linear infinite; }
+
+@keyframes app-map-panel { from { transform: translateX(2rem); opacity: 0; } }
+.app-map-panel[open] { animation: app-map-panel 180ms cubic-bezier(0.2, 0, 0, 1); }
+
+@media (prefers-reduced-motion: reduce) {
+  .app-map-flow { display: none; }
+}

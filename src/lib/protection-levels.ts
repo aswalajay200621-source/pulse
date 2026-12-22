@@ -113,7 +113,7 @@ export function computeProtectionLevels(input: ProtectionInput): {
       cantSee:
         "anything behind the page, such as your database, login or file uploads.",
       ctaLabel: "View monitoring",
-      ctaTab: "overview",
+      ctaTab: "monitoring",
     },
     {
       level: 2,
@@ -179,7 +179,7 @@ export function computeProtectionLevels(input: ProtectionInput): {
       cantSee: "how your app behaves while running.",
       ctaLabel:
         level5Status === "not_connected" ? "Connect GitHub" : "Manage GitHub",
-      ctaTab: "overview",
+      ctaTab: "code",
     },
     {
       level: 6,
