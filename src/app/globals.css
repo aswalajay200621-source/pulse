@@ -96,56 +96,64 @@
   }
 }
 
-/* App map: phones get two lists under the app, wide screens get a ring with branches on both sides.
+/* App map: phones get two lists under the app, wide screens get branches on both sides.
    Container queries, because the sidebar changes how much room the page really has. */
 .app-map { container-type: inline-size; }
-.app-map-grid { display: flex; flex-direction: column; gap: 1.5rem; padding: 0.5rem 0 2rem; }
-.app-map-headline { text-align: center; }
-.app-map-core { width: 148px; height: 148px; align-self: center; }
-.app-map-ring { display: none; }
+.app-map-grid { display: flex; flex-direction: column; gap: 1.5rem; padding: 1rem 0 2rem; }
+.app-map-core { display: flex; flex-direction: column; align-items: center; }
+.app-map-name { margin-top: 0.75rem; width: 200px; }
+.app-map-lines { display: none; }
 .app-map-title { margin-bottom: 0.5rem; }
-.app-map-branch { position: relative; padding: 0.25rem 0; }
+.app-map-branch { position: relative; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; min-height: 40px; }
+.app-map-label { padding: 0 0.5rem; }
+.app-map-dot { margin-right: 0.75rem; }
 .app-map-popup { width: 100%; margin: 0.25rem 0 0.75rem; animation: app-map-popup 140ms cubic-bezier(0.2, 0, 0, 1); }
 @keyframes app-map-popup { from { opacity: 0; transform: translateY(4px); } }
 
-@container (min-width: 760px) {
-  /* Everything is placed from the centre of the ring: --x and --y come from spot() in app-map.tsx.
-     200px is RING, 74px is CORE and 18px is half an icon. */
-  .app-map-grid { --cy: 276px; position: relative; display: block; height: 508px; padding: 0; }
-  .app-map-headline { position: absolute; top: 4px; left: 0; right: 0; }
-  .app-map-ring { display: block; position: absolute; top: var(--cy); left: 50%; overflow: visible; pointer-events: none; }
-  .app-map-core { position: absolute; top: calc(var(--cy) - 74px); left: calc(50% - 74px); }
-  .app-map-title { position: absolute; top: calc(var(--cy) - 232px); margin: 0; white-space: nowrap; }
-  .app-map-list-left .app-map-title { right: calc(50% + 119px); }
-  .app-map-list-right .app-map-title { left: calc(50% + 119px); }
-  .app-map-none { position: absolute; top: calc(var(--cy) - 10px); }
-  .app-map-list-left .app-map-none { right: calc(50% + 216px); }
-  .app-map-list-right .app-map-none { left: calc(50% + 216px); }
-  .app-map-branch { position: absolute; top: calc(var(--cy) + var(--y) - 18px); width: calc(50% - var(--x) + 18px); height: 36px; padding: 0; display: flex; }
-  .app-map-branch[data-branch="open"] { z-index: 20; }
-  .app-map-branch[data-side="left"] { right: calc(50% + var(--x) - 18px); justify-content: flex-end; }
-  .app-map-branch[data-side="right"] { left: calc(50% + var(--x) - 18px); }
-  .app-map-branch[data-side="left"] .app-map-label { flex-direction: row-reverse; text-align: right; }
-  .app-map-popup { position: absolute; top: calc(100% + 6px); width: 320px; margin: 0; }
-  .app-map-popup[data-up] { top: auto; bottom: calc(100% + 6px); }
+@container (min-width: 700px) {
+  /* 120px is LINE_W in app-map.tsx */
+  .app-map-grid { display: grid; grid-template-columns: minmax(0, 1fr) 120px 84px 120px minmax(0, 1fr); align-items: center; gap: 0; min-height: 480px; padding: 3rem 0; }
+  .app-map-grid > * { grid-row: 1; }
+  .app-map-core { position: relative; grid-column: 3; }
+  .app-map-name { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); }
+  .app-map-list { position: relative; }
+  .app-map-list-left { grid-column: 1; }
+  .app-map-list-right { grid-column: 5; }
+  .app-map-lines { display: block; overflow: visible; pointer-events: none; }
+  .app-map-lines-left { grid-column: 2; }
+  .app-map-lines-right { grid-column: 4; }
+  /* Out of the flow, so the rows stay level with the lines */
+  .app-map-title { position: absolute; bottom: 100%; margin-bottom: 0.5rem; white-space: nowrap; }
+  .app-map-list-left .app-map-title { right: 1.75rem; }
+  .app-map-list-right .app-map-title { left: 1.75rem; }
+  .app-map-none { line-height: 40px; }
+  .app-map-list-left .app-map-none { text-align: right; }
+  .app-map-branch { height: 40px; }
+  .app-map-branch[data-side="left"] { align-items: flex-end; padding-right: var(--bend); }
+  .app-map-branch[data-side="right"] { padding-left: var(--bend); }
+  .app-map-label { padding: 0 0 0 0.625rem; }
+  .app-map-branch[data-side="right"] .app-map-label { padding: 0 0.625rem 0 0; }
+  .app-map-branch[data-side="left"] .app-map-dot { order: 1; margin: 0 0 0 0.75rem; }
+  .app-map-popup { position: absolute; z-index: 20; top: 100%; width: 320px; margin: 0; }
+  .app-map-popup[data-up] { top: auto; bottom: 100%; }
   /* Narrow sides: start at the outer edge and reach over the middle, so nothing leaves the page */
   .app-map-popup[data-side="left"] { left: 0; }
   .app-map-popup[data-side="right"] { right: 0; }
 }
 
 @container (min-width: 1010px) {
-  .app-map-popup[data-side="left"] { left: auto; right: 0; }
-  .app-map-popup[data-side="right"] { right: auto; left: 0; }
+  .app-map-popup[data-side="left"] { left: auto; right: var(--bend); }
+  .app-map-popup[data-side="right"] { right: auto; left: var(--bend); }
 }
 
-/* Bigger on wide pages. Zoom scales text, icons and lines together, so they stay lined up;
+/* Bigger on wide pages. Zoom scales text, dots and lines together, so they stay lined up;
    the popup is scaled back, so it keeps its normal reading size. */
 @container (min-width: 1080px) {
-  .app-map-grid { --map-zoom: 1.15; zoom: var(--map-zoom); }
+  .app-map-grid { --map-zoom: 1.25; zoom: var(--map-zoom); min-height: 420px; }
   .app-map-popup { zoom: calc(1 / var(--map-zoom)); }
 }
 @container (min-width: 1200px) {
-  .app-map-grid { --map-zoom: 1.3; }
+  .app-map-grid { --map-zoom: 1.4; }
 }
 
 @keyframes app-map-panel { from { transform: translateX(2rem); opacity: 0; } }
