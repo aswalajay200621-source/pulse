@@ -103,6 +103,18 @@ export function calculateMonitoringStats(
   };
 }
 
+/** Website and backend figures kept apart, so a failing backend never makes a healthy website look down. */
+export function splitMonitoringStats(
+  checks: MonitoringCheckRecord[],
+  window: MonitoringWindow,
+  nowMs: number = Date.now()
+): { website: MonitoringStats; backend: MonitoringStats } {
+  return {
+    website: calculateMonitoringStats(checks.filter((c) => c.source !== "backend"), window, nowMs),
+    backend: calculateMonitoringStats(checks.filter((c) => c.source === "backend"), window, nowMs),
+  };
+}
+
 /**
  * Calculates how much of the monthly downtime budget has been used.
  * Example: 99.9% goal allows 0.1% downtime (~43.2 minutes per 30 days).

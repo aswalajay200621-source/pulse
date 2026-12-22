@@ -6,25 +6,29 @@ import {
   getMonitoringDashboardData,
   type MonitoringDashboardData,
 } from "@/app/actions/monitoring";
-import type { MonitoringWindow } from "@/lib/monitoring/stats";
+import { splitMonitoringStats, type MonitoringStats, type MonitoringWindow } from "@/lib/monitoring/stats";
 import { StatCard } from "@/components/shared/stat-card";
 import { StatusBadge } from "@/components/shared/status-badge";
-import { ResponseChart, formatMs } from "@/components/shared/response-chart";
+import { ResponseChart, formatMs, formatTime } from "@/components/shared/response-chart";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import {
   Activity,
   Clock,
   CheckCircle2,
-  AlertTriangle,
+  Database,
   RefreshCw,
   Radio,
   ShieldAlert,
 } from "lucide-react";
 
+const uptimeText = (st: MonitoringStats | undefined) => (st?.uptimePercentage == null ? "No data" : `${st.uptimePercentage}%`);
+const passedText = (st: MonitoringStats) => `${st.successfulChecks.toLocaleString()} of ${st.totalChecks.toLocaleString()} checks passed`;
+
 export default function MonitoringPage() {
   const [activeWindow, setActiveWindow] = React.useState<MonitoringWindow>("24h");
-  const [selectedAppId, setSelectedAppId] = React.useState<string>("all");
+  // null = nothing chosen yet: the first app is shown
+  const [chosenAppId, setSelectedAppId] = React.useState<string | null>(null);
   const [data, setData] = React.useState<MonitoringDashboardData | null>(null);
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
@@ -47,12 +51,7 @@ export default function MonitoringPage() {
 
   const applications = data?.applications ?? [];
 
-  React.useEffect(() => {
-    if (applications.length > 0 && selectedAppId === "all") {
-      setSelectedAppId(applications[0].id);
-    }
-  }, [applications, selectedAppId]);
-
+  const selectedAppId = chosenAppId ?? applications[0]?.id ?? "all";
   const selectedApp =
     selectedAppId === "all"
       ? null
@@ -66,40 +65,11 @@ export default function MonitoringPage() {
     return Object.values(data.checksByApp).flat();
   }, [data, selectedApp]);
 
-  const aggregateStats = React.useMemo(() => {
-    if (!data) return null;
-    if (selectedApp) {
-      return data.statsByApp[selectedApp.id] ?? null;
-    }
-    const allStats = Object.values(data.statsByApp);
-    const totalChecks = allStats.reduce((s, st) => s + st.totalChecks, 0);
-    const successfulChecks = allStats.reduce((s, st) => s + st.successfulChecks, 0);
-    const slowWarningsCount = allStats.reduce((s, st) => s + st.slowWarningsCount, 0);
-    const validAvgs = allStats.map((s) => s.avgResponseTime).filter((v): v is number => v !== null);
-    const validMins = allStats.map((s) => s.minResponseTime).filter((v): v is number => v !== null);
-    const validMaxs = allStats.map((s) => s.maxResponseTime).filter((v): v is number => v !== null);
-
-    const latestCheck =
-      activeChecks.length > 0
-        ? [...activeChecks].sort(
-          (a, b) => new Date(b.checked_at).getTime() - new Date(a.checked_at).getTime()
-        )[0]
-        : null;
-
-    return {
-      totalChecks,
-      uptimePercentage:
-        totalChecks > 0 ? Number(((successfulChecks / totalChecks) * 100).toFixed(2)) : null,
-      avgResponseTime:
-        validAvgs.length > 0
-          ? Math.round(validAvgs.reduce((a, b) => a + b, 0) / validAvgs.length)
-          : null,
-      minResponseTime: validMins.length > 0 ? Math.min(...validMins) : null,
-      maxResponseTime: validMaxs.length > 0 ? Math.max(...validMaxs) : null,
-      slowWarningsCount,
-      latestCheck,
-    };
-  }, [data, selectedApp, activeChecks]);
+  const { website, backend } = React.useMemo(() => splitMonitoringStats(activeChecks, activeWindow), [activeChecks, activeWindow]);
+  const hasBackend = (selectedApp ? [selectedApp] : applications).some((a) => a.health_check_enabled);
+  const lastApp = applications.find((a) => a.id === website.latestCheck?.application_id);
+  // One line can only tell the story of one app
+  const mixedApps = !selectedApp && applications.length > 1;
 
   const chartData = React.useMemo(() => {
     // Backend checks have no response time, so the chart is about the website only
@@ -182,53 +152,39 @@ export default function MonitoringPage() {
       {/* KPI Stats */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard
-          title={`Uptime (${activeWindow})`}
-          value={
-            aggregateStats?.uptimePercentage !== null && aggregateStats?.uptimePercentage !== undefined
-              ? `${aggregateStats.uptimePercentage}%`
-              : "No data"
-          }
-          subtitle={
-            aggregateStats?.totalChecks
-              ? `Based on ${aggregateStats.totalChecks} real checks`
-              : "Awaiting first scheduled check"
-          }
+          title={`Website uptime (${activeWindow})`}
+          value={uptimeText(website)}
+          subtitle={website.totalChecks ? passedText(website) : "Waiting for the first check"}
           icon={<Radio className="h-4 w-4 text-emerald-500" />}
         />
         <StatCard
-          title="Average Response Time"
-          value={
-            aggregateStats?.avgResponseTime !== null && aggregateStats?.avgResponseTime !== undefined
-              ? `${aggregateStats.avgResponseTime} ms`
-              : "—"
-          }
+          title={`Backend uptime (${activeWindow})`}
+          value={backend.totalChecks || hasBackend ? uptimeText(backend) : "Not set up"}
           subtitle={
-            aggregateStats?.minResponseTime !== null && aggregateStats?.maxResponseTime !== null
-              ? `Min: ${aggregateStats?.minResponseTime}ms · Max: ${aggregateStats?.maxResponseTime}ms`
-              : "No latency samples yet"
+            backend.totalChecks
+              ? passedText(backend)
+              : hasBackend
+                ? "Waiting for the first check"
+                : "Add a health check on the app's page"
+          }
+          icon={<Database className="h-4 w-4" />}
+        />
+        <StatCard
+          title="Average Response Time"
+          value={website.avgResponseTime != null ? formatMs(website.avgResponseTime) : "—"}
+          subtitle={
+            website.minResponseTime != null && website.maxResponseTime != null
+              ? `Fastest ${formatMs(website.minResponseTime)}, slowest ${formatMs(website.maxResponseTime)}. ${website.slowWarningsCount} slow (over ${formatMs(1500)})`
+              : "No response times yet"
           }
           icon={<Clock className="h-4 w-4" />}
         />
         <StatCard
-          title="Slow-Response Warnings"
-          value={String(aggregateStats?.slowWarningsCount ?? 0)}
-          subtitle="Checks exceeding 1,500 ms"
-          icon={<AlertTriangle className="h-4 w-4 text-amber-500" />}
-        />
-        <StatCard
           title="Last Checked"
-          value={
-            aggregateStats?.latestCheck
-              ? new Date(aggregateStats.latestCheck.checked_at).toLocaleTimeString([], {
-                hour: "2-digit",
-                minute: "2-digit",
-              })
-              : "Never"
-          }
+          value={website.latestCheck ? formatTime(website.latestCheck.checked_at) : "Never"}
           subtitle={
-            aggregateStats?.latestCheck
-              ? `Status: ${aggregateStats.latestCheck.status.toUpperCase()} (${aggregateStats.latestCheck.response_time ?? "—"
-              }ms)`
+            website.latestCheck
+              ? `${mixedApps && lastApp ? `${lastApp.name}: ` : ""}${website.latestCheck.status}${website.latestCheck.response_time != null ? `, ${formatMs(website.latestCheck.response_time)}` : ""}`
               : "Scheduled every 10 minutes"
           }
           icon={<Activity className="h-4 w-4" />}
@@ -252,7 +208,16 @@ export default function MonitoringPage() {
           </span>
         </CardHeader>
         <CardContent>
-          {hasTimes ? (
+          {mixedApps ? (
+            <div className="flex min-h-[220px] flex-col items-center justify-center gap-3 rounded-md border border-dashed border-border/70 p-4 text-xs text-muted-foreground">
+              <p>Pick one app to see its response times.</p>
+              <div className="flex flex-wrap justify-center gap-2">
+                {applications.map((a) => (
+                  <Button key={a.id} size="sm" variant="outline" onClick={() => setSelectedAppId(a.id)}>{a.name}</Button>
+                ))}
+              </div>
+            </div>
+          ) : hasTimes ? (
             <div className={loading ? "pt-3 opacity-50 transition-opacity" : "pt-3 transition-opacity"}>
               <ResponseChart points={chartData} />
               <p className="mt-4 text-xs text-muted-foreground">
@@ -304,7 +269,8 @@ export default function MonitoringPage() {
                 <tbody className="divide-y divide-border/60 font-mono">
                   {applications.map((app) => {
                     const st = data?.statsByApp[app.id];
-                    const latest = st?.latestCheck;
+                    const latest = st?.website.latestCheck;
+                    const backendCheck = st?.backend.latestCheck;
                     return (
                       <tr key={app.id} className="hover:bg-muted/30 transition-colors">
                         <td className="py-3 px-4 font-sans font-medium text-foreground">
@@ -328,16 +294,11 @@ export default function MonitoringPage() {
                               {app.health_check_enabled && (
                                 <div className="flex items-center gap-1.5">
                                   <span className="text-[11px] text-muted-foreground">Backend &amp; DB:</span>
-                                  {(() => {
-                                    const backendCheck = (data?.checksByApp[app.id] ?? []).find(
-                                      (c) => c.response_time === null
-                                    );
-                                    return backendCheck ? (
-                                      <StatusBadge status={backendCheck.status} />
-                                    ) : (
-                                      <span className="text-[11px] text-muted-foreground">Not checked yet</span>
-                                    );
-                                  })()}
+                                  {backendCheck ? (
+                                    <StatusBadge status={backendCheck.status} />
+                                  ) : (
+                                    <span className="text-[11px] text-muted-foreground">Not checked yet</span>
+                                  )}
                                 </div>
                               )}
                             </div>
@@ -351,15 +312,9 @@ export default function MonitoringPage() {
                             : "—"}
                         </td>
                         <td className="py-3 px-4 text-xs">
-                          <div>
-                            {st?.uptimePercentage !== null && st?.uptimePercentage !== undefined
-                              ? `${st.uptimePercentage}%`
-                              : "No data"}
-                          </div>
+                          <div>{app.health_check_enabled && <span className="font-sans text-muted-foreground">Website </span>}{uptimeText(st?.website)}</div>
                           {app.health_check_enabled && (
-                            <div className="text-[10px] text-muted-foreground">
-                              Includes website + backend checks
-                            </div>
+                            <div className="mt-1"><span className="font-sans text-muted-foreground">Backend </span>{uptimeText(st?.backend)}</div>
                           )}
                         </td>
                         <td className="py-3 px-4 text-right text-xs text-muted-foreground">

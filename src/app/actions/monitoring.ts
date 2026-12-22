@@ -2,7 +2,7 @@
 
 import { createClient } from "@/lib/supabase/server";
 import {
-  calculateMonitoringStats,
+  splitMonitoringStats,
   mergeAppMonitoringData,
   type MonitoringStats,
   type MonitoringWindow,
@@ -18,7 +18,7 @@ export interface MonitoringDashboardData {
   applications: ApplicationRecord[];
   checksByApp: Record<string, MonitoringCheckRecord[]>;
   incidents: MonitoringIncidentRecord[];
-  statsByApp: Record<string, MonitoringStats>;
+  statsByApp: Record<string, { website: MonitoringStats; backend: MonitoringStats }>;
 }
 
 export async function getMonitoringDashboardData(
@@ -94,12 +94,12 @@ export async function getMonitoringDashboardData(
   const incidents = merged.incidents;
 
   const checksByApp: Record<string, MonitoringCheckRecord[]> = {};
-  const statsByApp: Record<string, MonitoringStats> = {};
+  const statsByApp: MonitoringDashboardData["statsByApp"] = {};
 
   for (const app of applications) {
     const appChecks = checks.filter((c) => c.application_id === app.id);
     checksByApp[app.id] = appChecks;
-    statsByApp[app.id] = calculateMonitoringStats(appChecks, window);
+    statsByApp[app.id] = splitMonitoringStats(appChecks, window);
   }
 
   return {

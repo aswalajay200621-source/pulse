@@ -28,4 +28,15 @@ check("30d: grouped by 4 hours, covers the whole period", month.length <= 181 &&
 check("a group where everything failed has no time", bucketResponses(series(7, () => null)).every((b) => b.ms === null && b.slowest === null && b.failed === b.total));
 check("groups start on the reader's hour (India, +5:30)", bucketResponses(series(7), 5.5 * 3_600_000).every((b) => (b.start + 5.5 * 3_600_000) % 3_600_000 === 0));
 
+// A failing backend must not pull the website's figures down
+const { splitMonitoringStats, mergeAppMonitoringData } = jitiPkg(import.meta.filename)("../src/lib/monitoring/stats.ts");
+const at = (min) => new Date(NOW - min * 60_000).toISOString();
+const merged = mergeAppMonitoringData(
+  [{ id: "w1", status: "online", response_time: 50, checked_at: at(2) }, { id: "w2", status: "online", response_time: 60, checked_at: at(12) }],
+  [{ id: "h1", status: "unhealthy", checked_at: at(1) }, { id: "h2", status: "healthy", checked_at: at(11) }]
+);
+const split = splitMonitoringStats(merged.checks, "24h", NOW);
+check("website uptime ignores backend failures", split.website.uptimePercentage === 100 && split.website.latestCheck.id === "w1", split.website);
+check("backend has its own uptime", split.backend.uptimePercentage === 50 && split.backend.latestCheck.status === "down", split.backend);
+
 process.exit(failed ? 1 : 0);
