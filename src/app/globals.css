@@ -146,5 +146,15 @@
   .app-map-popup[data-side="right"] { right: auto; left: var(--bend); }
 }
 
+/* Bigger on wide pages. Zoom scales text, dots and lines together, so they stay lined up;
+   the popup is scaled back, so it keeps its normal reading size. */
+@container (min-width: 1080px) {
+  .app-map-grid { --map-zoom: 1.25; zoom: var(--map-zoom); min-height: 420px; }
+  .app-map-popup { zoom: calc(1 / var(--map-zoom)); }
+}
+@container (min-width: 1200px) {
+  .app-map-grid { --map-zoom: 1.4; }
+}
+
 @keyframes app-map-panel { from { transform: translateX(2rem); opacity: 0; } }
 .app-map-panel[open] { animation: app-map-panel 180ms cubic-bezier(0.2, 0, 0, 1); }
