@@ -21,6 +21,8 @@ export interface ApplicationRecord {
 }
 
 export interface MonitoringCheckRecord {
+  /** Set on backend health checks merged into the list; website checks leave it out. */
+  source?: "backend";
   id: string;
   application_id: string;
   status: "online" | "degraded" | "down" | "maintenance";

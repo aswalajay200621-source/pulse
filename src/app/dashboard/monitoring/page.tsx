@@ -9,7 +9,7 @@ import {
 import type { MonitoringWindow } from "@/lib/monitoring/stats";
 import { StatCard } from "@/components/shared/stat-card";
 import { StatusBadge } from "@/components/shared/status-badge";
-import { LatencyAreaChart } from "@/components/shared/simple-charts";
+import { ResponseChart, formatMs } from "@/components/shared/response-chart";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import {
@@ -102,18 +102,15 @@ export default function MonitoringPage() {
   }, [data, selectedApp, activeChecks]);
 
   const chartData = React.useMemo(() => {
-    return [...activeChecks]
-      .filter((c) => typeof c.response_time === "number")
+    // Backend checks have no response time, so the chart is about the website only
+    return activeChecks
+      .filter((c) => c.source !== "backend" && (c.status === "down" || c.response_time != null))
       .sort((a, b) => new Date(a.checked_at).getTime() - new Date(b.checked_at).getTime())
-      .slice(-40)
-      .map((c) => ({
-        time: new Date(c.checked_at).toLocaleTimeString([], {
-          hour: "2-digit",
-          minute: "2-digit",
-        }),
-        value: c.response_time ?? 0,
-      }));
+      .map((c) => ({ at: c.checked_at, ms: c.status === "down" ? null : c.response_time }));
   }, [activeChecks]);
+  const failedCount = chartData.filter((c) => c.ms == null).length;
+  const hasTimes = failedCount < chartData.length;
+  const isLong = activeWindow !== "24h";
 
   const filteredIncidents = React.useMemo(() => {
     const all = data?.incidents ?? [];
@@ -246,16 +243,27 @@ export default function MonitoringPage() {
               Response Time History ({activeWindow})
             </CardTitle>
             <CardDescription className="text-xs">
-              How fast your app responds — measured every 10 minutes
+              {isLong ? "The line is the usual time, the shading reaches the slowest check. " : "How fast your website answers. Lower is faster. "}
+              Point at the chart for exact values.
             </CardDescription>
           </div>
           <span className="text-xs font-mono text-muted-foreground">
-            Slow threshold: 1,500ms
+            Slow threshold: {formatMs(1500)}
           </span>
         </CardHeader>
         <CardContent>
-          {chartData.length > 0 ? (
-            <LatencyAreaChart data={chartData} height={220} />
+          {hasTimes ? (
+            <div className={loading ? "pt-3 opacity-50 transition-opacity" : "pt-3 transition-opacity"}>
+              <ResponseChart points={chartData} />
+              <p className="mt-4 text-xs text-muted-foreground">
+                {chartData.length.toLocaleString()} website checks since {new Date(chartData[0].at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}.{" "}
+                {failedCount ? `${failedCount.toLocaleString()} failed, marked in red.` : "None failed."} Backend checks aren&apos;t in this chart.
+              </p>
+            </div>
+          ) : chartData.length > 0 ? (
+            <div className="flex h-[220px] items-center justify-center rounded-md border border-dashed border-border/70 text-xs text-muted-foreground">
+              All {chartData.length.toLocaleString()} website checks failed in this window, so there are no response times to show.
+            </div>
           ) : (
             <div className="flex h-[220px] items-center justify-center rounded-md border border-dashed border-border/70 text-xs text-muted-foreground">
               No monitoring checks recorded yet for this window.

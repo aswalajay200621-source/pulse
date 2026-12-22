@@ -21,7 +21,7 @@ import { DeepScanTab } from "@/components/security/deep-scan-tab";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { STATE_TEXT, type PanelId } from "./app-map";
-import { ResponseChart, formatMs, formatTime } from "./response-chart";
+import { ResponseChart, formatMs, formatTime } from "@/components/shared/response-chart";
 
 const SEVERITY: Record<string, string> = {
   critical: "bg-rose-500/10 text-rose-600 dark:text-rose-400",

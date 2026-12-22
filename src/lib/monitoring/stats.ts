@@ -159,6 +159,7 @@ export interface RawIncidentRow {
  */
 export function normalizeHealthCheckRows(rows: RawHealthCheckRow[]): MonitoringCheckRecord[] {
   return rows.map((h) => ({
+    source: "backend",
     id: h.id || "",
     application_id: h.application_id || "",
     status: h.status === "healthy" ? "online" : "down",
