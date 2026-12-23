@@ -2,12 +2,14 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { buildWeeklyReportForUser, type WeeklyReportRecord } from "@/lib/reports/weekly";
+import { buildWeeklyReportForUser, getIsoWeekKey, type WeeklyReportRecord } from "@/lib/reports/weekly";
 
 export type { WeeklyReportRecord };
 
 export async function getWeeklyReports(): Promise<{
   reports?: WeeklyReportRecord[];
+  /** There is one report per week, so the button is only useful when this is false. */
+  hasThisWeek?: boolean;
   error?: string;
 }> {
   const supabase = await createClient();
@@ -25,7 +27,8 @@ export async function getWeeklyReports(): Promise<{
     .limit(24);
 
   if (error) return { error: error.message };
-  return { reports: (data || []) as WeeklyReportRecord[] };
+  const reports = (data || []) as WeeklyReportRecord[];
+  return { reports, hasThisWeek: reports.some((r) => r.period_key === getIsoWeekKey()) };
 }
 
 export async function generateWeeklyReport(): Promise<{

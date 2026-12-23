@@ -150,5 +150,13 @@
 details[open] > summary > .panel-chevron { transform: rotate(180deg); }
 .panel-scroll { scrollbar-width: thin; scrollbar-color: hsl(var(--border)) transparent; }
 @media print {
+  /* Paper is white: dark mode would print pale text on it */
+  .dark {
+    --background: 0 0% 100%;
+    --foreground: 224 71.4% 4.1%;
+    --card: 0 0% 100%;
+    --muted-foreground: 220 8.9% 46.1%;
+    --border: 220 13% 91%;
+  }
   .app-map-panel, .app-map-panel > div, .panel-scroll { position: static; max-height: none !important; overflow: visible !important; }
 }

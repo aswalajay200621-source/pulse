@@ -177,7 +177,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
       {/* Sidebar */}
       <aside
         className={cn(
-          "fixed top-0 bottom-0 left-0 z-40 flex flex-col border-r border-border/70 bg-card transition-all duration-200 ease-in-out lg:static",
+          "fixed top-0 bottom-0 left-0 z-40 print:hidden flex flex-col border-r border-border/70 bg-card transition-all duration-200 ease-in-out lg:static",
           collapsed ? "w-16" : "w-64",
           mobileOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
         )}
@@ -286,7 +286,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
       {/* Main Content Area */}
       <div className="flex flex-1 flex-col min-w-0">
         {/* Top Navigation Bar */}
-        <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-border/70 bg-background/80 px-4 sm:px-6 backdrop-blur-md">
+        <header className="print:hidden sticky top-0 z-30 flex h-16 items-center justify-between border-b border-border/70 bg-background/80 px-4 sm:px-6 backdrop-blur-md">
           <div className="flex items-center gap-3">
             <button
               onClick={() => setMobileOpen(true)}

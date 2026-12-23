@@ -59,7 +59,7 @@ export async function buildWeeklyReportForUser(
 
   const { data: apps } = await supabase
     .from("applications")
-    .select("id, name, url, health_check_url, health_check_path")
+    .select("id, name, url, health_check_enabled, health_check_path, github_repository_url")
     .eq("user_id", userId);
 
   const appIds = (apps || []).map((a: { id: string }) => a.id);
@@ -160,7 +160,12 @@ export async function buildWeeklyReportForUser(
     recommendedActions.push(`${noTestsCount} ${noTestsCount === 1 ? "project has" : "projects have"} no automatic tests. Ask your developer to add a few.`);
   }
 
-  const verifiedAt = await getVerifiedAt(supabase, (apps || []).map((a: { id: string }) => a.id));
+  const [verifiedAt, keysRes, reposRes] = await Promise.all([
+    getVerifiedAt(supabase, appIds),
+    supabase.from("ingest_keys").select("application_id").in("application_id", appIds).eq("kind", "ingest").is("revoked_at", null),
+    supabase.from("github_repositories").select("application_id").in("application_id", appIds),
+  ]);
+  const has = (rows: { application_id: string }[] | null, id: string) => (rows ?? []).some((r) => r.application_id === id);
   for (const app of (apps || []) as Array<{
     id: string;
     name: string;
@@ -174,24 +179,19 @@ export async function buildWeeklyReportForUser(
       domainVerifiedAt: verifiedAt.get(app.id) ?? null,
       healthCheckEnabled: Boolean(app.health_check_enabled),
       healthCheckPath: app.health_check_path ?? null,
-      hasGithubRepo: Boolean(app.github_repository_url),
+      hasActiveIngestKey: has(keysRes.data, app.id),
+      hasGithubRepo: Boolean(app.github_repository_url) || has(reposRes.data, app.id),
     });
     const nextStep = prot.levels.find(
       (l) => l.status === "not_connected" && l.level !== 6
     );
     if (nextStep) {
-      recommendedActions.push(
-        `${app.name}: Protection level ${prot.connectedCount} of 6 — Next best step: Level ${nextStep.level} (${nextStep.title}).`
-      );
-    } else {
-      recommendedActions.push(
-        `${app.name}: Protection level ${prot.connectedCount} of 6.`
-      );
+      recommendedActions.push(`To protect ${app.name} better: ${nextStep.title}.`);
     }
   }
 
   if (recommendedActions.length === 0) {
-    recommendedActions.push("All monitored systems look healthy. Continue regular weekly reviews.");
+    recommendedActions.push("Everything looks good. Nothing to do this week.");
   }
 
   const { data: inserted, error: insertError } = await supabase

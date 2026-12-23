@@ -72,6 +72,10 @@ const OLD_MESSAGES: [RegExp, string | ((...m: string[]) => string)][] = [
   [/^Deploy failed on (.*)$/, "The latest version of $1 didn't go live"],
   [/^The latest workflow run concluded with "[^"]*"\. ?/, "GitHub reported a problem with your latest code change. "],
   [/^The latest workflow run succeeded\.$/, "GitHub finished your latest code change without problems."],
+  // Weekly reports: the level number in older ones was wrong, so it is left out
+  [/^(.*): Protection level \d of 6 — Next best step: Level \d \((.*)\)\.$/, "To protect $1 better: $2."],
+  [/^.*: Protection level \d of 6\.$/, ""],
+  [/^All monitored systems look healthy\. Continue regular weekly reviews\.$/, "Everything looks good. Nothing to do this week."],
   [/^The latest deployment state is "[^"]*"\. ?/, "Your visitors may still be seeing the previous version. "],
 ];
 
