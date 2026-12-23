@@ -214,7 +214,7 @@ function PanelBody({ id, data, onChanged }: { id: PanelId; data: AppMapData; onC
       return (
         <div className="space-y-8">
           <CodeHealthCard applicationId={app.id} hasGithubRepo={data.branches.some((b) => b.id === "code" && b.state !== "off")} />
-          <MoreLink href="/dashboard/settings">Change the GitHub connection</MoreLink>
+          <MoreLink href="/dashboard/settings?tab=github">Change the GitHub connection</MoreLink>
         </div>
       );
     case "protection": return <ProtectionLevelsView applicationId={app.id} />;

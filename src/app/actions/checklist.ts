@@ -76,7 +76,8 @@ export async function getChecklistState(): Promise<{
   const apps = appsRes.data || [];
   const verifiedAppIds = await getVerifiedAt(supabase, apps.map((a) => a.id));
   const firstAppId = apps[0]?.id ?? null;
-  const appLink = firstAppId ? `/dashboard/applications/${firstAppId}` : "/dashboard/applications";
+  /** Opens the right window on the app's page. */
+  const appTab = (tab: string) => (firstAppId ? `/dashboard/applications/${firstAppId}?tab=${tab}` : "/dashboard/applications");
 
   const steps: ChecklistStep[] = [
     {
@@ -95,9 +96,10 @@ export async function getChecklistState(): Promise<{
       description: "Hear about it when your app goes down or something serious happens.",
       timeEstimate: "~30 sec",
       optional: false,
-      completed: Boolean(prefsRes.data?.email_enabled),
+      // No saved row means the default, and emails are on by default (see emailEnabled in alerts/create.ts)
+      completed: !prefsRes.error && prefsRes.data?.email_enabled !== false,
       skipped: false,
-      href: "/dashboard/settings",
+      href: "/dashboard/settings?tab=notifications",
     },
     {
       id: "verify_domain",
@@ -107,7 +109,7 @@ export async function getChecklistState(): Promise<{
       optional: true,
       completed: verifiedAppIds.size > 0,
       skipped: skippedSet.has("verify_domain"),
-      href: appLink,
+      href: appTab("deep-scan"),
     },
     {
       id: "error_snippet",
@@ -117,7 +119,7 @@ export async function getChecklistState(): Promise<{
       optional: true,
       completed: (keysRes.count ?? 0) > 0,
       skipped: skippedSet.has("error_snippet"),
-      href: appLink,
+      href: appTab("errors"),
     },
     {
       id: "status_page",
@@ -127,7 +129,7 @@ export async function getChecklistState(): Promise<{
       optional: true,
       completed: (statusRes.count ?? 0) > 0,
       skipped: skippedSet.has("status_page"),
-      href: appLink,
+      href: appTab("status-page"),
     },
     {
       id: "connect_github",
@@ -137,7 +139,7 @@ export async function getChecklistState(): Promise<{
       optional: true,
       completed: (reposRes.count ?? 0) > 0,
       skipped: skippedSet.has("connect_github"),
-      href: "/dashboard/settings",
+      href: "/dashboard/settings?tab=github",
     },
   ];
 

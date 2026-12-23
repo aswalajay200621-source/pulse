@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from "@/components/ui/card";
@@ -12,7 +13,20 @@ import { NotificationSettingsPanel } from "@/components/dashboard/notification-s
 import { GitHubIntegrationPanel } from "@/components/github/github-integration-panel";
 import { User, Bell, Sliders, Shield, Save, CheckCircle2, AlertCircle } from "lucide-react";
 
+const TABS = ["profile", "notifications", "preferences", "github"];
+
 export default function SettingsPage() {
+  return (
+    <React.Suspense>
+      <Settings />
+    </React.Suspense>
+  );
+}
+
+function Settings() {
+  // Links can open one tab directly, such as /dashboard/settings?tab=notifications
+  const wanted = useSearchParams().get("tab") ?? "";
+  const startTab = TABS.includes(wanted) ? wanted : "profile";
   const [saved, setSaved] = React.useState(false);
   const [loading, setLoading] = React.useState(false);
   const [errorMsg, setErrorMsg] = React.useState<string | null>(null);
@@ -124,7 +138,7 @@ export default function SettingsPage() {
         )}
       </div>
 
-      <Tabs defaultValue="profile">
+      <Tabs key={startTab} defaultValue={startTab}>
         <TabsList>
           <TabsTrigger value="profile">Profile</TabsTrigger>
           <TabsTrigger value="notifications">Notifications & Alerts</TabsTrigger>
