@@ -142,6 +142,64 @@
   .app-map-grid { --map-zoom: 1.4; }
 }
 
+/* Life in the map. Light runs from each working branch into the app, which glows as it arrives.
+   --life (0 to 1) is the share of branches that work; --flow and --flow-start keep a branch and its arrival in step. */
+.app-map-core { position: relative; }
+.app-map-core > button, .app-map-core > .app-map-name { z-index: 1; }
+.app-map-aura {
+  position: absolute; top: 42px; left: 50%; width: 220px; height: 220px; margin: -110px 0 0 -110px; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle, rgb(52 211 153 / 0.5), rgb(52 211 153 / 0.14) 45%, transparent 70%);
+  opacity: var(--life);
+}
+.app-map-arrival {
+  position: absolute; top: 50%; width: 44px; height: 44px; margin-top: -22px; border-radius: 50%; opacity: 0;
+  background: radial-gradient(circle, currentColor, transparent 70%);
+  animation: app-map-arrive var(--flow) linear var(--flow-start) infinite;
+}
+.app-map-arrival[data-side="left"] { left: -22px; --in: 42px; }
+.app-map-arrival[data-side="right"] { right: -22px; --in: -42px; }
+[data-alive="true"] > .app-map-aura { animation: app-map-breathe var(--beat) ease-in-out infinite; }
+[data-alive="true"] .app-map-heart { animation: app-map-beat var(--beat) ease-in-out infinite; }
+
+.app-map-flow { stroke-dasharray: var(--len) 300; stroke-dashoffset: var(--len); animation: app-map-flow var(--flow) linear var(--flow-start) infinite; }
+.app-map-flow-glow { --len: 1px; --shine: 0.25; }
+.app-map-flow-tail { --len: 26px; --shine: 0.6; }
+.app-map-flow-head { --len: 1px; --shine: 1; }
+[data-life="weak"] .app-map-flow-tail { --len: 12px; }
+[data-life="cut"] .app-map-flow-tail { --len: 8px; }
+[data-life="cut"] .app-map-flow { animation-name: app-map-leak; }
+.app-map-dot[data-life="alive"] { animation: app-map-dot var(--flow) ease-out var(--flow-start) infinite; }
+.app-map-dot[data-life="cut"] { animation: app-map-flicker var(--flow) linear var(--flow-start) infinite; }
+
+/* Speeds up as it nears the app, arrives at 80%, then the tail is drawn in */
+@keyframes app-map-flow {
+  0% { stroke-dashoffset: var(--len); opacity: 0; animation-timing-function: cubic-bezier(0.45, 0.1, 0.8, 0.7); }
+  12% { opacity: var(--shine); }
+  80% { stroke-dashoffset: calc(var(--len) - 100px); opacity: var(--shine); }
+  100% { stroke-dashoffset: calc(var(--len) - 128px); opacity: 0; }
+}
+/* A broken branch: the light slows down and dies where the line is cut */
+@keyframes app-map-leak {
+  0% { stroke-dashoffset: var(--len); opacity: 0; animation-timing-function: ease-out; }
+  10% { opacity: var(--shine); }
+  50% { stroke-dashoffset: calc(var(--len) - 38px); opacity: var(--shine); }
+  58% { opacity: 0.15; }
+  64% { opacity: var(--shine); }
+  78%, 100% { stroke-dashoffset: calc(var(--len) - 38px); opacity: 0; }
+}
+@keyframes app-map-arrive {
+  0%, 78% { transform: scale(0.6); opacity: 0; }
+  86% { transform: translateX(calc(var(--in) * 0.4)) scale(1.1); opacity: 0.9; }
+  100% { transform: translateX(var(--in)) scale(0.8); opacity: 0; }
+}
+@keyframes app-map-breathe { 0%, 100% { transform: scale(0.9); } 35% { transform: scale(1.12); } }
+@keyframes app-map-beat { 0%, 40%, 100% { transform: scale(1); } 12% { transform: scale(1.08); } 22% { transform: scale(1.01); } 30% { transform: scale(1.05); } }
+@keyframes app-map-dot { 0% { box-shadow: 0 0 0 0 rgb(52 211 153 / 0.55); } 35%, 100% { box-shadow: 0 0 0 7px rgb(52 211 153 / 0); } }
+@keyframes app-map-flicker { 0%, 52%, 62%, 74%, 100% { opacity: 1; } 57%, 68% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) {
+  .app-map-flow, .app-map-arrival { display: none; }
+}
+
 /* Flips open towards the reader */
 @keyframes app-map-panel { from { transform: perspective(1200px) rotateX(-14deg) scale(0.96); opacity: 0; } }
 .app-map-panel[open] { animation: app-map-panel 220ms cubic-bezier(0.2, 0, 0, 1); }

@@ -282,3 +282,15 @@ export function headline(branches: MapBranch[]): { state: BranchState; text: str
   if (by("unknown").length) return { state: "unknown", text: "Some checks couldn't load" };
   return monitor?.state === "ok" ? { state: "ok", text: "Everything looks good" } : { state: "info", text: "Getting started" };
 }
+
+/**
+ * How much life the app gets from its branches, 0 to 1. Working counts fully, "look at this" half, broken nothing.
+ * Branches with nothing to judge are left out. A site that is down never looks lively.
+ */
+export function vitality(branches: MapBranch[]): number {
+  const judged = branches.filter((b) => b.state === "ok" || b.state === "warn" || b.state === "bad");
+  if (!judged.length) return 0;
+  const life = judged.reduce((sum, b) => sum + (b.state === "ok" ? 1 : b.state === "warn" ? 0.5 : 0), 0) / judged.length;
+  const down = branches.some((b) => b.id === "monitoring" && b.state === "bad");
+  return Math.round((down ? Math.min(life, 0.2) : life) * 100) / 100;
+}

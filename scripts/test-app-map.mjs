@@ -4,7 +4,7 @@ import jitiPkg from "jiti";
 
 const root = path.resolve(import.meta.dirname, "..");
 const load = jitiPkg(import.meta.filename, { alias: { "@": path.join(root, "src") } });
-const { buildBranches, buildActivity, headline } = load("../src/lib/app-map.ts");
+const { buildBranches, buildActivity, headline, vitality } = load("../src/lib/app-map.ts");
 
 let passed = 0;
 let failed = 0;
@@ -46,6 +46,11 @@ const app = (o) => ({ app: { ...good.app, ...o } });
 const all = buildBranches(good);
 check("14 branches, 7 a side, unique", all.length === 14 && all.filter((b) => b.side === "left").length === 7 && new Set(all.map((b) => b.id)).size === 14);
 check("healthy app: nothing flagged", all.every((b) => b.state === "ok" || b.id === "maintenance"), all.filter((b) => b.state !== "ok"));
+const life = (...states) => vitality(states.map((state, n) => ({ id: `b${n}`, state })));
+check("life: all working is full", vitality(all) === 1);
+check("life: nothing to judge is none", life("off", "info", "unknown") === 0 && life() === 0);
+check("life: weak is half, broken is none, resting is left out", life("ok", "warn", "bad", "off") === 0.5);
+check("life: a site that is down never looks lively", vitality(buildBranches({ ...good, openIncidents: [{ last_error: "Timeout", started_at: ago(3) }] })) === 0.2);
 check("healthy headline", headline(all).text === "Everything looks good");
 
 is("down", "monitoring", { openIncidents: [{ last_error: "Timeout", started_at: ago(3) }] }, "bad", "Down");
