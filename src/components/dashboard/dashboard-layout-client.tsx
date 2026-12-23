@@ -239,14 +239,14 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                 className={cn(
                   "flex items-center gap-3 rounded-md px-3 py-2 text-xs sm:text-sm font-medium transition-colors relative group",
                   isActive
-                    ? "bg-primary text-primary-foreground font-semibold shadow-sm"
+                    ? "bg-primary/10 text-foreground"
                     : "text-muted-foreground hover:bg-accent hover:text-foreground"
                 )}
               >
                 <Icon
                   className={cn(
                     "h-4 w-4 shrink-0 transition-transform group-hover:scale-105",
-                    isActive ? "text-primary-foreground" : "text-muted-foreground group-hover:text-foreground"
+                    isActive ? "text-primary" : "text-muted-foreground group-hover:text-foreground"
                   )}
                 />
                 {!collapsed && (
@@ -255,10 +255,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                 {!collapsed && badgeValue && (
                   <span
                     className={cn(
-                      "ml-auto text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-full",
-                      isActive
-                        ? "bg-primary-foreground/20 text-primary-foreground"
-                        : "bg-muted text-muted-foreground"
+                      "ml-auto rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground"
                     )}
                   >
                     {badgeValue}

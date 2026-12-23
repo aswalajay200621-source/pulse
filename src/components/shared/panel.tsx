@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
  */
 export type Tone = "ok" | "warn" | "bad" | "off";
 
-const DOT: Record<Tone, string> = {
+export const DOT: Record<Tone, string> = {
   ok: "bg-emerald-500",
   warn: "bg-amber-400",
   bad: "bg-rose-500 dark:bg-rose-400",
@@ -63,7 +63,7 @@ function RowText({ tone, title, note, value, valueTone = tone }: { tone?: Tone; 
         <span className="block break-words font-medium leading-5 text-foreground">{title}</span>
         {note && <span className="mt-0.5 block break-words text-[13px] font-normal leading-5 text-muted-foreground">{note}</span>}
       </span>
-      {value != null && <span className={cn("shrink-0 text-[13px] font-normal tabular-nums", valueTone ? TONE_TEXT[valueTone] : "text-muted-foreground")}>{value}</span>}
+      {value != null && <span className={cn("shrink-0 text-[13px] font-normal", valueTone ? TONE_TEXT[valueTone] : "text-muted-foreground")}>{value}</span>}
     </>
   );
 }

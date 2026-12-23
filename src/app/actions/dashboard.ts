@@ -20,7 +20,8 @@ export interface UnifiedAppRow {
   uptimePercentage: number | null;
   latestResponseTime: number | null;
   openFindingsCount: number;
-  criticalFindingsCount: number;
+  /** Urgent and serious together. */
+  seriousFindingsCount: number;
   openErrorsCount: number;
   codeHealthState: "good" | "warn" | "bad" | "unknown";
   healthScore: number;
@@ -36,7 +37,8 @@ export interface UnifiedDashboardData {
   downApps: number;
   warningApps: number;
   openFindings: number;
-  criticalFindings: number;
+  findingCounts: Record<"critical" | "high" | "medium" | "low", number>;
+  unreadAlerts: number;
   upcomingExpiriesCount: number;
   latestScanAt: string | null;
   apps: UnifiedAppRow[];
@@ -77,7 +79,8 @@ export async function getUnifiedDashboardData(): Promise<{
         downApps: 0,
         warningApps: 0,
         openFindings: 0,
-        criticalFindings: 0,
+        findingCounts: { critical: 0, high: 0, medium: 0, low: 0 },
+        unreadAlerts: 0,
         upcomingExpiriesCount: 0,
         latestScanAt: null,
         apps: [],
@@ -89,7 +92,7 @@ export async function getUnifiedDashboardData(): Promise<{
 
   const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
 
-  const [checksRes, findingsRes, scansRes, expiryRes, alertsRes, errorsRes, repoRes] = await Promise.all([
+  const [checksRes, findingsRes, scansRes, expiryRes, alertsRes, errorsRes, repoRes, unreadRes] = await Promise.all([
     supabase
       .from("monitoring_checks")
       .select("id, application_id, status, response_time, checked_at")
@@ -110,7 +113,7 @@ export async function getUnifiedDashboardData(): Promise<{
       .limit(20),
     supabase
       .from("expiry_items")
-      .select("id, application_id, category, days_remaining, status, target_host")
+      .select("id, application_id, name, category, days_remaining, expiry_date, status, target_host")
       .eq("user_id", user.id)
       .order("days_remaining", { ascending: true, nullsFirst: false })
       .limit(20),
@@ -129,6 +132,11 @@ export async function getUnifiedDashboardData(): Promise<{
       .from("repo_status")
       .select("application_id, last_run_conclusion, last_deploy_state, tests_present")
       .in("application_id", appIds),
+    supabase
+      .from("alerts")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", user.id)
+      .eq("is_read", false),
   ]);
 
   const checks = (checksRes.data || []) as MonitoringCheckRecord[];
@@ -222,7 +230,7 @@ export async function getUnifiedDashboardData(): Promise<{
       uptimePercentage: stats.uptimePercentage,
       latestResponseTime: latest?.response_time ?? null,
       openFindingsCount: appFindings.length,
-      criticalFindingsCount: criticalCount,
+      seriousFindingsCount: appFindings.filter((f) => f.severity === "critical" || f.severity === "high").length,
       openErrorsCount: appOpenErrors,
       codeHealthState,
       healthScore: hs.score,
@@ -232,6 +240,8 @@ export async function getUnifiedDashboardData(): Promise<{
       latestScanAt: latestScan?.scanned_at ?? null,
     };
   });
+
+  const severity = (level: string) => openFindingsList.filter((f) => f.severity === level).length;
 
   const upcomingExpiries = expiries.filter(
     (e) => e.status === "expiring_soon" || e.status === "expired"
@@ -244,7 +254,13 @@ export async function getUnifiedDashboardData(): Promise<{
       downApps,
       warningApps,
       openFindings: openFindingsList.length,
-      criticalFindings: openFindingsList.filter((f) => f.severity === "critical").length,
+      findingCounts: {
+        critical: severity("critical"),
+        high: severity("high"),
+        medium: severity("medium"),
+        low: severity("low"),
+      },
+      unreadAlerts: unreadRes.count ?? 0,
       upcomingExpiriesCount: upcomingExpiries.length,
       latestScanAt: scansList[0]?.scanned_at ?? null,
       apps: appRows,
