@@ -14,8 +14,9 @@ import {
 } from "@/app/actions/deep-scan";
 import type { SecurityFindingRecord } from "@/app/actions/security";
 import { explainFinding } from "@/lib/explanations/engine";
+import { buildVerifyPrompt } from "@/lib/setup/verify-prompt";
 import { Button } from "@/components/ui/button";
-import { CheckField, CopyLine, Fold, List, Note, Panel, Point, Row, Section, dateTime, severityTone, type Tone } from "@/components/shared/panel";
+import { CheckField, CopyButton, CopyLine, Fold, List, Note, Panel, Point, Row, Section, dateTime, severityTone, type Tone } from "@/components/shared/panel";
 
 const SCAN: Record<string, { value: string; tone: Tone }> = {
   completed: { value: "Finished", tone: "ok" },
@@ -67,11 +68,11 @@ export function DeepScanTab({
     !!verification?.expires_at &&
     new Date(verification.expires_at) > new Date();
 
-  const hostname = React.useMemo(() => {
+  const { hostname, origin } = React.useMemo(() => {
     try {
-      return new URL(applicationUrl).hostname;
+      return new URL(applicationUrl);
     } catch {
-      return applicationUrl;
+      return { hostname: applicationUrl, origin: applicationUrl };
     }
   }, [applicationUrl]);
 
@@ -89,7 +90,7 @@ export function DeepScanTab({
     setError(null);
     setMessage(null);
     const res = await checkDomainVerification(applicationId, method);
-    if (!res.verified) setError("We couldn't confirm the site is yours. Check the file or the domain setting and try again.");
+    if (!res.verified) setError(res.error || "We couldn't confirm the site is yours. Check the file or the domain setting and try again.");
     else {
       setMessage("Confirmed. This lasts 30 days.");
       await load();
@@ -144,17 +145,26 @@ export function DeepScanTab({
             <Button size="sm" onClick={handleInitVerify} disabled={busy}>Get my code</Button>
           ) : (
             <>
-              <CopyLine text={verification.token} />
-              <Note>Now choose one way to add this code. Not sure how? Send this to whoever built your site.</Note>
+              <Note>Your site needs a small file with a code in it. Choose one way to add it.</Note>
               <List>
-                <Fold title="Add a small file to your site" note="The easiest way" defaultOpen>
-                  <Note>Make a text file with only the code in it. Upload it so it opens at this address:</Note>
-                  <CopyLine text={`https://${hostname}/.well-known/pulse-verify.txt`} />
+                <Fold title="Let an AI tool do it" note="The easiest way" defaultOpen>
+                  <Note>Copy these instructions into an AI coding tool such as Claude Code, Cursor or Copilot, opened in your website&apos;s project. Your code is already in them.</Note>
+                  <CopyButton text={buildVerifyPrompt({ origin, token: verification.token })} label="Copy instructions" variant="default" />
+                  <Note>When it&apos;s done, put your site live. Then check it here.</Note>
+                  <Button size="sm" variant="outline" onClick={() => handleCheckVerify("well_known")} disabled={busy}>{busy ? "Checking..." : "Check the file"}</Button>
+                </Fold>
+                <Fold title="Or add the file yourself">
+                  <Note>Make a text file with only this code in it:</Note>
+                  <CopyLine text={verification.token} />
+                  <Note>Upload it so it opens at this address, then put your site live:</Note>
+                  <CopyLine text={`${origin}/.well-known/pulse-verify.txt`} />
                   <Button size="sm" onClick={() => handleCheckVerify("well_known")} disabled={busy}>{busy ? "Checking..." : "Check the file"}</Button>
                 </Fold>
                 <Fold title="Or change a setting where you bought your domain">
-                  <Note>Log in there and open the DNS settings. Add a record of type TXT with this name, and paste the code as its value. It can take an hour to work.</Note>
+                  <Note>Log in there and open the DNS settings. Add a record of type TXT with this name:</Note>
                   <CopyLine text={`_pulse-verify.${hostname}`} />
+                  <Note>Paste this code as its value. It can take an hour to work.</Note>
+                  <CopyLine text={verification.token} />
                   <Button size="sm" onClick={() => handleCheckVerify("dns_txt")} disabled={busy}>{busy ? "Checking..." : "Check the setting"}</Button>
                 </Fold>
               </List>
