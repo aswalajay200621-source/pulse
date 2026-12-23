@@ -32,7 +32,6 @@ export default function WorksWithPage() {
           <li>Reminders before your web address runs out</li>
           <li>Basic safety checks</li>
           <li>Errors your visitors run into</li>
-          <li>Alerts when a code update on GitHub fails</li>
           <li>A weekly summary by email</li>
           <li>A public status page for each app, if you want one</li>
         </ul>
@@ -56,7 +55,7 @@ export default function WorksWithPage() {
       <section className="space-y-2 rounded-lg border border-border/60 p-4">
         <h2 className="text-base font-semibold">Pulse + UptimeRobot</h2>
         <p className="text-sm text-muted-foreground">
-          UptimeRobot checks whether your site is working, every 5 minutes on the free plan, and can call or text you. Pulse also looks at safety, errors, expiry dates and your code on GitHub.
+          UptimeRobot checks whether your site is working, every 5 minutes on the free plan, and can call or text you. Pulse also looks at safety, errors and expiry dates.
         </p>
         <p className="text-sm text-muted-foreground">
           <strong>Use together when:</strong> you want very fast alerts or phone calls from UptimeRobot, and Pulse for everything else.

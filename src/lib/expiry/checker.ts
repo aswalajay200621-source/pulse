@@ -1,6 +1,7 @@
 import tls from "node:tls";
 import { validateApplicationUrl } from "@/lib/security/url-validator";
 import type { ExpiryStatus } from "@/lib/supabase/types";
+import { registrableDomain } from "./registrable-domain";
 
 export interface ExpiryInspectionResult {
   status: ExpiryStatus;
@@ -8,6 +9,10 @@ export interface ExpiryInspectionResult {
   daysRemaining: number | null;
   issuer: string | null;
   errorMessage: string | null;
+  /** There is no date to find here, so an older saved one is wrong. */
+  permanent?: boolean;
+  /** A certificate made for about 90 days: these are normally renewed automatically. */
+  shortLived?: boolean;
 }
 
 export function computeExpiryStatus(
@@ -67,6 +72,7 @@ export async function inspectTlsCertificate(rawUrl: string): Promise<ExpiryInspe
       daysRemaining: null,
       issuer: null,
       errorMessage: "Your site doesn't use a secure (https) address, so it has no certificate.",
+      permanent: true,
     };
   }
 
@@ -99,6 +105,7 @@ export async function inspectTlsCertificate(rawUrl: string): Promise<ExpiryInspe
 
           const expiryDate = new Date(cert.valid_to).toISOString();
           const { status, daysRemaining } = computeExpiryStatus(expiryDate);
+          const lifetimeDays = (new Date(cert.valid_to).getTime() - new Date(cert.valid_from).getTime()) / 86_400_000;
           const rawIssuer =
             cert.issuer?.O || cert.issuer?.CN || (typeof cert.issuer === "string" ? cert.issuer : null);
           const issuer = Array.isArray(rawIssuer) ? (rawIssuer[0] ?? null) : rawIssuer;
@@ -120,6 +127,7 @@ export async function inspectTlsCertificate(rawUrl: string): Promise<ExpiryInspe
             daysRemaining,
             issuer,
             errorMessage: null,
+            shortLived: lifetimeDays <= 100,
           });
         } catch (err: unknown) {
           socket.destroy();
@@ -175,8 +183,18 @@ export async function inspectDomainRdap(rawUrl: string): Promise<ExpiryInspectio
   }
 
   const hostname = new URL(validation.normalizedUrl).hostname.toLowerCase();
-  const parts = hostname.split(".");
-  if (parts.length < 2) {
+  const { domain, sharedHost } = registrableDomain(hostname);
+  if (sharedHost) {
+    return {
+      status: "unknown",
+      expiryDate: null,
+      daysRemaining: null,
+      issuer: null,
+      errorMessage: "This address belongs to your hosting company, so you don't need to renew it.",
+      permanent: true,
+    };
+  }
+  if (!domain) {
     return {
       status: "unknown",
       expiryDate: null,
@@ -186,7 +204,6 @@ export async function inspectDomainRdap(rawUrl: string): Promise<ExpiryInspectio
     };
   }
 
-  const domain = parts.slice(-2).join(".");
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 8000);
 

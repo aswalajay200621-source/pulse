@@ -1,5 +1,6 @@
 "use client";
 
+import { EXPERT_TESTING } from "@/lib/features";
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -125,7 +126,7 @@ export function AccountHeader({ user }: AccountHeaderProps) {
               <User className="h-3.5 w-3.5 text-muted-foreground" />
               Profile
             </Link>
-            {isTester && (
+            {EXPERT_TESTING && isTester && (
               <Link
                 href="/dashboard/experts"
                 role="menuitem"

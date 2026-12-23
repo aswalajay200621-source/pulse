@@ -1,5 +1,6 @@
 "use server";
 
+import { isGitHubAppConfigured } from "@/lib/github/app";
 import { getVerifiedAt } from "@/lib/domain-verification";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
@@ -131,7 +132,7 @@ export async function getChecklistState(): Promise<{
       skipped: skippedSet.has("status_page"),
       href: appTab("status-page"),
     },
-    {
+    ...(isGitHubAppConfigured() ? [{
       id: "connect_github",
       title: "Connect GitHub",
       description: "Finds passwords left in your code and updates that didn't go live.",
@@ -140,7 +141,7 @@ export async function getChecklistState(): Promise<{
       completed: (reposRes.count ?? 0) > 0,
       skipped: skippedSet.has("connect_github"),
       href: "/dashboard/settings?tab=github",
-    },
+    }] : []),
   ];
 
   const allDone = steps.every((s) => s.completed || (s.optional && s.skipped));

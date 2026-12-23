@@ -108,7 +108,7 @@ export function buildAlertEmail(opts: {
       <ul style="padding-left:20px;line-height:1.8;">
         ${findingsList}
       </ul>
-      <p>Your app: <a href="${opts.appUrl}" style="color:#60a5fa;">${opts.appUrl}</a></p>
+      ${opts.appUrl ? `<p>Your app: <a href="${opts.appUrl}" style="color:#60a5fa;">${opts.appUrl}</a></p>` : ""}
       <div style="margin-top:28px;">
         <a href="${opts.dashboardUrl}" style="display:inline-block;background:#3b82f6;color:#fff;text-decoration:none;padding:12px 24px;border-radius:8px;font-weight:600;">
           See what to do →

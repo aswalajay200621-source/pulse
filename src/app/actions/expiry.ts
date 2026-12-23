@@ -2,18 +2,14 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import {
-  computeExpiryStatus,
-  determineReminderThreshold,
-  inspectDomainRdap,
-  inspectTlsCertificate,
-} from "@/lib/expiry/checker";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { computeExpiryStatus } from "@/lib/expiry/checker";
+import { refreshAppExpiries, remindIfClose } from "@/lib/expiry/auto";
 import type {
   ApplicationRecord,
   ExpiryCategory,
   ExpiryItemRecord,
 } from "@/lib/supabase/types";
-import { createAlert } from "@/lib/alerts/create";
 
 export async function getExpiryOverviewData(): Promise<{
   items?: ExpiryItemRecord[];
@@ -93,7 +89,7 @@ export async function createCredentialReminder(input: {
   if (error) return { error: error.message };
 
   if (inserted) {
-    await maybeRecordReminder(supabase, user.id, inserted as ExpiryItemRecord);
+    await remindNow(inserted as ExpiryItemRecord);
   }
 
   revalidatePath("/dashboard/expiry");
@@ -141,7 +137,7 @@ export async function updateCredentialReminder(
   if (error) return { error: error.message };
 
   if (updated) {
-    await maybeRecordReminder(supabase, user.id, updated as ExpiryItemRecord);
+    await remindNow(updated as ExpiryItemRecord);
   }
 
   revalidatePath("/dashboard/expiry");
@@ -189,125 +185,19 @@ export async function scanApplicationExpiries(): Promise<{
   if (appsError) return { error: appsError.message };
 
   const applications = (apps || []) as ApplicationRecord[];
-  let scannedCount = 0;
-
-  for (const app of applications) {
-    const [tlsRes, rdapRes] = await Promise.all([
-      inspectTlsCertificate(app.url),
-      inspectDomainRdap(app.url),
-    ]);
-
-    const nowIso = new Date().toISOString();
-
-    // Upsert SSL Certificate item
-    await upsertAutoExpiryItem(supabase, user.id, app, {
-      category: "ssl_certificate",
-      name: `${app.name} security certificate`,
-      source: "tls_handshake",
-      result: tlsRes,
-      checkedAt: nowIso,
-    });
-
-    // Upsert Domain RDAP item
-    await upsertAutoExpiryItem(supabase, user.id, app, {
-      category: "domain",
-      name: `${app.name} Domain Registration`,
-      source: "rdap",
-      result: rdapRes,
-      checkedAt: nowIso,
-    });
-
-    scannedCount++;
-  }
+  const admin = createAdminClient();
+  await Promise.all(applications.map((app) => refreshAppExpiries(admin, app)));
 
   revalidatePath("/dashboard/expiry");
-  return { scannedCount };
+  return { scannedCount: applications.length };
 }
 
-async function upsertAutoExpiryItem(
-  supabase: Awaited<ReturnType<typeof createClient>>,
-  userId: string,
-  app: ApplicationRecord,
-  params: {
-    category: "ssl_certificate" | "domain";
-    name: string;
-    source: "tls_handshake" | "rdap";
-    result: Awaited<ReturnType<typeof inspectTlsCertificate>>;
-    checkedAt: string;
-  }
-) {
-  const { data: existing } = await supabase
-    .from("expiry_items")
-    .select("id")
-    .eq("user_id", userId)
-    .eq("application_id", app.id)
-    .eq("category", params.category)
-    .maybeSingle();
-
-  const payload = {
-    user_id: userId,
-    application_id: app.id,
-    category: params.category,
-    name: params.name,
-    target_host: app.url,
-    issuer: params.result.issuer,
-    expiry_date: params.result.expiryDate,
-    status: params.result.status,
-    days_remaining: params.result.daysRemaining,
-    source: params.source,
-    error_message: params.result.errorMessage,
-    last_checked_at: params.checkedAt,
-    updated_at: params.checkedAt,
-  };
-
-  let saved: ExpiryItemRecord | null = null;
-  if (existing) {
-    const { data } = await supabase
-      .from("expiry_items")
-      .update(payload)
-      .eq("id", existing.id)
-      .select()
-      .single();
-    saved = data as ExpiryItemRecord | null;
-  } else {
-    const { data } = await supabase
-      .from("expiry_items")
-      .insert(payload)
-      .select()
-      .single();
-    saved = data as ExpiryItemRecord | null;
-  }
-
-  if (saved) {
-    await maybeRecordReminder(supabase, userId, saved);
-  }
+/** The item was just saved by its owner, so it is safe to use the admin client here. */
+async function remindNow(item: ExpiryItemRecord) {
+  const admin = createAdminClient();
+  const { data: app } = item.application_id
+    ? await admin.from("applications").select("name, url").eq("id", item.application_id).eq("user_id", item.user_id).maybeSingle()
+    : { data: null };
+  await remindIfClose(admin, app ? item : { ...item, application_id: null }, app);
 }
 
-async function maybeRecordReminder(
-  supabase: Awaited<ReturnType<typeof createClient>>,
-  userId: string,
-  item: ExpiryItemRecord
-) {
-  if (!item.expiry_date) return;
-  const threshold = determineReminderThreshold(item.days_remaining);
-  if (!threshold) return;
-
-  // Unique constraint (expiry_item_id, threshold, expiry_date_snapshot) prevents duplicates
-  // while automatically allowing new reminders if expiry_date changes.
-  const { error } = await supabase.from("expiry_reminders").insert({
-    expiry_item_id: item.id,
-    user_id: userId,
-    threshold,
-    expiry_date_snapshot: item.expiry_date,
-  });
-
-  if (!error && item.application_id) {
-    await createAlert(supabase, {
-      user_id: userId,
-      application_id: item.application_id,
-      severity: threshold === "expired" || threshold === "1d" ? "critical" : "medium",
-      title: `${item.name} ${threshold === "expired" ? "has expired" : `expires in ${threshold.replace(/^(\d+)d$/, (_, n) => `${n} day${n === "1" ? "" : "s"}`)}`}`,
-      description: `Expiry date: ${new Date(item.expiry_date).toLocaleDateString()}.`,
-    });
-  }
-}

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
+import { GOOGLE_SIGN_IN } from "@/lib/features";
 import { LogoLink } from "@/components/brand/logo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -165,6 +166,8 @@ function LoginForm() {
             {loading ? "Signing in..." : "Sign In to Dashboard"}
           </Button>
 
+          {GOOGLE_SIGN_IN && (
+          <>
           <div className="relative my-2 w-full text-center">
             <div className="absolute inset-0 flex items-center">
               <span className="w-full border-t border-border/70" />
@@ -201,6 +204,8 @@ function LoginForm() {
             </svg>
             {googleLoading ? "Connecting..." : "Google Account"}
           </Button>
+          </>
+          )}
 
           <p className="text-center text-xs text-muted-foreground mt-2">
             Don't have an account yet?{" "}

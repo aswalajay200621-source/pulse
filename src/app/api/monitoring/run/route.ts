@@ -1,18 +1,22 @@
 import { NextRequest, NextResponse } from "next/server";
 import crypto from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
-import {
-  checkWithRetry,
-  recordCheckAndEvaluateHealth,
-} from "@/lib/monitoring/engine";
+import { recordCheckAndEvaluateHealth, safeFetchWithSsrfProtection, type SafeCheckResult } from "@/lib/monitoring/engine";
+import { CHECK_MAX_MS, limiter, runChecks } from "@/lib/monitoring/run-checks";
+import { loadMonitoredApps } from "@/lib/monitoring/load-apps";
+import { runDueExpiryChecks } from "@/lib/expiry/auto";
 import { runHealthCheck, recordHealthCheckResult } from "@/lib/monitoring/health-check";
 import { getActiveMaintenance } from "@/lib/monitoring/maintenance";
 import { checkMissedHeartbeats } from "@/lib/monitoring/heartbeats";
 import { runDueFlowChecks } from "@/lib/flow-checks/run";
-import type { ApplicationRecord } from "@/lib/supabase/types";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
+
+/** Stop starting checks here, so results are saved well before the 60-second limit. */
+const CHECK_BUDGET_MS = 45_000;
+/** Whatever is still running here is left behind, so the job is always marked as finished. */
+const JOB_DEADLINE_MS = 54_000;
 
 function verifyCronSecret(authHeader: string | null): boolean {
   const secret = process.env.CRON_SECRET;
@@ -26,6 +30,18 @@ function verifyCronSecret(authHeader: string | null): boolean {
   return crypto.timingSafeEqual(Buffer.from(token), Buffer.from(secret));
 }
 
+/** One visit never takes longer than CHECK_MAX_MS, even through several slow redirects. */
+function withLimit(check: Promise<SafeCheckResult>): Promise<SafeCheckResult> {
+  let timer: ReturnType<typeof setTimeout>;
+  const tooSlow = new Promise<SafeCheckResult>((resolve) => {
+    timer = setTimeout(
+      () => resolve({ ok: false, status: "down", statusCode: null, responseTimeMs: null, isSlow: false, errorMessage: "No response after 10 seconds" }),
+      CHECK_MAX_MS
+    );
+  });
+  return Promise.race([check, tooSlow]).finally(() => clearTimeout(timer));
+}
+
 function getTenMinuteBucketKey(date: Date = new Date()): string {
   const yyyy = date.getUTCFullYear();
   const mm = String(date.getUTCMonth() + 1).padStart(2, "0");
@@ -36,6 +52,7 @@ function getTenMinuteBucketKey(date: Date = new Date()): string {
 }
 
 export async function POST(request: NextRequest) {
+  const startedAt = Date.now();
   if (!verifyCronSecret(request.headers.get("authorization"))) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
@@ -79,62 +96,47 @@ export async function POST(request: NextRequest) {
 
   try {
     // 2. Fetch all monitoring-enabled applications (no user session required)
-    const { data: apps, error: appsError } = await supabaseAdmin
-      .from("applications")
-      .select("*")
-      .eq("monitoring_enabled", true);
-
-    if (appsError) {
-      throw new Error(`Failed to load applications: ${appsError.message}`);
-    }
+    const allApps = await loadMonitoredApps(supabaseAdmin);
 
     // Apps in a maintenance window are skipped: no checks, so no alerts and no effect on uptime
     const maintenance = await getActiveMaintenance(supabaseAdmin);
 
-    // Heartbeats and login checks run alongside the uptime checks and can't break them
+    // Heartbeats, login checks and expiry dates run alongside the uptime checks and can't break them
     const extras = Promise.allSettled([
       checkMissedHeartbeats(supabaseAdmin, maintenance),
       runDueFlowChecks(supabaseAdmin, maintenance),
+      runDueExpiryChecks(supabaseAdmin),
     ]);
 
-    const allApps = (apps || []) as ApplicationRecord[];
     const enabledApps = allApps.filter((a) => !maintenance.has(`${a.id}:${a.user_id}`));
-    let succeededCount = 0;
-    let failedCount = 0;
 
-    // 3. Process in bounded batches of 5
-    const BATCH_SIZE = 5;
-    for (let i = 0; i < enabledApps.length; i += BATCH_SIZE) {
-      const batch = enabledApps.slice(i, i + BATCH_SIZE);
-      const results = await Promise.allSettled(
-        batch.map(async (app) => {
-          const { result: checkResult } = await checkWithRetry(app.url, undefined, 30000);
-          await recordCheckAndEvaluateHealth(supabaseAdmin, app, checkResult, job.id, "website");
+    // 3. Check them all at once, a few at a time, inside the time limit
+    const checks = runChecks({
+      apps: enabledApps,
+      budgetMs: CHECK_BUDGET_MS - (Date.now() - startedAt),
+      check: (app) => withLimit(safeFetchWithSsrfProtection(app.url)),
+      record: (app, result) => recordCheckAndEvaluateHealth(supabaseAdmin, app, result, job.id, "website"),
+    });
+    const backendLimit = limiter(25);
+    const backends = Promise.allSettled(
+      enabledApps
+        .filter((app) => app.health_check_enabled && app.health_check_path)
+        .map((app) =>
+          backendLimit(async () => {
+            if (Date.now() - startedAt > CHECK_BUDGET_MS - CHECK_MAX_MS) return;
+            const result = await runHealthCheck(app.url, app.health_check_path!);
+            await recordHealthCheckResult(supabaseAdmin, app, result, app.health_check_path!);
+          })
+        )
+    );
 
-          // Feature 2: Health check endpoint (best-effort, never throws)
-          if (app.health_check_enabled && app.health_check_path) {
-            try {
-              const hcResult = await runHealthCheck(app.url, app.health_check_path);
-              await recordHealthCheckResult(supabaseAdmin, app.id, app.user_id, app.name, hcResult, app.health_check_path);
-            } catch { /* swallow — must not break uptime monitoring */ }
-          }
-
-          return checkResult;
-        })
-      );
-
-      for (const res of results) {
-        if (res.status === "fulfilled" && res.value.ok) {
-          succeededCount++;
-        } else {
-          failedCount++;
-        }
-      }
-    }
-
-    const [heartbeats, flows] = await extras;
-    for (const r of [heartbeats, flows]) {
-      if (r.status === "rejected") console.error("[Monitoring] Extra check failed:", r.reason);
+    const deadline = new Promise<null>((r) => setTimeout(() => r(null), JOB_DEADLINE_MS - (Date.now() - startedAt)));
+    const finished = await Promise.race([Promise.all([checks, extras, backends]), deadline]);
+    if (!finished) console.error("[Monitoring] Ran out of time; the rest is left for the next run.");
+    const summary = finished?.[0] ?? { up: 0, down: 0, leftOver: enabledApps.length };
+    const [heartbeats, flows, expiries] = finished?.[1] ?? [];
+    for (const r of [heartbeats, flows, expiries]) {
+      if (r?.status === "rejected") console.error("[Monitoring] Extra check failed:", r.reason);
     }
 
     // 4. Mark job completed
@@ -143,8 +145,8 @@ export async function POST(request: NextRequest) {
       .update({
         status: "completed",
         total_apps: enabledApps.length,
-        succeeded_count: succeededCount,
-        failed_count: failedCount,
+        succeeded_count: summary.up,
+        failed_count: summary.down,
         completed_at: new Date().toISOString(),
       })
       .eq("id", job.id);
@@ -155,10 +157,12 @@ export async function POST(request: NextRequest) {
       idempotencyKey,
       totalApps: enabledApps.length,
       inMaintenance: allApps.length - enabledApps.length,
-      missedHeartbeats: heartbeats.status === "fulfilled" ? heartbeats.value : null,
-      flowChecks: flows.status === "fulfilled" ? flows.value.processed : null,
-      succeededCount,
-      failedCount,
+      missedHeartbeats: heartbeats?.status === "fulfilled" ? heartbeats.value : null,
+      flowChecks: flows?.status === "fulfilled" ? flows.value.processed : null,
+      expiries: expiries?.status === "fulfilled" ? expiries.value : null,
+      succeededCount: summary.up,
+      failedCount: summary.down,
+      leftForNextRun: summary.leftOver,
     });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : "Unknown monitoring worker error";

@@ -1,5 +1,6 @@
 "use server";
 
+import { EXPERT_TESTING } from "@/lib/features";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
@@ -191,7 +192,7 @@ export async function completeOnboarding(input: {
   revalidatePath("/dashboard/experts");
 
   const redirectTo =
-    validRoles.includes("tester") && !validRoles.includes("developer")
+    EXPERT_TESTING && validRoles.includes("tester") && !validRoles.includes("developer")
       ? "/dashboard/experts"
       : "/dashboard";
 

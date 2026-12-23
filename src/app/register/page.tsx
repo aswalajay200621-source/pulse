@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
+import { GOOGLE_SIGN_IN } from "@/lib/features";
 import { LogoLink } from "@/components/brand/logo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -243,6 +244,8 @@ export default function RegisterPage() {
                     {loading ? "Creating Account..." : "Create Account"}
                   </Button>
 
+                  {GOOGLE_SIGN_IN && (
+                  <>
                   <div className="relative my-2 w-full text-center">
                     <div className="absolute inset-0 flex items-center">
                       <span className="w-full border-t border-border/70" />
@@ -279,6 +282,8 @@ export default function RegisterPage() {
                     </svg>
                     {googleLoading ? "Connecting..." : "Google Account"}
                   </Button>
+                  </>
+                  )}
 
                   <p className="text-center text-xs text-muted-foreground mt-2">
                     Already have an account?{" "}

@@ -1,5 +1,6 @@
 "use client";
 
+import { EXPERT_TESTING } from "@/lib/features";
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -24,7 +25,7 @@ const FOCUS_OPTIONS = [
 
 export default function OnboardingPage() {
   const router = useRouter();
-  const [choice, setChoice] = React.useState<RoleChoice>("both");
+  const [choice, setChoice] = React.useState<RoleChoice>(EXPERT_TESTING ? "both" : "developer");
   const [displayName, setDisplayName] = React.useState("");
   const [skillLevel, setSkillLevel] = React.useState<SkillLevel>("intermediate");
   const [focusAreas, setFocusAreas] = React.useState<string[]>(["Websites and web apps"]);
@@ -86,16 +87,16 @@ export default function OnboardingPage() {
         <div className="mx-auto max-w-2xl space-y-6">
           <div className="text-center space-y-2">
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
-              How will you use Pulse?
+              {EXPERT_TESTING ? "How will you use Pulse?" : "Welcome to Pulse"}
             </h1>
             <p className="text-sm text-muted-foreground">
-              Choose your role to personalize your workspace. You can change this anytime in your profile.
+              {EXPERT_TESTING ? "Choose your role to personalize your workspace. You can change this anytime in your profile." : "What should we call you?"}
             </p>
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-6">
             {/* Role Cards */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3" role="radiogroup" aria-label="Select your role">
+            {EXPERT_TESTING && <div className="grid grid-cols-1 sm:grid-cols-3 gap-3" role="radiogroup" aria-label="Select your role">
               {[
                 {
                   id: "developer" as RoleChoice,
@@ -151,7 +152,7 @@ export default function OnboardingPage() {
                   </button>
                 );
               })}
-            </div>
+            </div>}
 
             {/* Display Name */}
             <Card className="border-border/70">

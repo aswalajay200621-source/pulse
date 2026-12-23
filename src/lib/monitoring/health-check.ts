@@ -9,7 +9,7 @@
 import { validateApplicationUrl } from "@/lib/security/url-validator";
 import { scrubString } from "@/lib/errors/scrubber";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { createAlert } from "@/lib/alerts/create";
+import { notifyOwner } from "@/lib/alerts/notify-owner";
 import { explainBackendFailure } from "@/lib/plain-words";
 
 export interface HealthCheckResult {
@@ -145,12 +145,11 @@ export async function runHealthCheck(
  */
 export async function recordHealthCheckResult(
   supabaseAdmin: SupabaseClient,
-  applicationId: string,
-  userId: string,
-  appName: string,
+  app: { id: string; user_id: string; name: string; url: string },
   result: HealthCheckResult,
   healthPath: string
 ): Promise<void> {
+  const { id: applicationId, user_id: userId, name: appName } = app;
   try {
     await supabaseAdmin.from("health_check_results").insert({
       application_id: applicationId,
@@ -176,13 +175,14 @@ export async function recordHealthCheckResult(
           .update({ status: "resolved", resolved_at: new Date().toISOString() })
           .eq("id", openIncident.id);
 
-        await createAlert(supabaseAdmin, {
+        await notifyOwner(supabaseAdmin, {
           user_id: userId,
           application_id: applicationId,
           severity: "low",
           title: `${appName}: backend and database are working again`,
           description: "Pulse checked your backend and database and got a normal answer.",
-        });
+          tab: "health-check",
+        }, app);
       }
       return;
     }
@@ -213,13 +213,14 @@ export async function recordHealthCheckResult(
       if (!incErr) {
         // "database is paused or down" or "database is probably paused or down"
         const databaseDown = result.errorMessage?.match(/database is (?:probably )?paused or down/)?.[0];
-        await createAlert(supabaseAdmin, {
+        await notifyOwner(supabaseAdmin, {
           user_id: userId,
           application_id: applicationId,
           severity: "high",
           title: databaseDown ? `${appName}: the ${databaseDown}` : `${appName}: backend or database not working`,
           description: `The backend check (${healthPath}) failed ${CONSECUTIVE_FAILURES_FOR_ALERT} times in a row. Reason: ${result.errorMessage || "unknown"}. ${databaseDown ? "Logging in, saving and loading data may not work. What to do: open your database provider (for example Supabase) and restore or restart the database." : "Parts of your app may not work."}`,
-        });
+          tab: "health-check",
+        }, app);
       }
     }
   } catch {

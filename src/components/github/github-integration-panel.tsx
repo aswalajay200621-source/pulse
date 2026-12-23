@@ -30,7 +30,6 @@ import {
   Globe,
   GitBranch,
   ShieldCheck,
-  AlertTriangle,
 } from "lucide-react";
 
 function GithubIcon({ className }: { className?: string }) {
@@ -141,6 +140,18 @@ export function GitHubIntegrationPanel() {
   const isConnected = status?.connected ?? false;
   const installation = status?.installation;
 
+  // Setup steps for whoever runs Pulse are in .env.example
+  if (!isConfigured) {
+    return (
+      <div className="rounded-xl border border-border/70 bg-card p-6">
+        <h2 className="text-sm font-semibold text-foreground">Code checks are coming soon</h2>
+        <p className="mt-1.5 text-[13px] leading-relaxed text-muted-foreground">
+          You&apos;ll be able to connect GitHub so Pulse can look for leaked passwords and unsafe packages in your code. Everything else works without it.
+        </p>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
       {/* Alert Banners */}
@@ -155,31 +166,6 @@ export function GitHubIntegrationPanel() {
         <div className="flex items-start gap-2.5 rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-600 dark:text-rose-400">
           <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
           <span className="leading-relaxed">{errorMessage}</span>
-        </div>
-      )}
-
-      {/* Configuration Status Notice */}
-      {!isConfigured && (
-        <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-4 text-xs text-amber-800 dark:text-amber-200">
-          <div className="flex items-start gap-2.5">
-            <AlertTriangle className="h-4 w-4 text-amber-500 shrink-0 mt-0.5" />
-            <div className="space-y-1.5">
-              <p className="font-semibold text-sm">GitHub isn&apos;t ready on this Pulse site yet</p>
-              <p className="text-muted-foreground dark:text-amber-300/90 leading-relaxed">
-                The person who runs Pulse has to turn it on first. Everything else in Pulse works without it.
-              </p>
-              <details>
-              <summary className="cursor-pointer font-medium">Steps for the person who runs Pulse</summary>
-              <p className="my-1.5 leading-relaxed">Create a GitHub App with read-only <strong>Contents</strong> and <strong>Metadata</strong> access, then add these settings to the server:</p>
-              <div className="font-mono text-[10px] bg-amber-500/20 p-2.5 rounded text-amber-950 dark:text-amber-100 space-y-0.5">
-                <div>GITHUB_APP_ID=123456</div>
-                <div>GITHUB_APP_SLUG=pulse-health-monitor</div>
-                <div>GITHUB_APP_PRIVATE_KEY="-----BEGIN RSA PRIVATE KEY-----\n..."</div>
-                <div>GITHUB_APP_WEBHOOK_SECRET=your-webhook-secret</div>
-              </div>
-              </details>
-            </div>
-          </div>
         </div>
       )}
 

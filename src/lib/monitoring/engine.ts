@@ -196,26 +196,6 @@ export async function safeFetchWithSsrfProtection(
 }
 
 /**
- * False-alarm protection: when a check fails, wait 10 seconds and re-check once.
- * Only returns DOWN if the retry also fails.
- */
-export async function checkWithRetry(
-  targetUrl: string,
-  keywordRule?: KeywordRule,
-  retryDelayMs: number = 10000
-): Promise<{ result: SafeCheckResult; retried: boolean }> {
-  const first = await safeFetchWithSsrfProtection(targetUrl, DEFAULT_TIMEOUT_MS, MAX_REDIRECTS, keywordRule);
-  if (first.ok) {
-    return { result: first, retried: false };
-  }
-  if (retryDelayMs > 0) {
-    await new Promise((r) => setTimeout(r, retryDelayMs));
-  }
-  const second = await safeFetchWithSsrfProtection(targetUrl, DEFAULT_TIMEOUT_MS, MAX_REDIRECTS, keywordRule);
-  return { result: second, retried: true };
-}
-
-/**
  * Records a monitoring check and evaluates downtime/recovery state:
  * - Requires 3 consecutive failures before creating an open incident.
  * - Prevents duplicate open incidents.

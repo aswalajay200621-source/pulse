@@ -1,5 +1,6 @@
 "use client";
 
+import { EXPERT_TESTING } from "@/lib/features";
 import * as React from "react";
 import Link from "next/link";
 import {
@@ -129,7 +130,7 @@ export default function ProfilePage() {
     return <div className="p-6 text-xs text-muted-foreground">Loading profile...</div>;
   }
 
-  const hasTester = roles.includes("tester");
+  const hasTester = EXPERT_TESTING && roles.includes("tester");
   const statusInfo = profile?.tester_profile
     ? STATUS_INFO[profile.tester_profile.status]
     : null;
@@ -140,7 +141,7 @@ export default function ProfilePage() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Profile &amp; Roles</h1>
           <p className="text-xs text-muted-foreground mt-0.5">
-            Manage your display name, active roles, and tester details.
+            {EXPERT_TESTING ? "Manage your display name, active roles, and tester details." : "Manage your display name."}
           </p>
         </div>
         <Link href="/dashboard/settings">
@@ -175,7 +176,7 @@ export default function ProfilePage() {
             <div>
               <label className="block text-xs font-medium mb-1.5">Active Roles</label>
               <div className="flex flex-wrap gap-2">
-                {(["developer", "tester"] as UserRole[]).map((r) => {
+                {(EXPERT_TESTING ? (["developer", "tester"] as UserRole[]) : (["developer"] as UserRole[])).map((r) => {
                   const active = roles.includes(r);
                   return (
                     <button

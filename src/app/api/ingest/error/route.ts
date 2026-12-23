@@ -5,7 +5,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { scrubString, scrubSecrets, scrubRoute, scrubStack, extractBrowserFamily } from "@/lib/errors/scrubber";
 import { computeFingerprint, deriveSeverity } from "@/lib/errors/fingerprint";
 import { symbolicateStack } from "@/lib/errors/symbolicate";
-import { createAlert } from "@/lib/alerts/create";
+import { alertError } from "@/lib/errors/alert-error";
 
 export const dynamic = "force-dynamic";
 
@@ -229,13 +229,12 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     }).eq("id", groupId);
 
     if (reopened) {
-      await createAlert(supabaseAdmin, {
+      await alertError(supabaseAdmin, {
         user_id: ingestKey.user_id,
         application_id: ingestKey.application_id,
         severity: "high",
         title: `An error came back: ${clipTitle(title)}`,
         description: `You marked this error as fixed, but it happened again${where(route)}.`,
-        tab: "errors",
       });
     }
   } else {
@@ -360,13 +359,12 @@ async function handleAlerts(
 
   // Alert a: new error group (once per day per group)
   if (isNewGroup) {
-    await createAlert(supabaseAdmin, {
+    await alertError(supabaseAdmin, {
       user_id: ingestKey.user_id,
       application_id: ingestKey.application_id,
       severity: "medium",
       title: `New error: ${clipTitle(title)}`,
       description: `Someone using your app hit this error${where(route)}. Pulse hasn't seen it before.${meaning(title)}`,
-      tab: "errors",
     });
     await supabaseAdmin.from("error_groups").update({
       alerted_new_at: now.toISOString(),
@@ -384,13 +382,12 @@ async function handleAlerts(
     const key = String(threshold);
     const lastAlertedAt = alertedThresholds[key];
     if (count24h >= threshold && (!lastAlertedAt || lastAlertedAt < dayAgo)) {
-      await createAlert(supabaseAdmin, {
+      await alertError(supabaseAdmin, {
         user_id: ingestKey.user_id,
         application_id: ingestKey.application_id,
         severity: threshold >= 100 ? "high" : "medium",
         title: `This error happened ${count24h} times in 24 hours: ${clipTitle(title)}`,
         description: `It keeps happening${where(route)}.${meaning(title)}`,
-        tab: "errors",
       });
       alertedThresholds[key] = now.toISOString();
       await supabaseAdmin.from("error_groups").update({

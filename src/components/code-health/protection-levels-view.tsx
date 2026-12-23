@@ -61,8 +61,7 @@ export function ProtectionLevelsView({ applicationId }: { applicationId: string 
       <List>
         <Fold title="What Pulse can't find">
           <Note>
-            Mistakes in how your app works (for example, one user seeing another user&apos;s data), bugs in code nobody has used yet, and problems in services you haven&apos;t connected. A person has to test for those.{" "}
-            <Link href="/dashboard/experts" className="text-foreground underline underline-offset-4">Find a person to test your app</Link>
+            Mistakes in how your app works (for example, one user seeing another user&apos;s data), bugs in code nobody has used yet, and problems in services you haven&apos;t connected. A person has to test for those.
           </Note>
         </Fold>
         <Fold title="What Pulse will never ask you for">

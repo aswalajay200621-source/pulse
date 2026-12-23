@@ -167,7 +167,7 @@ export default function LandingPage() {
                 </div>
                 <h3 className="text-base font-semibold text-foreground">Is it safe?</h3>
                 <p className="mt-2 text-sm text-muted-foreground leading-relaxed">
-                  Finds passwords left in your code, missing protections and packages with known security problems.
+                  Looks for missing protections and private files left open to anyone, and tells you how to fix them.
                 </p>
               </div>
 

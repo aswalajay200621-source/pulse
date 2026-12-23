@@ -20,31 +20,41 @@ export async function notifyOwner(
   app: { name: string; url: string }
 ): Promise<{ ok: boolean }> {
   const saved = await createAlert(admin, alert);
-  if (!saved.ok) return saved;
+  if (saved.ok) {
+    const path = `/dashboard/applications/${alert.application_id}${alert.tab ? `?tab=${alert.tab}` : ""}`;
+    await emailOwner(admin, { ...alert, path }, app);
+  }
+  return saved;
+}
 
+/** Only the email, for when the alert itself is already saved. Never throws. */
+export async function emailOwner(
+  admin: SupabaseClient<any, any, any>,
+  message: Pick<NewAlert, "user_id" | "severity" | "title" | "description"> & { path: string },
+  app: { name: string; url: string } | null
+): Promise<void> {
   try {
-    const { data } = await admin.auth.admin.getUserById(alert.user_id);
+    const { data } = await admin.auth.admin.getUserById(message.user_id);
     const email = data.user?.email;
-    if (email && (await emailEnabled(admin, alert.user_id))) {
-      const dashboardUrl = `${appBaseUrl()}/dashboard/applications/${alert.application_id}`;
-      const { htmlContent } = buildAlertEmail({
-        appName: escapeHtml(app.name),
-        appUrl: escapeHtml(app.url),
-        severity: alert.severity,
-        heading: escapeHtml(alert.title),
-        intro: `App: <strong>${escapeHtml(app.name)}</strong>`,
-        findings: [escapeHtml(alert.description)],
-        dashboardUrl,
-      });
-      await sendEmail({
-        to: [{ email }],
-        subject: `${alert.severity === "low" ? "✅" : "🚨"} ${alert.title}`,
-        htmlContent,
-        textContent: `${alert.title}\n\n${alert.description}\n\nApp: ${app.name} (${app.url})\nView in dashboard: ${dashboardUrl}`,
-      });
-    }
+    if (!email || !(await emailEnabled(admin, message.user_id))) return;
+
+    const dashboardUrl = `${appBaseUrl()}${message.path}`;
+    const { htmlContent } = buildAlertEmail({
+      appName: escapeHtml(app?.name ?? ""),
+      appUrl: escapeHtml(app?.url ?? ""),
+      severity: message.severity,
+      heading: escapeHtml(message.title),
+      intro: app ? `App: <strong>${escapeHtml(app.name)}</strong>` : "",
+      findings: [escapeHtml(message.description)],
+      dashboardUrl,
+    });
+    await sendEmail({
+      to: [{ email }],
+      subject: `${message.severity === "low" ? "✅" : "🚨"} ${message.title}`,
+      htmlContent,
+      textContent: `${message.title}\n\n${message.description}\n\n${app ? `App: ${app.name} (${app.url})\n` : ""}View in dashboard: ${dashboardUrl}`,
+    });
   } catch (err) {
     console.error("[Alerts] Email failed:", err instanceof Error ? err.message : "unknown");
   }
-  return { ok: true };
 }

@@ -5,8 +5,8 @@ import { ContactEmail } from "@/components/legal/legal-page";
 export default function TestingTermsPage() {
   return (
     <div className="min-h-screen bg-background text-foreground px-6 py-12 max-w-3xl mx-auto space-y-6">
-      <Link href="/dashboard/experts" className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground">
-        <ArrowLeft className="h-3.5 w-3.5" /> Back to Experts
+      <Link href="/dashboard" className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground">
+        <ArrowLeft className="h-3.5 w-3.5" /> Back to Pulse
       </Link>
 
       <h1 className="text-2xl font-bold tracking-tight">Safe Harbor & Human Security Testing Terms</h1>

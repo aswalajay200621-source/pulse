@@ -319,7 +319,7 @@ export default function ExpiryMonitoringPage() {
           <div>
             <CardTitle className="text-sm font-semibold">Everything with an expiry date</CardTitle>
             <CardDescription className="text-xs">
-              Pulse reminds you 30 days, 7 days and 1 day before, and on the day itself.
+              Pulse checks these dates every day and reminds you 30 days, 7 days and 1 day before, and on the day itself. Certificates that renew themselves only get the last reminders.
             </CardDescription>
           </div>
           <div className="flex flex-wrap items-center gap-2">
