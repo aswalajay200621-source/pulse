@@ -11,9 +11,9 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { NotificationSettingsPanel } from "@/components/dashboard/notification-settings";
 import { GitHubIntegrationPanel } from "@/components/github/github-integration-panel";
-import { User, Bell, Sliders, Shield, Save, CheckCircle2, AlertCircle } from "lucide-react";
+import { Save, CheckCircle2, AlertCircle } from "lucide-react";
 
-const TABS = ["profile", "notifications", "preferences", "github"];
+const TABS = ["profile", "notifications", "appearance", "github"];
 
 export default function SettingsPage() {
   return (
@@ -33,13 +33,8 @@ function Settings() {
 
   // Authenticated Profile state
   const [userId, setUserId] = React.useState<string | null>(null);
-  const [fullName, setFullName] = React.useState("Alex Rivera");
-  const [email, setEmail] = React.useState("alex@acmepay.io");
-  const [company, setCompany] = React.useState("Acme Pay Inc.");
-
-  // Account Preferences
-  const [timezone, setTimezone] = React.useState("UTC (Coordinated Universal Time)");
-  const [retentionDays, setRetentionDays] = React.useState("90");
+  const [fullName, setFullName] = React.useState("");
+  const [email, setEmail] = React.useState("");
 
   const supabase = createClient();
 
@@ -69,7 +64,7 @@ function Settings() {
           }
         }
       } catch {
-        // Fall back to default demo values
+        // The fields stay empty
       }
     }
 
@@ -127,7 +122,7 @@ function Settings() {
             Settings
           </h1>
           <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
-            Your profile, alerts and preferences.
+            Your profile, alerts and connections.
           </p>
         </div>
 
@@ -142,7 +137,7 @@ function Settings() {
         <TabsList>
           <TabsTrigger value="profile">Profile</TabsTrigger>
           <TabsTrigger value="notifications">Notifications & Alerts</TabsTrigger>
-          <TabsTrigger value="preferences">Account Preferences</TabsTrigger>
+          <TabsTrigger value="appearance">Appearance</TabsTrigger>
           <TabsTrigger value="github">GitHub App</TabsTrigger>
         </TabsList>
 
@@ -153,7 +148,7 @@ function Settings() {
               <CardHeader>
                 <CardTitle className="text-base font-semibold">User Profile</CardTitle>
                 <CardDescription className="text-xs">
-                  Your name and organization
+                  Your name and sign-in email
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
@@ -196,18 +191,8 @@ function Settings() {
                     This is the email you sign in with.
                   </p>
                 </div>
-
-                <div className="space-y-1.5">
-                  <label className="text-xs font-medium text-foreground">
-                    Organization Name
-                  </label>
-                  <Input
-                    value={company}
-                    onChange={(e) => setCompany(e.target.value)}
-                  />
-                </div>
               </CardContent>
-              <CardFooter className="border-t border-border/60 pt-4 flex justify-end">
+              <CardFooter className="border-t border-border/60 pt-4 sm:pt-4 flex justify-end">
                 <Button type="submit" size="sm" disabled={loading} className="gap-1.5">
                   <Save className="h-3.5 w-3.5" />
                   {loading ? "Saving Profile..." : "Save Profile"}
@@ -222,68 +207,17 @@ function Settings() {
           <NotificationSettingsPanel />
         </TabsContent>
 
-        {/* ACCOUNT PREFERENCES TAB */}
-        <TabsContent value="preferences">
-          <form onSubmit={handleSaveProfile}>
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-base font-semibold">Account Preferences</CardTitle>
-                <CardDescription className="text-xs">
-                  Colors, history and time zone
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="space-y-1.5">
-                  <label className="text-xs font-medium text-foreground">
-                    Interface Theme
-                  </label>
-                  <div className="flex items-center gap-3">
-                    <ThemeToggle />
-                    <span className="text-xs text-muted-foreground">
-                      Toggle between Dark, Light, and System Theme
-                    </span>
-                  </div>
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className="text-xs font-medium text-foreground">
-                    Reporting Timezone
-                  </label>
-                  <select
-                    value={timezone}
-                    onChange={(e) => setTimezone(e.target.value)}
-                    className="h-9 w-full rounded-md border border-input bg-card px-3 text-xs text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                  >
-                    <option value="UTC (Coordinated Universal Time)">UTC (Coordinated Universal Time)</option>
-                    <option value="America/New_York (EST/EDT)">America/New_York (EST/EDT)</option>
-                    <option value="America/Los_Angeles (PST/PDT)">America/Los_Angeles (PST/PDT)</option>
-                    <option value="Europe/London (GMT/BST)">Europe/London (GMT/BST)</option>
-                    <option value="Asia/Tokyo (JST)">Asia/Tokyo (JST)</option>
-                  </select>
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className="text-xs font-medium text-foreground">
-                    How long we keep your check history
-                  </label>
-                  <select
-                    value={retentionDays}
-                    onChange={(e) => setRetentionDays(e.target.value)}
-                    className="h-9 w-full rounded-md border border-input bg-card px-3 text-xs text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                  >
-                    <option value="30">30 days (Free tier)</option>
-                    <option value="90">90 days (Pro tier - active)</option>
-                    <option value="365">365 days (Enterprise tier)</option>
-                  </select>
-                </div>
-              </CardContent>
-              <CardFooter className="border-t border-border/60 pt-4 flex justify-end">
-                <Button type="submit" size="sm" className="gap-1.5">
-                  <Save className="h-3.5 w-3.5" /> Save Preferences
-                </Button>
-              </CardFooter>
-            </Card>
-          </form>
+        {/* APPEARANCE TAB */}
+        <TabsContent value="appearance">
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base font-semibold">Appearance</CardTitle>
+              <CardDescription className="text-xs">Choose dark or light. It changes right away.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <ThemeToggle />
+            </CardContent>
+          </Card>
         </TabsContent>
 
         {/* GITHUB APP INTEGRATION TAB */}

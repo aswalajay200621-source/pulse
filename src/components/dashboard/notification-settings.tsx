@@ -192,7 +192,7 @@ export function NotificationSettingsPanel() {
             </>
           )}
         </CardContent>
-        <CardFooter className="flex items-center justify-end gap-3 border-t border-border/60 pt-4">
+        <CardFooter className="flex items-center justify-end gap-3 border-t border-border/60 pt-4 sm:pt-4">
           {saved && <span role="status" className="text-xs text-emerald-600 dark:text-emerald-400">Saved</span>}
           <Button type="submit" size="sm" className="gap-1.5" disabled={!s || saving}>
             <Save className="h-3.5 w-3.5" /> {saving ? "Saving…" : "Save"}
