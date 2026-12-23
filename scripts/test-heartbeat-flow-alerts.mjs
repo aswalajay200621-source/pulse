@@ -20,6 +20,7 @@ const root = path.resolve(import.meta.dirname, "..");
 const load = jitiPkg(import.meta.filename, { alias: { "@": path.join(root, "src") } });
 const hb = load("../src/lib/monitoring/heartbeats.ts");
 const { heartbeatState } = load("../src/lib/monitoring/heartbeat-state.ts");
+const { pingKind } = load("../src/lib/monitoring/ping-kind.ts");
 const flow = load("../src/lib/flow-checks/run.ts");
 const { encryptFlowPassword } = load("../src/lib/security/flow-check-crypto.ts");
 
@@ -109,6 +110,12 @@ check("never pinged is waiting", st({ status: "waiting", last_ping_at: null }) =
 check("just resumed is waiting, not missed", st({ status: "waiting" }) === "waiting");
 check("already alerted shows missed", st({ status: "down" }) === "missed");
 check("durations", hb.formatMinutes(1) === "1 minute" && hb.formatMinutes(60) === "1 hour" && hb.formatMinutes(125) === "2 hours 5 minutes" && hb.formatMinutes(1500) === "1 day 1 hour");
+
+// --- Only a job's visit counts as a run ---
+const visit = (q = "", h = {}) => pingKind(new Request(`https://pulse.test/api/heartbeat/abc${q}`, { headers: h }));
+check("curl, fetch and schedulers count", visit() === "job" && pingKind({ url: "https://pulse.test/x", headers: new Map([["sec-fetch-dest", "empty"]]) }) === "job");
+check("a person opening it in a tab doesn't", pingKind({ url: "https://pulse.test/x", headers: new Map([["sec-fetch-dest", "document"]]) }) === "person");
+check("the test button doesn't", visit("?test=1") === "test" && visit("?test=0") === "job");
 
 // --- Missed heartbeats ---
 let t = { heartbeat_monitors: [beat()], applications: [APP] };

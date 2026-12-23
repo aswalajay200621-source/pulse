@@ -11,8 +11,9 @@ import {
 } from "@/app/actions/heartbeat";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Code, CopyLine, Field, Fold, List, Note, Panel, Point, dateTime, type Tone } from "@/components/shared/panel";
+import { Code, CopyButton, CopyLine, Field, Fold, List, Note, Panel, Point, dateTime, type Tone } from "@/components/shared/panel";
 import { heartbeatState } from "@/lib/monitoring/heartbeat-state";
+import { buildJobPrompt } from "@/lib/setup/job-prompt";
 
 const STATE: Record<ReturnType<typeof heartbeatState>, { label: string; tone: Tone }> = {
   paused: { label: "Paused", tone: "off" },
@@ -23,6 +24,23 @@ const STATE: Record<ReturnType<typeof heartbeatState>, { label: string; tone: To
 };
 
 const minutes = (n: number) => (n === 1 ? "minute" : n === 60 ? "hour" : n === 1440 ? "day" : n % 60 === 0 ? `${n / 60} hours` : `${n} minutes`);
+
+/** Tries the link without leaving Pulse. It doesn't count as a run, so it never causes an alert. */
+function TestLink({ url }: { url: string }) {
+  const [state, setState] = React.useState<"idle" | "busy" | "ok" | "bad">("idle");
+  const test = async () => {
+    setState("busy");
+    const ok = await fetch(`${url}?test=1`, { cache: "no-store" }).then((r) => r.ok, () => false);
+    setState(ok ? "ok" : "bad");
+  };
+  return (
+    <>
+      <Button size="sm" variant="outline" onClick={test} disabled={state === "busy"}>{state === "busy" ? "Testing..." : "Test the link"}</Button>
+      {state === "ok" && <Note tone="ok">The link works. This was only a test, so it doesn&apos;t count as a run.</Note>}
+      {state === "bad" && <Note tone="bad">The link didn&apos;t answer. Try again in a minute.</Note>}
+    </>
+  );
+}
 
 export function HeartbeatTab({ applicationId }: { applicationId: string }) {
   const [monitors, setMonitors] = React.useState<HeartbeatMonitorRecord[] | null>(null);
@@ -37,6 +55,13 @@ export function HeartbeatTab({ applicationId }: { applicationId: string }) {
       setMonitors(res.data ?? []);
       if (!res.data) setError(res.error ?? "We couldn't load your scheduled jobs.");
     });
+    // A run shows up here by itself while the window is open
+    const timer = window.setInterval(async () => {
+      if (document.hidden) return;
+      const res = await getHeartbeatMonitors(applicationId).catch(() => null);
+      if (res?.data) setMonitors(res.data);
+    }, 20_000);
+    return () => window.clearInterval(timer);
   }, [applicationId]);
 
   const create = async (e: React.FormEvent) => {
@@ -87,16 +112,23 @@ export function HeartbeatTab({ applicationId }: { applicationId: string }) {
               value={state === "waiting" && m.last_ping_at ? "Waiting for the next run" : label}
             >
               {next && <Point title={next < Date.now() ? "Should have run" : "Next run expected"}>{dateTime(next)}. Pulse waits {m.grace_minutes} extra {m.grace_minutes === 1 ? "minute" : "minutes"} before alerting you.</Point>}
-              <div className="space-y-2">
-                <p className="text-[13px] font-medium text-foreground">Link the job opens each time it runs</p>
-                <CopyLine text={url} />
-              </div>
+              {state !== "paused" && (
+                <div className="space-y-3">
+                  <Point title="Connect your job">Copy the instructions into an AI coding tool such as Claude Code, Cursor or Copilot, opened in the project that runs this job. Each run then shows up here by itself.</Point>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <CopyButton text={buildJobPrompt({ name: m.name, url, every: minutes(m.expected_interval_minutes) })} label="Copy instructions" variant="default" />
+                    <TestLink key={url} url={url} />
+                  </div>
+                </div>
+              )}
               <div className="flex flex-wrap gap-2">
                 <Button size="sm" variant="outline" disabled={busy} onClick={() => change(toggleHeartbeatPause(m.id, m.status !== "paused"))}>{m.status === "paused" ? "Resume" : "Pause"}</Button>
                 <Button size="sm" variant="outline" disabled={busy} onClick={() => confirm("Make a new link? The old one will stop working.") && change(regenerateHeartbeatSlug(m.id))}>Make a new link</Button>
                 <Button size="sm" variant="ghost" className="text-rose-600 hover:text-rose-600 dark:text-rose-400 dark:hover:text-rose-400" onClick={() => remove(m)}>Delete</Button>
               </div>
-              <Fold title="Code for your developer">
+              <Fold title="Connect it yourself">
+                <Note>The job should open this link each time it finishes. You don&apos;t need to open it.</Note>
+                <CopyLine text={url} />
                 <Code title="Command line" code={`curl -fsS "${url}"`} />
                 <Code title="JavaScript" code={`await fetch("${url}");`} />
               </Fold>
