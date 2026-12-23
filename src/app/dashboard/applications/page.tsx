@@ -9,11 +9,8 @@ import {
   deleteApplication,
 } from "@/app/actions/applications";
 import { ApplicationRecord } from "@/lib/supabase/types";
-import { isSupabaseConfigured } from "@/lib/supabase/config";
-import { StatusBadge } from "@/components/shared/status-badge";
 import { EmptyState } from "@/components/shared/empty-state";
 import { SupabaseNotice } from "@/components/shared/supabase-notice";
-import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -23,19 +20,19 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog";
+import { cn } from "@/lib/utils";
 import { BulkImportDialog } from "@/components/dashboard/bulk-import-dialog";
 import {
   Plus,
   Search,
   ExternalLink,
   Server,
-  Layers,
   AlertCircle,
   CheckCircle2,
-  Edit2,
+  ArrowRight,
+  Pencil,
   Trash2,
   Power,
-  AlertTriangle,
   Upload,
 } from "lucide-react";
 
@@ -50,9 +47,70 @@ function GithubIcon({ className }: { className?: string }) {
 
 const MAX_APPS = 3;
 
+function IconButton({ label, danger, onClick, children }: { label: string; danger?: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title={label}
+      aria-label={label}
+      className={cn(
+        "flex h-9 w-9 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        danger ? "hover:text-rose-600 dark:hover:text-rose-400" : "hover:text-foreground"
+      )}
+    >
+      {children}
+    </button>
+  );
+}
+
+function AppRow({ app, onToggle, onEdit, onDelete }: { app: ApplicationRecord; onToggle: () => void; onEdit: () => void; onDelete: () => void }) {
+  const on = app.monitoring_enabled;
+  const link = "relative z-10 rounded-sm transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+  return (
+    // The name's link covers the whole row; the other links and buttons sit above it.
+    <li className="relative flex flex-col gap-4 rounded-xl border border-border/70 bg-card p-4 transition-colors hover:border-foreground/25 sm:flex-row sm:items-center sm:gap-6 sm:px-6 sm:py-5">
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-3">
+          <Link href={`/dashboard/applications/${app.id}`} className="min-w-0 truncate text-[15px] font-semibold text-foreground after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring">
+            {app.name}
+          </Link>
+          <span className={cn("inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium", on ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400" : "bg-muted text-muted-foreground")}>
+            <span aria-hidden className={cn("h-1.5 w-1.5 rounded-full", on ? "bg-emerald-500" : "bg-muted-foreground/50")} />
+            {on ? "Active" : "Paused"}
+          </span>
+        </div>
+        {app.description && <p className="mt-1 line-clamp-1 text-[13px] text-muted-foreground">{app.description}</p>}
+        <div className="mt-1.5 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-[13px] text-muted-foreground">
+          <a href={app.url} target="_blank" rel="noopener noreferrer" className={cn("inline-flex min-w-0 max-w-full items-center gap-1.5", link)}>
+            <span className="truncate">{app.url.replace(/^https?:\/\//, "").replace(/\/$/, "")}</span>
+            <ExternalLink aria-hidden className="h-3 w-3 shrink-0" />
+          </a>
+          {app.github_repository_url && (
+            <a href={app.github_repository_url} target="_blank" rel="noopener noreferrer" className={cn("inline-flex items-center gap-1.5", link)}>
+              <GithubIcon className="h-3.5 w-3.5" /> GitHub linked
+            </a>
+          )}
+        </div>
+      </div>
+      <div className="flex items-center justify-between gap-3 border-t border-border/60 pt-3 sm:border-0 sm:pt-0">
+        <div className="relative z-10 -ml-2.5 flex items-center gap-0.5 sm:ml-0">
+          <IconButton label={on ? `Pause checks for ${app.name}` : `Start checks for ${app.name}`} onClick={onToggle}><Power className="h-4 w-4" /></IconButton>
+          <IconButton label={`Edit ${app.name}`} onClick={onEdit}><Pencil className="h-4 w-4" /></IconButton>
+          <IconButton label={`Delete ${app.name}`} danger onClick={onDelete}><Trash2 className="h-4 w-4" /></IconButton>
+        </div>
+        <span aria-hidden className="flex items-center gap-1.5 border-border/70 text-[13px] font-medium text-foreground sm:border-l sm:py-1.5 sm:pl-5">
+          Open <ArrowRight className="h-4 w-4" />
+        </span>
+      </div>
+    </li>
+  );
+}
+
 export default function MyApplicationsPage() {
   const [apps, setApps] = React.useState<ApplicationRecord[]>([]);
   const [loading, setLoading] = React.useState(true);
+  const [loadFailed, setLoadFailed] = React.useState(false);
   const [search, setSearch] = React.useState("");
 
   // Modals state
@@ -72,11 +130,9 @@ export default function MyApplicationsPage() {
   const [formSuccess, setFormSuccess] = React.useState<string | null>(null);
 
   const fetchApps = React.useCallback(async () => {
-    setLoading(true);
-    const res = await getApplications();
-    if (res.success && res.data) {
-      setApps(res.data);
-    }
+    const res = await getApplications().catch(() => null);
+    if (res?.success && res.data) setApps(res.data);
+    setLoadFailed(!res?.success);
     setLoading(false);
   }, []);
 
@@ -222,88 +278,39 @@ export default function MyApplicationsPage() {
 
   return (
     <div className="space-y-6">
-      {/* Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-border/60 pb-5">
+      <div className="flex flex-col gap-4 border-b border-border/60 pb-6 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <div className="flex items-center gap-3">
-            <h1 className="text-2xl font-bold tracking-tight text-foreground">
-              My Applications
-            </h1>
-            <span
-              className={`rounded-full px-2.5 py-0.5 text-xs font-mono font-medium border ${
-                quotaReached
-                  ? "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30"
-                  : "bg-muted text-muted-foreground border-border"
-              }`}
-            >
-              {apps.length} of {MAX_APPS} used
-            </span>
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <h1 className="text-2xl font-semibold tracking-tight text-foreground">My Applications</h1>
+            {!loading && !loadFailed && <span className="text-[13px] text-muted-foreground">{apps.length} of {MAX_APPS} used</span>}
           </div>
-          <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
-            The websites and apps Pulse watches for you.
+          <p className="mt-1 text-sm text-muted-foreground">
+            {quotaReached ? `You've used all ${MAX_APPS} places. To add a new app, delete one first.` : "The websites and apps Pulse watches for you."}
           </p>
         </div>
-
-        <div className="flex items-center gap-2.5">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setShowImportModal(true)}
-            disabled={quotaReached}
-            className="gap-1.5"
-            title={quotaReached ? "Maximum limit of 3 applications reached" : "Add several at once"}
-          >
-            <Upload className="h-4 w-4" />
-            Import
+        <div className="flex items-center gap-2">
+          <Button variant="outline" onClick={() => setShowImportModal(true)} disabled={quotaReached} title="Add several at once" className="gap-1.5">
+            <Upload aria-hidden className="h-4 w-4" /> Import
           </Button>
-          <Button
-            size="sm"
-            onClick={handleOpenAdd}
-            disabled={quotaReached}
-            className="gap-1.5"
-            title={quotaReached ? "Maximum limit of 3 applications reached" : undefined}
-          >
-            <Plus className="h-4 w-4" />
-            Add Application
+          <Button onClick={handleOpenAdd} disabled={quotaReached} className="gap-1.5">
+            <Plus aria-hidden className="h-4 w-4" /> Add application
           </Button>
         </div>
       </div>
 
       <SupabaseNotice />
 
-      {/* Quota limit notice */}
-      {quotaReached && (
-        <div className="flex items-center justify-between rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-700 dark:text-amber-300">
-          <div className="flex items-center gap-2">
-            <AlertTriangle className="h-4 w-4 text-amber-500 shrink-0" />
-            <span>
-              <strong>You've reached the limit:</strong> Each account is limited to {MAX_APPS} applications. To add a new one, remove an existing application.
-            </span>
-          </div>
+      {apps.length > 0 && (
+        <div className="relative max-w-sm">
+          <Search aria-hidden className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
+          <Input aria-label="Search your apps" placeholder="Search your apps..." value={search} onChange={(e) => setSearch(e.target.value)} className="pl-9" />
         </div>
       )}
 
-      {/* Search Bar */}
-      <div className="relative max-w-md">
-        <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
-        <Input
-          placeholder="Search your apps..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="pl-9 text-xs sm:text-sm"
-        />
-      </div>
-
-      {/* Content list or Empty State */}
       {loading ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {[1, 2].map((i) => (
-            <div
-              key={i}
-              className="h-44 rounded-lg border border-border/60 bg-muted/20 animate-pulse"
-            />
-          ))}
-        </div>
+        <div role="status" aria-label="Loading" className="h-24 animate-pulse rounded-xl border border-border/70 bg-card" />
+      ) : loadFailed && !apps.length ? (
+        <p role="alert" className="text-sm text-rose-600 dark:text-rose-400">We couldn&apos;t load your apps. Refresh the page to try again.</p>
       ) : filteredApps.length === 0 ? (
         <EmptyState
           icon={<Server className="h-6 w-6" />}
@@ -311,114 +318,17 @@ export default function MyApplicationsPage() {
           description={
             apps.length === 0
               ? "Add your first website or app. Pulse starts checking it right away."
-              : `No applications matched "${search}". Try clearing your search.`
+              : `No app matches "${search}".`
           }
-          actionLabel={apps.length === 0 ? "Add Your First Application" : "Clear Search"}
+          actionLabel={apps.length === 0 ? "Add your first application" : "Clear search"}
           onAction={apps.length === 0 ? handleOpenAdd : () => setSearch("")}
         />
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <ul className="space-y-3">
           {filteredApps.map((app) => (
-            <Card
-              key={app.id}
-              className="border-border/70 hover:border-border transition-all hover:shadow-sm"
-            >
-              <CardContent className="p-5">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <Link
-                        href={`/dashboard/applications/${app.id}`}
-                        className="text-base font-semibold text-foreground hover:underline truncate"
-                      >
-                        {app.name}
-                      </Link>
-                      <span
-                        className={`rounded px-1.5 py-0.5 text-[10px] font-mono uppercase ${
-                          app.monitoring_enabled
-                            ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20"
-                            : "bg-muted text-muted-foreground border border-border"
-                        }`}
-                      >
-                        {app.monitoring_enabled ? "Active" : "Paused"}
-                      </span>
-                    </div>
-
-                    <a
-                      href={app.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="mt-0.5 inline-flex items-center gap-1 font-mono text-xs text-muted-foreground hover:text-foreground truncate max-w-full"
-                    >
-                      {app.url}
-                      <ExternalLink className="h-2.5 w-2.5" />
-                    </a>
-
-                    {app.description && (
-                      <p className="mt-2 text-xs text-muted-foreground line-clamp-2">
-                        {app.description}
-                      </p>
-                    )}
-                  </div>
-
-                  <div className="flex items-center gap-1">
-                    <button
-                      onClick={() => handleToggleMonitoring(app)}
-                      title={app.monitoring_enabled ? "Pause monitoring" : "Resume monitoring"}
-                      className={`h-7 w-7 rounded flex items-center justify-center border transition-colors ${
-                        app.monitoring_enabled
-                          ? "border-emerald-500/30 text-emerald-500 hover:bg-emerald-500/10"
-                          : "border-border text-muted-foreground hover:text-foreground hover:bg-muted"
-                      }`}
-                    >
-                      <Power className="h-3.5 w-3.5" />
-                    </button>
-                    <button
-                      onClick={() => handleOpenEdit(app)}
-                      title="Edit application"
-                      className="h-7 w-7 rounded flex items-center justify-center border border-border/70 text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
-                    >
-                      <Edit2 className="h-3.5 w-3.5" />
-                    </button>
-                    <button
-                      onClick={() => handleOpenDelete(app)}
-                      title="Delete application"
-                      className="h-7 w-7 rounded flex items-center justify-center border border-border/70 text-muted-foreground hover:text-rose-500 hover:border-rose-500/30 transition-colors"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                </div>
-
-                <div className="mt-4 flex items-center justify-between border-t border-border/50 pt-3 text-xs">
-                  <div className="flex items-center gap-2">
-                    {app.github_repository_url ? (
-                      <a
-                        href={app.github_repository_url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 text-[11px] font-mono text-muted-foreground hover:text-foreground"
-                      >
-                        <GithubIcon className="h-3 w-3" />
-                        GitHub connected
-                      </a>
-                    ) : (
-                      <span className="text-[11px] text-muted-foreground/60 font-mono">
-                        GitHub not connected
-                      </span>
-                    )}
-                  </div>
-
-                  <Link href={`/dashboard/applications/${app.id}`}>
-                    <Button variant="ghost" size="sm" className="h-7 text-xs">
-                      Open →
-                    </Button>
-                  </Link>
-                </div>
-              </CardContent>
-            </Card>
+            <AppRow key={app.id} app={app} onToggle={() => handleToggleMonitoring(app)} onEdit={() => handleOpenEdit(app)} onDelete={() => handleOpenDelete(app)} />
           ))}
-        </div>
+        </ul>
       )}
 
       {/* ADD APPLICATION MODAL */}
