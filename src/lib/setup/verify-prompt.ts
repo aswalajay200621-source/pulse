@@ -25,6 +25,6 @@ RULES
 
 WHEN DONE
 - List every file you created or changed.
-- Tell me how to put the site live. Then I will open the address above and should see only the code.
+- Tell me how to put the site live. Pulse checks the file by itself after that.
 `;
 }

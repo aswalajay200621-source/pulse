@@ -150,14 +150,15 @@ export function DeepScanTab({
                 <Fold title="Let an AI tool do it" note="The easiest way" defaultOpen>
                   <Note>Copy these instructions into an AI coding tool such as Claude Code, Cursor or Copilot, opened in your website&apos;s project. Your code is already in them.</Note>
                   <CopyButton text={buildVerifyPrompt({ origin, token: verification.token })} label="Copy instructions" variant="default" />
-                  <Note>When it&apos;s done, put your site live. Then check it here.</Note>
+                  <Note>When it&apos;s done, put your site live, then press the button. Pulse finds the file and checks it for you.</Note>
                   <Button size="sm" variant="outline" onClick={() => handleCheckVerify("well_known")} disabled={busy}>{busy ? "Checking..." : "Check the file"}</Button>
                 </Fold>
                 <Fold title="Or add the file yourself">
                   <Note>Make a text file with only this code in it:</Note>
                   <CopyLine text={verification.token} />
-                  <Note>Upload it so it opens at this address, then put your site live:</Note>
-                  <CopyLine text={`${origin}/.well-known/pulse-verify.txt`} />
+                  <Note>Save it in your website&apos;s public folder with this folder and file name:</Note>
+                  <CopyLine text=".well-known/pulse-verify.txt" />
+                  <Note>Put your site live, then press the button. Pulse finds the file and checks it for you.</Note>
                   <Button size="sm" onClick={() => handleCheckVerify("well_known")} disabled={busy}>{busy ? "Checking..." : "Check the file"}</Button>
                 </Fold>
                 <Fold title="Or change a setting where you bought your domain">
