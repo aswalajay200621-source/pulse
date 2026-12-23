@@ -5,8 +5,9 @@ import { getHealthCheckResults, updateHealthCheckSettings, type HealthCheckResul
 import { timeAgo } from "@/components/bounties/shared";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { CheckField, Code, Field, Fold, List, Note, Panel, Row, Section, dateTime, type Tone } from "@/components/shared/panel";
+import { CheckField, Code, CopyButton, Field, Fold, List, Note, Panel, Row, Section, dateTime, type Tone } from "@/components/shared/panel";
 import { DATABASE_DOWN, explainBackendFailure, plainMessage } from "@/lib/plain-words";
+import { buildHealthPrompt } from "@/lib/setup/health-prompt";
 
 interface Props {
   applicationId: string;
@@ -40,43 +41,6 @@ function stretches(results: HealthCheckResultRecord[]) {
   return out;
 }
 
-const NEXTJS = `// src/app/api/health/route.ts
-import { NextResponse } from 'next/server';
-
-export async function GET() {
-  try {
-    await Promise.race([
-      yourDatabase.query('SELECT 1'),
-      new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 5000)),
-    ]);
-    return NextResponse.json({ status: 'ok', database: 'ok' }, { status: 200 });
-  } catch {
-    return NextResponse.json({ status: 'error', database: 'unreachable' }, { status: 503 });
-  }
-}`;
-
-const EXPRESS = `// Express
-app.get('/api/health', async (req, res) => {
-  try {
-    await Promise.race([
-      yourDatabase.query('SELECT 1'),
-      new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 5000)),
-    ]);
-    res.status(200).json({ status: 'ok', database: 'ok' });
-  } catch {
-    res.status(503).json({ status: 'error', database: 'unreachable' });
-  }
-});`;
-
-const PYTHON = `@app.get("/api/health")
-def health_check():
-    try:
-        # Run a quick query with a 5-second timeout
-        db.execute("SELECT 1", timeout=5)
-        return {"status": "ok", "database": "ok"}, 200
-    except Exception:
-        return {"status": "error", "database": "unreachable"}, 503`;
-
 export function HealthCheckTab({ applicationId, applicationUrl, initialPath, initialEnabled }: Props) {
   const [results, setResults] = React.useState<HealthCheckResultRecord[] | null>(null);
   const [path, setPath] = React.useState(initialPath || "/api/health");
@@ -99,13 +63,17 @@ export function HealthCheckTab({ applicationId, applicationUrl, initialPath, ini
   const latest = results?.[0];
   const reason = latest && reasonOf(latest);
   const runs = stretches(results ?? []);
+  // The page answered at least once (it always answers with JSON), so there is nothing left to set up
+  const pageExists = (results ?? []).some((r) => r.status === "healthy" || r.response_excerpt?.trim().startsWith("{"));
+  const typed = path.trim() || "/api/health";
+  const address = /^https?:\/\//.test(typed) ? typed : `${applicationUrl.replace(/\/$/, "")}/${typed.replace(/^\//, "")}`;
 
   return (
     <Panel>
       {!results ? (
         <Note>Loading...</Note>
       ) : !latest ? (
-        <Note>{initialEnabled ? "No checks yet. The first one runs within 10 minutes." : "Pulse can check the part of your app that people don't see, and its database. Turn it on below."}</Note>
+        <Note>{initialEnabled ? "No checks yet. The first one runs within 10 minutes." : "Your website can open while its database is down, so nobody can log in or save anything. Pulse can watch for that too. It takes two steps."}</Note>
       ) : (
         <>
           {reason?.includes("database is") && (
@@ -130,8 +98,14 @@ export function HealthCheckTab({ applicationId, applicationUrl, initialPath, ini
       )}
 
       <List>
-        <Fold title="Settings" value={enabled ? "On" : "Off"} defaultOpen={!initialEnabled}>
-          <Field label="Address of your check page" hint={`A small page on your app that answers "ok" when the database works. For example ${applicationUrl.replace(/\/$/, "")}/api/health`}>
+        {results && !pageExists && (
+          <Fold title="Add a small check page to your app" note="An AI tool can do it for you" defaultOpen>
+            <Note>Pulse visits this page to see if your database works. Copy the instructions into an AI coding tool such as Claude Code, Cursor or Copilot, opened in your app&apos;s project. Then put your app live.</Note>
+            <CopyButton text={buildHealthPrompt({ address })} label="Copy instructions" variant="default" />
+          </Fold>
+        )}
+        <Fold title={initialEnabled ? "Settings" : "Turn on the check"} value={enabled ? "On" : "Off"} defaultOpen={!initialEnabled}>
+          <Field label="Address of your check page" hint="Leave this as it is, unless your AI tool or developer gave you a different address.">
             <Input value={path} onChange={(e) => setPath(e.target.value)} placeholder="/api/health" />
           </Field>
           <CheckField checked={enabled} onChange={setEnabled}>Check my backend and database</CheckField>
@@ -145,12 +119,6 @@ export function HealthCheckTab({ applicationId, applicationUrl, initialPath, ini
             <Code title="Last answer" hint={latest.status_code ? `Status code ${latest.status_code}` : undefined} code={latest.response_excerpt} />
           </Fold>
         )}
-        <Fold title="Code for the check page" note="For your developer">
-          <Note>Replace the database line with your own. Without it, the check can&apos;t tell when your database is down.</Note>
-          <Code title="Next.js" code={NEXTJS} />
-          <Code title="Express" code={EXPRESS} />
-          <Code title="Python (FastAPI or Flask)" code={PYTHON} />
-        </Fold>
       </List>
     </Panel>
   );
