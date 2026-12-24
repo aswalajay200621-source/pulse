@@ -24,7 +24,7 @@ const good = {
   checks: [{ status: "online", response_time: 200, checked_at: ago(5) }],
   openIncidents: [],
   healthChecks: [{ status: "healthy", status_code: 200, error_message: null, checked_at: ago(5) }],
-  openErrors: 0, latestError: null, activeKeys: 1,
+  openErrors: 0, latestError: null, activeKeys: 1, lastErrorAt: ago(60),
   perf: { views: 10, lcp_p75: 1800 },
   heartbeats: [{ name: "job", status: "up", last_ping_at: ago(1), expected_interval_minutes: 5, grace_minutes: 2 }],
   flows: [{ name: "login", last_status: "ok", consecutive_failures: 0 }],
@@ -64,6 +64,13 @@ is("backend 503", "health-check", { healthChecks: [{ status: "unhealthy", status
 is("backend not set up", "health-check", app({ health_check_enabled: false }), "off");
 is("open errors", "errors", { openErrors: 3, latestError: { title: "TypeError" } }, "warn", "3 to fix");
 is("no key", "errors", { activeKeys: 0 }, "off", "Not set up");
+const quiet = { views: 0, lcp_p75: null };
+is("a key but nothing ever arrived is not 'no errors'", "errors", { lastErrorAt: null, perf: quiet }, "off", "Not connected");
+is("page loads prove the script is there", "errors", { lastErrorAt: null }, "ok", "No errors");
+is("a recent fixed error proves it too", "errors", { perf: quiet }, "ok", "No errors");
+is("nothing for over 30 days", "errors", { lastErrorAt: ago(31 * 1440), perf: quiet }, "info", "Nothing lately");
+is("couldn't tell if connected: last error", "errors", { lastErrorAt: undefined, perf: quiet }, "unknown");
+is("couldn't tell if connected: page loads", "errors", { lastErrorAt: null, perf: null }, "unknown");
 is("slow page", "performance", { perf: { views: 3, lcp_p75: 5200 } }, "warn", "Loads in 5.2 s");
 is("no page loads", "performance", { perf: { views: 0, lcp_p75: null } }, "off");
 is("missed heartbeat", "heartbeat", { heartbeats: [{ ...good.heartbeats[0], status: "down", last_ping_at: ago(60) }] }, "bad", "1 missed");

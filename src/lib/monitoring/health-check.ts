@@ -51,6 +51,11 @@ export function validateHealthCheckPath(input: string): { valid: boolean; error?
   return { valid: true };
 }
 
+/** Sites often answer any address with their normal web page. That is not a health check. */
+export function isWebPage(contentType: string | null, body: string): boolean {
+  return (contentType || "").toLowerCase().includes("text/html") || /^\s*<(?:!doctype|html)/i.test(body);
+}
+
 /**
  * Perform an SSRF-safe health check request.
  * Accepts either a full URL (e.g. https://api.example.com/api/health) or a relative path.
@@ -91,15 +96,12 @@ export async function runHealthCheck(
 
     clearTimeout(timer);
 
-    const contentType = (response.headers.get("content-type") || "").toLowerCase();
     const bodyText = await response.text().catch(() => "");
     const rawExcerpt = bodyText.slice(0, MAX_EXCERPT_BYTES);
     const responseExcerpt = scrubString(rawExcerpt);
 
     // 404 or HTML page means health check is not set up properly
-    const trimmedBody = bodyText.trim().toLowerCase();
-    const isHtml = contentType.includes("text/html") || trimmedBody.startsWith("<!doctype") || trimmedBody.startsWith("<html");
-    if (response.status === 404 || isHtml) {
+    if (response.status === 404 || isWebPage(response.headers.get("content-type"), bodyText)) {
       return {
         status: "unhealthy",
         statusCode: response.status,

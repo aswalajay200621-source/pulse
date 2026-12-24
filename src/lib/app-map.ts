@@ -42,6 +42,8 @@ export interface AppMapInput {
   openErrors: number | null;
   latestError: { title: string } | null;
   activeKeys: number | null;
+  /** When the app itself last sent an error, fixed ones included. null = never, undefined = couldn't load */
+  lastErrorAt: string | null | undefined;
   perf: { views: number; lcp_p75: number | null } | null;
   heartbeats: { name: string; status: string; last_ping_at: string | null; expected_interval_minutes: number; grace_minutes: number }[] | null;
   flows: { name: string; last_status: string | null; consecutive_failures: number }[] | null;
@@ -60,6 +62,7 @@ export interface AppMapInput {
 }
 
 const STALE_MS = 60 * 60_000;
+const HEARD_FROM_MS = 30 * 86_400_000;
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const ms = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1)} s` : `${Math.round(n)} ms`);
 
@@ -95,11 +98,17 @@ function healthCheck(i: AppMapInput): Summary {
   return s("bad", "Not working", explainBackendFailure(last.status_code, last.response_excerpt) || plain(last.error_message) || "No answer");
 }
 
-function errors(i: AppMapInput): Summary {
+function errors(i: AppMapInput, now: number): Summary {
   if (i.openErrors == null || i.activeKeys == null) return FAILED;
   if (i.openErrors > 0) return s("warn", `${i.openErrors} to fix`, i.latestError?.title || "Errors your users hit");
   if (i.activeKeys === 0) return s("off", "Not set up", "Shows errors your users run into");
-  return s("ok", "No errors", "Watching for new ones");
+  // A key alone proves nothing: only something that arrived shows Pulse is on the site
+  const heardFrom = i.lastErrorAt && now - new Date(i.lastErrorAt).getTime() < HEARD_FROM_MS;
+  if (heardFrom || (i.perf && i.perf.views > 0)) return s("ok", "No errors", "Watching for new ones");
+  if (i.lastErrorAt === undefined || !i.perf) return FAILED;
+  return i.lastErrorAt
+    ? s("info", "Nothing lately", "Pulse hasn't heard from your app in 30 days")
+    : s("off", "Not connected", "Pulse hasn't heard from your app yet");
 }
 
 function performance(i: AppMapInput): Summary {
@@ -221,7 +230,7 @@ export function buildBranches(i: AppMapInput): MapBranch[] {
   return [
     b("monitoring", "Monitoring", "left", monitoring(i, now)),
     b("health-check", "Backend & database", "left", healthCheck(i)),
-    b("errors", "Errors", "left", errors(i)),
+    b("errors", "Errors", "left", errors(i, now)),
     b("performance", "Performance", "left", performance(i)),
     b("heartbeat", "Scheduled jobs", "left", heartbeats(i, now)),
     b("login-check", "Login check", "left", loginCheck(i)),

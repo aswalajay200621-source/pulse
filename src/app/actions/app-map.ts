@@ -60,7 +60,7 @@ export async function getAppMap(applicationId: string): Promise<{ data?: AppMapD
   const count = (table: string) => supabase.from(table).select("id", { count: "exact", head: true }).eq("application_id", app.id);
 
   const [
-    checks, incidents, health, openErrors, latestError, keys, perf, beats, flows, windows,
+    checks, incidents, health, openErrors, latestError, lastError, keys, perf, beats, flows, windows,
     alerts, unread, findings, scans, deepScans, expiries, repo, repos, page, protection, score,
   ] = await Promise.all([
     mine("monitoring_checks", "id, application_id, status, status_code, response_time, error_message, is_slow, checked_at")
@@ -69,6 +69,8 @@ export async function getAppMap(applicationId: string): Promise<{ data?: AppMapD
     mine("health_check_results", "status, status_code, error_message, response_excerpt, checked_at").order("checked_at", { ascending: false }).limit(1),
     count("error_groups").eq("status", "open"),
     mine("error_groups", "title").eq("status", "open").order("last_seen", { ascending: false }).limit(1),
+    // Test errors sent from Pulse's own page don't show that the app is connected
+    mine("error_groups", "last_seen").not("title", "like", "PulseTestError:%").order("last_seen", { ascending: false }).limit(1),
     count("ingest_keys").eq("kind", "ingest").is("revoked_at", null),
     supabase.rpc("perf_app_overview", { p_app_id: app.id, p_since: weekAgo }),
     mine("heartbeat_monitors", "name, status, last_ping_at, expected_interval_minutes, grace_minutes"),
@@ -114,6 +116,7 @@ export async function getAppMap(applicationId: string): Promise<{ data?: AppMapD
     openErrors: total(openErrors),
     latestError: rows(latestError)?.[0] ?? null,
     activeKeys: total(keys),
+    lastErrorAt: lastError.error ? undefined : (rows(lastError)?.[0]?.last_seen ?? null),
     perf: perf.error ? null : { views: Number(overview?.views ?? 0), lcp_p75: overview?.lcp_p75 == null ? null : Number(overview.lcp_p75) },
     heartbeats: rows(beats),
     flows: rows(flows),

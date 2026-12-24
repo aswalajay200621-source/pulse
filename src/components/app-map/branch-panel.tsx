@@ -201,7 +201,7 @@ function PanelBody({ id, data, onChanged }: { id: PanelId; data: AppMapData; onC
     case "score": return <HealthScoreCard applicationId={app.id} />;
     case "monitoring": return <MonitoringPanel data={data} />;
     case "health-check": return <HealthCheckTab applicationId={app.id} applicationUrl={app.url} initialPath={app.health_check_path} initialEnabled={app.health_check_enabled} />;
-    case "errors": return <ErrorReportingTab applicationId={app.id} applicationUrl={app.url} />;
+    case "errors": return <ErrorReportingTab applicationId={app.id} applicationUrl={app.url} connected={data.branches.some((b) => b.id === "errors" && b.state !== "off")} />;
     case "performance": return <PerformanceTab applicationId={app.id} />;
     case "heartbeat": return <HeartbeatTab applicationId={app.id} />;
     case "login-check": return <FlowCheckSection applicationId={app.id} domainVerified={data.domainVerified} onChanged={onChanged} />;

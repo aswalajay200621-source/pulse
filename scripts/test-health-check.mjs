@@ -4,6 +4,11 @@
  */
 
 import assert from "node:assert/strict";
+import path from "node:path";
+import jitiPkg from "jiti";
+
+const load = jitiPkg(import.meta.filename, { alias: { "@": path.resolve(import.meta.dirname, "../src") } });
+const { isWebPage } = load("../src/lib/monitoring/health-check.ts");
 
 // Inlined pure logic from src/lib/monitoring/health-check.ts
 function validateHealthCheckPath(path) {
@@ -130,6 +135,18 @@ test("testsPresent: true when test script present", () => {
   const pkg = { scripts: { test: "jest" } };
   const hasTest = pkg.scripts?.test && pkg.scripts.test !== 'echo "Error: no test specified" && exit 1';
   assert.equal(!!hasTest, true);
+});
+
+test("a normal web page is not a health check", () => {
+  assert.equal(isWebPage("text/html; charset=utf-8", "<div>Home</div>"), true);
+  assert.equal(isWebPage(null, "\n<!DOCTYPE html><html></html>"), true);
+  assert.equal(isWebPage("text/plain", "<html lang='en'>"), true);
+});
+
+test("a real health answer is not mistaken for a web page", () => {
+  assert.equal(isWebPage("application/json", '{"status":"ok"}'), false);
+  assert.equal(isWebPage("text/plain", "ok"), false);
+  assert.equal(isWebPage(null, ""), false);
 });
 
 console.log(`\n${"=".repeat(50)}`);

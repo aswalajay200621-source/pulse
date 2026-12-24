@@ -5,6 +5,7 @@ import { headers } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { safeFetch } from "@/lib/security/url-validator";
+import { isWebPage } from "@/lib/monitoring/health-check";
 import { createIngestKey } from "@/app/actions/errors";
 import type { Framework } from "@/lib/setup/templates";
 
@@ -74,7 +75,7 @@ export async function canShowApp(applicationId: string): Promise<boolean> {
   }
 }
 
-async function fetchText(url: string): Promise<{ status: number; text: string; poweredBy: string; server: string; cookies: string } | null> {
+async function fetchText(url: string): Promise<{ status: number; text: string; contentType: string | null; poweredBy: string; server: string; cookies: string } | null> {
   try {
     const res = await safeFetch(url, {
       headers: { "User-Agent": "PulseSetupCheck/1.0", Accept: "text/html,*/*" },
@@ -85,6 +86,7 @@ async function fetchText(url: string): Promise<{ status: number; text: string; p
     return {
       status: res.status,
       text,
+      contentType: res.headers.get("content-type"),
       poweredBy: (res.headers.get("x-powered-by") || "").toLowerCase(),
       server: (res.headers.get("server") || "").toLowerCase(),
       cookies: (res.headers.get("set-cookie") || "").toLowerCase(),
@@ -158,7 +160,7 @@ export async function detectFramework(applicationId: string): Promise<Result<Det
  * Checks the live setup:
  *  1. the script tag is on the home page
  *  2. a browser event has arrived (Pulse shows the site with ?pulse_verify=1)
- *  3. /api/health answers
+ *  3. /api/health answers, and not just with the site's normal web page
  *  4. a server event arrives (the health route reports one on ?pulse_verify=1)
  */
 export async function verifySetup(applicationId: string): Promise<Result<VerifyCheck[]>> {
@@ -193,7 +195,7 @@ export async function verifySetup(applicationId: string): Promise<Result<VerifyC
       : browserCount > 0
         ? "Loaded (added after page load, so not in the HTML)."
         : home
-          ? "Not found yet. Add step 1, redeploy, then press \"Test my site\"."
+          ? "Not found yet. Do step 2 above, put your app live, then press \"Test my site\"."
           : "Could not load " + appOrigin + ".",
   });
 
@@ -209,15 +211,18 @@ export async function verifySetup(applicationId: string): Promise<Result<VerifyC
   // 3. Health route (also asks it to send a server test event)
   const nodeBefore = await countEvents(SERVER_FAMILIES);
   const health = await fetchText(appOrigin + "/api/health?pulse_verify=1");
-  const healthOk = !!health && health.status >= 200 && health.status < 300;
+  const healthIsPage = !!health && isWebPage(health.contentType, health.text);
+  const healthOk = !!health && health.status >= 200 && health.status < 300 && !healthIsPage;
   checks.push({
     id: "health",
     label: "Health check (/api/health)",
     ok: healthOk,
     detail: healthOk
-      ? "Answered " + health!.status + "."
+      ? "Your health check answers."
+      : healthIsPage && health!.status < 300
+        ? "Not there yet. This address shows your normal web page instead. Do step 2 above and put your app live."
       : health
-        ? "Answered " + health.status + ". Add the health check step and redeploy."
+        ? "Answered " + health.status + ". Do step 2 above and put your app live."
         : "No answer from " + appOrigin + "/api/health.",
   });
 

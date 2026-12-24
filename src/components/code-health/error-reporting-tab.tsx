@@ -27,13 +27,15 @@ import { SetupAssistant } from "@/components/code-health/setup-assistant";
 interface Props {
   applicationId: string;
   applicationUrl: string;
+  /** Something has arrived from the app, so Pulse really is watching it */
+  connected: boolean;
 }
 
 /** A git commit is shown short; other version names stay as they are. */
 const version = (release: string) => (/^[0-9a-f]{40}$/i.test(release) ? release.slice(0, 7) : release);
 const times = (n: number) => (n === 1 ? "once" : `${n} times`);
 
-export function ErrorReportingTab({ applicationId, applicationUrl }: Props) {
+export function ErrorReportingTab({ applicationId, applicationUrl, connected }: Props) {
   const [groups, setGroups] = React.useState<ErrorGroupRecord[]>([]);
   const [keys, setKeys] = React.useState<IngestKeyRecord[]>([]);
   const [loading, setLoading] = React.useState(true);
@@ -306,8 +308,11 @@ next build && node scripts/pulse-sourcemaps.mjs \\
             {openGroups.length ? (
               <List>{openGroups.map(errorRow)}</List>
             ) : (
-              <Section title="No errors to fix" hint={keys.length ? "If something breaks for a visitor, it shows up here." : "To see errors here, add the small Pulse script to your app first."}>
-                {!keys.length && <Button size="sm" onClick={() => setActiveSection("setup")}>Set it up</Button>}
+              <Section
+                title={connected ? "No errors to fix" : "Not connected yet"}
+                hint={connected ? "If something breaks for a visitor, it shows up here." : "Pulse can't see your app's errors yet. Add Pulse to your app first."}
+              >
+                {!connected && <Button size="sm" onClick={() => setActiveSection("setup")}>Set it up</Button>}
               </Section>
             )}
             {doneGroups.length > 0 && (
