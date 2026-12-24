@@ -7,7 +7,7 @@ import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { safeFetch } from "@/lib/security/url-validator";
 import { isWebPage } from "@/lib/monitoring/health-check";
 import { createIngestKey } from "@/app/actions/errors";
-import type { Framework } from "@/lib/setup/templates";
+import { isBrowserOnly, type Framework } from "@/lib/setup/templates";
 
 export interface SetupInfo {
   key: string;
@@ -23,7 +23,8 @@ export interface DetectResult {
 export interface VerifyCheck {
   id: "script" | "browser" | "health" | "server";
   label: string;
-  ok: boolean;
+  /** null = this kind of site doesn't need it */
+  ok: boolean | null;
   detail: string;
 }
 
@@ -163,7 +164,7 @@ export async function detectFramework(applicationId: string): Promise<Result<Det
  *  3. /api/health answers, and not just with the site's normal web page
  *  4. a server event arrives (the health route reports one on ?pulse_verify=1)
  */
-export async function verifySetup(applicationId: string): Promise<Result<VerifyCheck[]>> {
+export async function verifySetup(applicationId: string, framework: Framework): Promise<Result<VerifyCheck[]>> {
   if (!isSupabaseConfigured()) return { success: false, error: "Supabase not configured." };
   const owned = await getOwnedApp(applicationId);
   if (!owned) return { success: false, error: "Application not found." };
@@ -179,6 +180,8 @@ export async function verifySetup(applicationId: string): Promise<Result<VerifyC
   };
 
   const checks: VerifyCheck[] = [];
+  const browserOnly = isBrowserOnly(framework);
+  const NOT_NEEDED = "Not needed for this kind of site.";
 
   // 1 + 2. Script tag and browser events. Some setups (e.g. next/script in pages/_app)
   // add the tag after load, so it is not in the HTML: arriving browser events prove it too.
@@ -216,9 +219,11 @@ export async function verifySetup(applicationId: string): Promise<Result<VerifyC
   checks.push({
     id: "health",
     label: "Health check (/api/health)",
-    ok: healthOk,
+    ok: healthOk || (browserOnly ? null : false),
     detail: healthOk
       ? "Your health check answers."
+      : browserOnly
+        ? NOT_NEEDED
       : healthIsPage && health!.status < 300
         ? "Not there yet. This address shows your normal web page instead. Do step 2 above and put your app live."
       : health
@@ -237,12 +242,14 @@ export async function verifySetup(applicationId: string): Promise<Result<VerifyC
   checks.push({
     id: "server",
     label: "Server errors reaching Pulse",
-    ok: nodeCount > 0,
+    ok: nodeCount > 0 || (browserOnly ? null : false),
     detail: nodeCount > 0
       ? "Received from your server."
+      : browserOnly
+        ? NOT_NEEDED
       : healthOk
         ? "No test arrived. Check the server reporting file and the health route steps."
-        : "Needs the health check step first (browser-only sites can ignore this).",
+        : "Needs the health check first.",
   });
 
   return { success: true, data: checks };

@@ -41,7 +41,7 @@ export function SetupAssistant({ applicationId }: Props) {
   const runVerify = async () => {
     setVerifying(true);
     setVerifyError(null);
-    const res = await verifySetup(applicationId);
+    const res = await verifySetup(applicationId, framework);
     if (res.success) setChecks(res.data);
     else setVerifyError(res.error);
     setVerifying(false);
@@ -64,7 +64,7 @@ export function SetupAssistant({ applicationId }: Props) {
         title="1. What is your app built with?"
         hint={detected?.installed ? "The Pulse script is already on your site." : found ? `It looks like ${found}.` : "Not sure? Ask whoever built it."}
       >
-        <select aria-label="What your app is built with" value={framework} onChange={(e) => setFramework(e.target.value as Framework)} className={SELECT}>
+        <select aria-label="What your app is built with" value={framework} onChange={(e) => { setFramework(e.target.value as Framework); setChecks(null); }} className={SELECT}>
           {FRAMEWORKS.map((f) => (
             <option key={f.id} value={f.id}>{f.label}</option>
           ))}
@@ -103,7 +103,7 @@ export function SetupAssistant({ applicationId }: Props) {
         {checks && (
           <List>
             {checks.map((c) => (
-              <Row key={c.id} tone={c.ok ? "ok" : "bad"} title={c.label} note={c.detail} />
+              <Row key={c.id} tone={c.ok == null ? "off" : c.ok ? "ok" : "bad"} title={c.label} note={c.detail} />
             ))}
           </List>
         )}

@@ -137,6 +137,14 @@ test("testsPresent: true when test script present", () => {
   assert.equal(!!hasTest, true);
 });
 
+const { FRAMEWORKS, buildSetupSteps, isBrowserOnly } = load("../src/lib/setup/templates.ts");
+test("only setups without a health check step are browser-only", () => {
+  for (const { id } of FRAMEWORKS) {
+    const hasHealthStep = buildSetupSteps(id, { key: "k", pulseOrigin: "https://p.test" }).some((s) => /health check/i.test(s.title));
+    assert.equal(isBrowserOnly(id), !hasHealthStep, id);
+  }
+});
+
 test("a normal web page is not a health check", () => {
   assert.equal(isWebPage("text/html; charset=utf-8", "<div>Home</div>"), true);
   assert.equal(isWebPage(null, "\n<!DOCTYPE html><html></html>"), true);

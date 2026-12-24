@@ -22,6 +22,11 @@ export function isFramework(v: unknown): v is Framework {
   return typeof v === "string" && FRAMEWORKS.some((f) => f.id === v);
 }
 
+/** These setups only add the browser script, so there is no health check or server error to wait for. */
+export function isBrowserOnly(framework: Framework): boolean {
+  return framework === "react" || framework === "html";
+}
+
 export interface SetupStep {
   title: string;
   /** Where the code goes, in plain words */
