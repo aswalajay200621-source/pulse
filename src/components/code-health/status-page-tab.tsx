@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { Button } from "@/components/ui/button";
+import { SiteViewer } from "@/components/shared/site-viewer";
 import { Input } from "@/components/ui/input";
 import {
   getStatusPageSettings,
@@ -57,6 +58,8 @@ export function StatusPageTab({ applicationId, applicationName }: Props) {
     setSaving(false);
   };
 
+  const [viewing, setViewing] = React.useState(false);
+
   const handleRotate = async () => {
     if (!confirm("Make a new link? The old link and badge will stop working.")) return;
     setRotating(true);
@@ -84,8 +87,9 @@ export function StatusPageTab({ applicationId, applicationName }: Props) {
       {isPublic && (
         <Section title="Your page" hint="Share this link so people can see if your app is working.">
           <CopyLine text={statusUrl}>
-            <Button size="sm" onClick={() => window.open(statusUrl, "_blank", "noopener,noreferrer")}>Open</Button>
+            <Button size="sm" onClick={() => setViewing(true)}>See it</Button>
           </CopyLine>
+          {viewing && <SiteViewer title="Your status page" url={statusUrl} onClose={() => setViewing(false)} />}
         </Section>
       )}
 

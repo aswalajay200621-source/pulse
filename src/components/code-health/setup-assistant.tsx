@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { Button } from "@/components/ui/button";
+import { SiteViewer } from "@/components/shared/site-viewer";
 import { Code, CopyButton, Fold, List, Note, Row, SELECT, Section } from "@/components/shared/panel";
 import { getSetupInfo, detectFramework, verifySetup, type SetupInfo, type VerifyCheck } from "@/app/actions/setup";
 import { FRAMEWORKS, buildSetupPrompt, buildSetupSteps, type Framework } from "@/lib/setup/templates";
@@ -17,6 +18,7 @@ export function SetupAssistant({ applicationId }: Props) {
   const [detected, setDetected] = React.useState<{ framework: Framework | null; installed: boolean } | null>(null);
   const [verifying, setVerifying] = React.useState(false);
   const [checks, setChecks] = React.useState<VerifyCheck[] | null>(null);
+  const [viewing, setViewing] = React.useState(false);
   const [verifyError, setVerifyError] = React.useState<string | null>(null);
 
   React.useEffect(() => {
@@ -81,11 +83,22 @@ export function SetupAssistant({ applicationId }: Props) {
         </List>
       </Section>
 
-      <Section title="3. Check that it works" hint="Put your app live first. Then open your site once, and check. Tests never send you an alert.">
+      <Section title="3. Check that it works" hint="Put your app live first. Pulse then shows your site for a moment. Close it, and Pulse checks everything. Tests never send you an alert.">
         <div className="flex flex-wrap gap-2">
-          <Button size="sm" variant="outline" onClick={() => window.open(verifyUrl, "_blank", "noopener,noreferrer")}>Open my site</Button>
-          <Button size="sm" onClick={runVerify} disabled={verifying}>{verifying ? "Checking..." : "Check now"}</Button>
+          <Button size="sm" onClick={() => setViewing(true)} disabled={verifying}>{verifying ? "Checking..." : "Test my site"}</Button>
+          {checks && <Button size="sm" variant="outline" onClick={runVerify} disabled={verifying}>Check again</Button>}
         </div>
+        {viewing && (
+          <SiteViewer
+            title="Your site"
+            url={verifyUrl}
+            applicationId={applicationId}
+            onClose={() => {
+              setViewing(false);
+              runVerify();
+            }}
+          />
+        )}
         {verifyError && <Note tone="bad">{verifyError}</Note>}
         {checks && (
           <List>

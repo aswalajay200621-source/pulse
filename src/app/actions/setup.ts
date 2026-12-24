@@ -1,5 +1,6 @@
 "use server";
 
+import { allowsFraming } from "@/lib/security/framing";
 import { headers } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
@@ -57,6 +58,20 @@ async function getPulseOrigin(): Promise<string> {
   const local = /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host);
   const proto = h.get("x-forwarded-proto") || (local ? "http" : "https");
   return proto + "://" + host;
+}
+
+/** Whether the owner's site can be shown in a window inside Pulse. */
+export async function canShowApp(applicationId: string): Promise<boolean> {
+  if (!isSupabaseConfigured()) return false;
+  const owned = await getOwnedApp(applicationId);
+  if (!owned || !owned.app.url.startsWith("https://")) return false;
+  try {
+    const res = await safeFetch(owned.app.url, { headers: { Accept: "text/html,*/*" }, signal: AbortSignal.timeout(8000), cache: "no-store" });
+    await res.body?.cancel();
+    return allowsFraming(res.headers, await getPulseOrigin());
+  } catch {
+    return false;
+  }
 }
 
 async function fetchText(url: string): Promise<{ status: number; text: string; poweredBy: string; server: string; cookies: string } | null> {
@@ -142,7 +157,7 @@ export async function detectFramework(applicationId: string): Promise<Result<Det
 /**
  * Checks the live setup:
  *  1. the script tag is on the home page
- *  2. a browser event has arrived (user opens the site with ?pulse_verify=1)
+ *  2. a browser event has arrived (Pulse shows the site with ?pulse_verify=1)
  *  3. /api/health answers
  *  4. a server event arrives (the health route reports one on ?pulse_verify=1)
  */
@@ -178,7 +193,7 @@ export async function verifySetup(applicationId: string): Promise<Result<VerifyC
       : browserCount > 0
         ? "Loaded (added after page load, so not in the HTML)."
         : home
-          ? "Not found yet. Add step 1, redeploy, then click \"Open my site\"."
+          ? "Not found yet. Add step 1, redeploy, then press \"Test my site\"."
           : "Could not load " + appOrigin + ".",
   });
 
@@ -188,7 +203,7 @@ export async function verifySetup(applicationId: string): Promise<Result<VerifyC
     ok: browserCount > 0,
     detail: browserCount > 0
       ? "Received from your site."
-      : "Nothing yet. Click \"Open my site\" to send a test, then verify again.",
+      : "Nothing yet. Press \"Test my site\" to send a test.",
   });
 
   // 3. Health route (also asks it to send a server test event)

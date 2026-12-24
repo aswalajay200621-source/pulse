@@ -208,7 +208,6 @@ export function DeepScanTab({
                     <Point title={x.title}>{x.technicalDetails}</Point>
                     <Point title="Fix">{x.developerFix}</Point>
                     {x.affectedTarget && <Point title="Where">{x.affectedTarget}</Point>}
-                    {x.documentationUrl && <a href={x.documentationUrl} target="_blank" rel="noopener noreferrer" className="text-[13px] text-foreground underline underline-offset-4">Read more</a>}
                   </Fold>
                 </Fold>
               );

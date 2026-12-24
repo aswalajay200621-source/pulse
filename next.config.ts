@@ -22,6 +22,8 @@ function csp(frameAncestors: string): string {
     "font-src 'self' https://fonts.gstatic.com data:",
     "img-src 'self' data: blob: https:",
     `connect-src 'self' ${supabaseOrigins().join(" ")}${isDev ? " ws:" : ""}`,
+    // Pulse shows people's own sites in a window (site-viewer.tsx)
+    "frame-src 'self' https:",
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",

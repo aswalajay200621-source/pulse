@@ -12,6 +12,7 @@ import { ApplicationRecord } from "@/lib/supabase/types";
 import { EmptyState } from "@/components/shared/empty-state";
 import { SupabaseNotice } from "@/components/shared/supabase-notice";
 import { Button } from "@/components/ui/button";
+import { SiteViewer } from "@/components/shared/site-viewer";
 import { Input } from "@/components/ui/input";
 import {
   Dialog,
@@ -25,7 +26,7 @@ import { BulkImportDialog } from "@/components/dashboard/bulk-import-dialog";
 import {
   Plus,
   Search,
-  ExternalLink,
+  Eye,
   Server,
   AlertCircle,
   CheckCircle2,
@@ -66,6 +67,7 @@ function IconButton({ label, danger, onClick, children }: { label: string; dange
 
 function AppRow({ app, onToggle, onEdit, onDelete }: { app: ApplicationRecord; onToggle: () => void; onEdit: () => void; onDelete: () => void }) {
   const on = app.monitoring_enabled;
+  const [viewing, setViewing] = React.useState(false);
   const link = "relative z-10 rounded-sm transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
   return (
     // The name's link covers the whole row; the other links and buttons sit above it.
@@ -82,14 +84,14 @@ function AppRow({ app, onToggle, onEdit, onDelete }: { app: ApplicationRecord; o
         </div>
         {app.description && <p className="mt-1 line-clamp-1 text-[13px] text-muted-foreground">{app.description}</p>}
         <div className="mt-1.5 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-[13px] text-muted-foreground">
-          <a href={app.url} target="_blank" rel="noopener noreferrer" className={cn("inline-flex min-w-0 max-w-full items-center gap-1.5", link)}>
+          <button type="button" title="See your site" onClick={() => setViewing(true)} className={cn("inline-flex min-w-0 max-w-full items-center gap-1.5", link)}>
             <span className="truncate">{app.url.replace(/^https?:\/\//, "").replace(/\/$/, "")}</span>
-            <ExternalLink aria-hidden className="h-3 w-3 shrink-0" />
-          </a>
+            <Eye aria-hidden className="h-3.5 w-3.5 shrink-0" />
+          </button>
           {app.github_repository_url && (
-            <a href={app.github_repository_url} target="_blank" rel="noopener noreferrer" className={cn("inline-flex items-center gap-1.5", link)}>
+            <Link href={`/dashboard/applications/${app.id}?tab=code`} className={cn("inline-flex items-center gap-1.5", link)}>
               <GithubIcon className="h-3.5 w-3.5" /> GitHub linked
-            </a>
+            </Link>
           )}
         </div>
       </div>
@@ -103,6 +105,7 @@ function AppRow({ app, onToggle, onEdit, onDelete }: { app: ApplicationRecord; o
           Open <ArrowRight className="h-4 w-4" />
         </span>
       </div>
+      {viewing && <SiteViewer title={app.name} url={app.url} applicationId={app.id} onClose={() => setViewing(false)} />}
     </li>
   );
 }

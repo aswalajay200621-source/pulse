@@ -25,7 +25,10 @@ const VALUE: Record<BranchState, string> = {
   info: "text-muted-foreground",
   unknown: "text-muted-foreground",
 };
-export const STATE_TEXT: Record<BranchState, string> = { ...VALUE, ok: "text-foreground", info: "text-foreground" };
+/** On the map, half broken is red too, with a bright orange dot. Fully broken is all red, and cut off. */
+const BRANCH_DOT: Record<BranchState, string> = { ...DOT, warn: "bg-orange-500 dark:bg-orange-400" };
+const BRANCH_VALUE: Record<BranchState, string> = { ...VALUE, warn: VALUE.bad };
+export const STATE_TEXT: Record<BranchState, string> = { ...BRANCH_VALUE, ok: "text-foreground", info: "text-foreground" };
 const TONE: Record<MapActivity["tone"], string> = { bad: DOT.bad, warn: DOT.warn, ok: DOT.ok, info: DOT.info };
 
 // Worst first on each side, so what needs attention is always at the top
@@ -49,7 +52,7 @@ type Life = "alive" | "weak" | "cut" | "rest";
 const LIFE: Record<BranchState, Life> = { ok: "alive", warn: "weak", bad: "cut", off: "rest", info: "rest", unknown: "rest" };
 const LIFE_COLOR: Record<Life, string> = {
   alive: "text-emerald-500 dark:text-emerald-400",
-  weak: "text-amber-500 dark:text-amber-400",
+  weak: "text-orange-500 dark:text-orange-400",
   cut: "text-rose-500 dark:text-rose-400",
   rest: "text-muted-foreground",
 };
@@ -82,7 +85,7 @@ function Lines({ branches, side, active }: { branches: MapBranch[]; side: "left"
                 <path {...path} strokeWidth={1} strokeDasharray="0 54 2 3 2 3 2 3 2 3 2 3 2 3 2 3 2 3 2 200" className={on ? "text-primary" : "text-muted-foreground/40"} />
               </>
             ) : (
-              <path {...path} strokeWidth={on ? 2 : life === "alive" ? 1.5 : 1} className={cn("transition-colors duration-150", on ? "text-primary" : life === "rest" ? "text-muted-foreground/30" : "opacity-40")} />
+              <path {...path} strokeWidth={on ? 2 : life === "rest" ? 1 : 1.5} className={cn("transition-colors duration-150", on ? "text-primary" : life === "rest" ? "text-muted-foreground/30" : life === "weak" ? cn(LIFE_COLOR.cut, "opacity-60") : "opacity-40")} />
             )}
             {life !== "rest" && (
               <>
@@ -119,12 +122,12 @@ function Branch({ branch, index, count, lit, onHover, onOpen }: {
         onBlur={() => onHover(null)}
         className={cn("app-map-label flex h-8 min-w-0 max-w-full items-center rounded-md text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", lit && "bg-accent")}
       >
-        <span aria-hidden data-life={LIFE[branch.state]} style={rhythm(LIFE[branch.state], index, branch.side)} className={cn("app-map-dot h-2.5 w-2.5 shrink-0 rounded-full transition-shadow", lit ? "bg-primary ring-4 ring-primary/25" : DOT[branch.state])} />
+        <span aria-hidden data-life={LIFE[branch.state]} style={rhythm(LIFE[branch.state], index, branch.side)} className={cn("app-map-dot h-2.5 w-2.5 shrink-0 rounded-full transition-shadow", lit ? "bg-primary ring-4 ring-primary/25" : BRANCH_DOT[branch.state])} />
         <span className={cn("truncate", quiet ? "text-muted-foreground" : "font-semibold text-foreground")}>{branch.label}</span>
         {quiet ? (
           <span className="shrink-0 whitespace-pre text-muted-foreground"> · {branch.value}</span>
         ) : (
-          <span className={cn("ml-2 shrink-0 font-mono text-xs", VALUE[branch.state])}>{branch.value}</span>
+          <span className={cn("ml-2 shrink-0 font-mono text-xs", BRANCH_VALUE[branch.state])}>{branch.value}</span>
         )}
       </button>
     </li>

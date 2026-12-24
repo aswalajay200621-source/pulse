@@ -10,6 +10,7 @@ import { probeApplicationNow } from "@/app/actions/monitoring";
 import { AppMap, AppMapSkeleton, MapFilterToggle, type MapFilter, type PanelId } from "@/components/app-map/app-map";
 import { BranchPanel } from "@/components/app-map/branch-panel";
 import { Button } from "@/components/ui/button";
+import { SiteViewer } from "@/components/shared/site-viewer";
 
 export default function ApplicationDetailsPage() {
   const appId = (useParams()?.id as string) || "";
@@ -21,6 +22,7 @@ export default function ApplicationDetailsPage() {
   const [error, setError] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState<"probe" | "toggle" | "delete" | null>(null);
   const [filter, setFilter] = React.useState<MapFilter>("all");
+  const [viewing, setViewing] = React.useState(false);
   const [message, setMessage] = React.useState<string | null>(null);
 
   const load = React.useCallback(async () => {
@@ -87,9 +89,9 @@ export default function ApplicationDetailsPage() {
           {data && (
             <div className="min-w-0">
               <h1 className="truncate text-lg font-medium leading-tight text-foreground">{data.app.name}</h1>
-              <a href={data.app.url} target="_blank" rel="noopener noreferrer" className="block truncate font-mono text-xs text-muted-foreground hover:text-foreground">
+              <button type="button" title="See your site" onClick={() => setViewing(true)} className="block max-w-full truncate rounded-sm font-mono text-xs text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                 {data.app.url.replace(/^https?:\/\//, "").replace(/\/$/, "")}
-              </a>
+              </button>
             </div>
           )}
         </div>
@@ -120,6 +122,8 @@ export default function ApplicationDetailsPage() {
       ) : (
         <AppMapSkeleton />
       )}
+
+      {data && viewing && <SiteViewer title={data.app.name} url={data.app.url} applicationId={appId} onClose={() => setViewing(false)} />}
 
       {data && panel && (
         <BranchPanel

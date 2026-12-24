@@ -1,4 +1,5 @@
 import { validateApplicationUrl, isPrivateOrBlockedIp } from "../src/lib/security/url-validator.ts";
+import { allowsFraming } from "../src/lib/security/framing.ts";
 
 async function runTests() {
   console.log("=== RUNNING SSRF & URL SECURITY VALIDATION TESTS ===\n");
@@ -29,6 +30,24 @@ async function runTests() {
       passed++;
     } else {
       console.error(`[FAIL] ${tc.reason} -> Expected valid=${tc.expectedValid}, got valid=${result.valid}. Error: ${result.error}`);
+      failed++;
+    }
+  }
+
+  const P = "https://pulse.test";
+  const frames = [
+    [{}, true, "no rules"],
+    [{ "x-frame-options": "DENY" }, false, "X-Frame-Options"],
+    [{ "content-security-policy": "default-src 'self'; frame-ancestors 'none'" }, false, "frame-ancestors none"],
+    [{ "content-security-policy": "frame-ancestors 'self' https://other.test" }, false, "someone else only"],
+    [{ "content-security-policy": "frame-ancestors https://pulse.test" }, true, "Pulse is allowed"],
+    [{ "content-security-policy": "frame-ancestors *", "x-frame-options": "DENY" }, true, "frame-ancestors wins"],
+    [{ "content-security-policy": "default-src 'self'" }, true, "CSP without frame-ancestors"],
+  ];
+  for (const [h, expected, name] of frames) {
+    if (allowsFraming(new Headers(h), P) === expected) passed++;
+    else {
+      console.error(`[FAIL] showing a site inside Pulse: ${name}`);
       failed++;
     }
   }

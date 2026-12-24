@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import type { ExplainedFinding } from "@/lib/explanations/engine";
-import { ChevronDown, ChevronRight, ExternalLink, Info } from "lucide-react";
+import { ChevronDown, ChevronRight, Info } from "lucide-react";
 
 interface FindingExplanationCardProps {
   explained: ExplainedFinding;
@@ -74,18 +74,6 @@ export function FindingExplanationCard({ explained }: FindingExplanationCardProp
             <div>
               <span className="text-foreground">Check:</span> {explained.ruleId} ({explained.detectionSource})
             </div>
-            {explained.documentationUrl && (
-              <div>
-                <a
-                  href={explained.documentationUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 text-primary hover:underline"
-                >
-                  Read more <ExternalLink className="h-3 w-3" />
-                </a>
-              </div>
-            )}
           </div>
         )}
       </div>
