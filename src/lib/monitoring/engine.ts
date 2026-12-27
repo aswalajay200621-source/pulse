@@ -5,6 +5,8 @@ import { sendEmail, buildAlertEmail } from "@/lib/email";
 import { escapeHtml } from "@/lib/alerts/notify-owner";
 import { blamesDatabase, DATABASE_DOWN, describeStatusCode } from "@/lib/plain-words";
 import { createAlert, emailEnabled } from "@/lib/alerts/create";
+import { outageAftermath } from "@/lib/alerts/outage";
+import { noticeUpdate, recentUpdateHint } from "@/lib/updates/track";
 
 export const SLOW_RESPONSE_THRESHOLD_MS = 1500;
 export const DEFAULT_TIMEOUT_MS = 10000;
@@ -19,6 +21,38 @@ export interface SafeCheckResult {
   isSlow: boolean;
   errorMessage: string | null;
   responseSnippet?: string | null;
+  /** The page itself, when it is a web page: Pulse compares it with last time to notice updates. Never saved. */
+  page?: { html: string; url: string } | null;
+}
+
+const MAX_PAGE_CHARS = 500_000;
+const PAGE_READ_MS = 3000;
+
+/** Reads a web page that already answered. Slow or odd pages give null, so reading can't make a working site look down. */
+async function readPage(response: Response, url: string): Promise<{ html: string; url: string } | null> {
+  if (!(response.headers.get("content-type") || "").toLowerCase().includes("text/html") || !response.body) {
+    response.body?.cancel().catch(() => {});
+    return null;
+  }
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let html = "";
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), PAGE_READ_MS); });
+  try {
+    while (html.length < MAX_PAGE_CHARS) {
+      const chunk = await Promise.race([reader.read(), late]);
+      if (!chunk) return null;
+      if (chunk.done) break;
+      html += decoder.decode(chunk.value, { stream: true });
+    }
+    return { html, url };
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+    reader.cancel().catch(() => {});
+  }
 }
 
 /**
@@ -153,6 +187,7 @@ export async function safeFetchWithSsrfProtection(
           responseTimeMs: elapsed,
           isSlow,
           errorMessage: null,
+          page: keywordRule?.enabled ? null : await readPage(response, currentUrl),
         };
       }
 
@@ -226,6 +261,10 @@ export async function recordCheckAndEvaluateHealth(
     return;
   }
 
+  if (result.ok && result.page && checkType === "website") {
+    await noticeUpdate(supabaseAdmin, app, result.page, async () => (await safeFetchWithSsrfProtection(app.url)).page ?? null);
+  }
+
   // 2. Check for an existing open incident
   const { data: openIncident } = await supabaseAdmin
     .from("monitoring_incidents")
@@ -254,13 +293,14 @@ export async function recordCheckAndEvaluateHealth(
         hours > 0
           ? `${hours} hour${hours > 1 ? "s" : ""}${mins > 0 ? ` ${mins} minute${mins > 1 ? "s" : ""}` : ""}`
           : `${totalMins} minute${totalMins > 1 ? "s" : ""}`;
+      const recovered = `${app.name} was down for ${durationText} and is working again.${openIncident.started_at ? await outageAftermath(supabaseAdmin, app.id, openIncident.started_at) : ""}`;
 
       await createAlert(supabaseAdmin, {
         user_id: app.user_id,
         application_id: app.id,
         severity: "low",
         title: `${app.name} is back online`,
-        description: `${app.name} was down for ${durationText} and is working again.`,
+        description: recovered,
       });
 
       // Send one recovery email
@@ -275,7 +315,7 @@ export async function recordCheckAndEvaluateHealth(
             severity: "low",
             heading: `✅ ${escapeHtml(app.name)} is back online`,
             intro: "Good news:",
-            findings: [`${escapeHtml(app.name)} was down for ${durationText} and is working again.`],
+            findings: [escapeHtml(recovered)],
             dashboardUrl: `${baseUrl}/dashboard/applications/${app.id}`,
           });
           await sendEmail({
@@ -307,12 +347,13 @@ export async function recordCheckAndEvaluateHealth(
   });
 
   if (!incidentErr) {
+    const updateHint = await recentUpdateHint(supabaseAdmin, app.id);
     await createAlert(supabaseAdmin, {
       user_id: app.user_id,
       application_id: app.id,
       severity: "critical",
       title: `${app.name} is down`,
-      description: `Pulse checked twice in a row and it failed both times. Reason: ${reason}.`,
+      description: `Pulse checked twice in a row and it failed both times. Reason: ${reason}.${updateHint}`,
     });
 
     // Send one alert email when incident opens
@@ -329,7 +370,7 @@ export async function recordCheckAndEvaluateHealth(
           intro: "People can't use your app right now.",
           findings: [
             `What we saw: ${escapeHtml(reason)}`,
-            "What to do: check that your hosting is running and your database isn't paused. If you just released a change, go back to the previous version.",
+            `What to do: check that your hosting is running and your database isn't paused.${updateHint || " If you just released a change, go back to the previous version."}`,
           ],
           dashboardUrl: `${baseUrl}/dashboard/applications/${app.id}`,
         });

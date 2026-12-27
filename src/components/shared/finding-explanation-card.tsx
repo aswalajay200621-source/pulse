@@ -2,13 +2,15 @@
 
 import * as React from "react";
 import type { ExplainedFinding } from "@/lib/explanations/engine";
+import { FixButton } from "@/components/shared/fix-button";
 import { ChevronDown, ChevronRight, Info } from "lucide-react";
 
 interface FindingExplanationCardProps {
   explained: ExplainedFinding;
+  app?: { name: string; url: string } | null;
 }
 
-export function FindingExplanationCard({ explained }: FindingExplanationCardProps) {
+export function FindingExplanationCard({ explained, app }: FindingExplanationCardProps) {
   const [showTechnical, setShowTechnical] = React.useState(false);
 
   return (
@@ -31,6 +33,12 @@ export function FindingExplanationCard({ explained }: FindingExplanationCardProp
           <p className="text-muted-foreground leading-relaxed">{explained.howToFix}</p>
         </div>
       </div>
+
+      {app && (
+        <div className="flex flex-wrap items-center gap-3">
+          <FixButton fix={{ appName: app.name, appUrl: app.url, problem: explained.plainTitle, meaning: `${explained.whatHappened} ${explained.whyItMatters}`, where: explained.affectedTarget, change: `${explained.howToFix}\n${explained.developerFix}` }} />
+        </div>
+      )}
 
       {/* Collapsible Technical Details */}
       <div className="rounded-md border border-border/50 bg-muted/10">

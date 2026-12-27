@@ -9,6 +9,7 @@ import { runHealthCheck, recordHealthCheckResult } from "@/lib/monitoring/health
 import { getActiveMaintenance } from "@/lib/monitoring/maintenance";
 import { checkMissedHeartbeats } from "@/lib/monitoring/heartbeats";
 import { runDueFlowChecks } from "@/lib/flow-checks/run";
+import { judgeRecentUpdates } from "@/lib/updates/track";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -106,6 +107,7 @@ export async function POST(request: NextRequest) {
       checkMissedHeartbeats(supabaseAdmin, maintenance),
       runDueFlowChecks(supabaseAdmin, maintenance),
       runDueExpiryChecks(supabaseAdmin),
+      judgeRecentUpdates(supabaseAdmin),
     ]);
 
     const enabledApps = allApps.filter((a) => !maintenance.has(`${a.id}:${a.user_id}`));
@@ -134,8 +136,8 @@ export async function POST(request: NextRequest) {
     const finished = await Promise.race([Promise.all([checks, extras, backends]), deadline]);
     if (!finished) console.error("[Monitoring] Ran out of time; the rest is left for the next run.");
     const summary = finished?.[0] ?? { up: 0, down: 0, leftOver: enabledApps.length };
-    const [heartbeats, flows, expiries] = finished?.[1] ?? [];
-    for (const r of [heartbeats, flows, expiries]) {
+    const [heartbeats, flows, expiries, updates] = finished?.[1] ?? [];
+    for (const r of [heartbeats, flows, expiries, updates]) {
       if (r?.status === "rejected") console.error("[Monitoring] Extra check failed:", r.reason);
     }
 
@@ -160,6 +162,7 @@ export async function POST(request: NextRequest) {
       missedHeartbeats: heartbeats?.status === "fulfilled" ? heartbeats.value : null,
       flowChecks: flows?.status === "fulfilled" ? flows.value.processed : null,
       expiries: expiries?.status === "fulfilled" ? expiries.value : null,
+      updatesDecided: updates?.status === "fulfilled" ? updates.value : null,
       succeededCount: summary.up,
       failedCount: summary.down,
       leftForNextRun: summary.leftOver,

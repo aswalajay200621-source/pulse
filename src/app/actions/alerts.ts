@@ -19,13 +19,13 @@ export async function getAlerts(): Promise<{
 
   const { data, error } = await supabase
     .from("alerts")
-    .select("id, user_id, application_id, severity, title, description, is_read, created_at")
+    .select("id, user_id, application_id, severity, title, description, is_read, created_at, applications(name, url)")
     .eq("user_id", user.id)
     .order("created_at", { ascending: false })
     .limit(100);
 
   if (error) return { error: error.message };
-  return { alerts: (data || []) as AlertRecord[] };
+  return { alerts: (data || []) as unknown as AlertRecord[] };
 }
 
 export async function markAlertRead(id: string, isRead: boolean): Promise<{ ok: boolean; error?: string }> {

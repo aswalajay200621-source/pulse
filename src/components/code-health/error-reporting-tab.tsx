@@ -4,6 +4,7 @@ import { describeStatusCode, explainError, severityLabel } from "@/lib/plain-wor
 import * as React from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
+import { FixButton } from "@/components/shared/fix-button";
 import { Input } from "@/components/ui/input";
 import { timeAgo } from "@/components/bounties/shared";
 import { Code, CopyLine, Fold, List, Note, Panel, Point, Row, Section, severityTone } from "@/components/shared/panel";
@@ -26,6 +27,7 @@ import { SetupAssistant } from "@/components/code-health/setup-assistant";
 
 interface Props {
   applicationId: string;
+  applicationName: string;
   applicationUrl: string;
   /** Something has arrived from the app, so Pulse really is watching it */
   connected: boolean;
@@ -35,7 +37,7 @@ interface Props {
 const version = (release: string) => (/^[0-9a-f]{40}$/i.test(release) ? release.slice(0, 7) : release);
 const times = (n: number) => (n === 1 ? "once" : `${n} times`);
 
-export function ErrorReportingTab({ applicationId, applicationUrl, connected }: Props) {
+export function ErrorReportingTab({ applicationId, applicationName, applicationUrl, connected }: Props) {
   const [groups, setGroups] = React.useState<ErrorGroupRecord[]>([]);
   const [keys, setKeys] = React.useState<IngestKeyRecord[]>([]);
   const [loading, setLoading] = React.useState(true);
@@ -251,8 +253,26 @@ next build && node scripts/pulse-sourcemaps.mjs \\
             {[last.route && `Page ${last.route}`, last.user_agent_family, last.environment, last.release && `version ${version(last.release)}`].filter(Boolean).join(", ") || "Unknown page"}
           </Point>
         )}
-        <div className="flex flex-wrap gap-2">
-          {g.status !== "resolved" && <Button size="sm" onClick={() => handleUpdateStatus(g.id, "resolved")}>Mark as fixed</Button>}
+        <div className="flex flex-wrap items-center gap-2">
+          {g.status === "open" && list && (
+            <FixButton
+              fix={{
+                appName: applicationName,
+                appUrl: applicationUrl,
+                problem: g.title,
+                meaning: explainError(g.title),
+                where: last?.route && last.route !== "/" ? last.route : null,
+                evidence: [
+                  { label: "How often", text: `${times(g.count_total)} in total, ${times(g.count_24h)} in the last 24 hours` },
+                  { label: "Browser or server", text: last?.user_agent_family },
+                  { label: "Version", text: last?.release },
+                  { label: "Code that failed", text: last?.stack_excerpt },
+                  { label: "What the visitor did before", text: crumbs.map((c) => `${c.type}: ${c.message}`).join("\n") },
+                ],
+              }}
+            />
+          )}
+          {g.status !== "resolved" && <Button size="sm" variant="outline" onClick={() => handleUpdateStatus(g.id, "resolved")}>Mark as fixed</Button>}
           {g.status === "open" && <Button size="sm" variant="outline" onClick={() => handleUpdateStatus(g.id, "ignored")}>Ignore</Button>}
           {g.status !== "open" && <Button size="sm" variant="outline" onClick={() => handleUpdateStatus(g.id, "open")}>Reopen</Button>}
           <Link href={`/dashboard/bounties/new?group=${g.id}`} title="Offer a reward for someone to fix this error" className="inline-flex h-8 items-center rounded-md px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">

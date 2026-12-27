@@ -1,6 +1,7 @@
 import { describeStatusCode } from "@/lib/plain-words";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { notifyOwner } from "@/lib/alerts/notify-owner";
+import { recentUpdateHint } from "@/lib/updates/track";
 import { decryptFlowPassword } from "@/lib/security/flow-check-crypto";
 import { validateApplicationUrl } from "@/lib/security/url-validator";
 
@@ -206,8 +207,10 @@ async function runOne(admin: SupabaseClient<any, any, any>, check: any): Promise
         title: kind === "failing" ? `Login check failing: ${check.name}` : `Login check is working again: ${check.name}`,
         description:
           kind === "failing"
-            ? `The test login failed ${FAILURES_BEFORE_ALERT} times in a row: ${reason}. Your users may not be able to sign in.`
+            ? `The test login failed ${FAILURES_BEFORE_ALERT} times in a row: ${reason}. Your users may not be able to sign in.${await recentUpdateHint(admin, check.application_id)}`
             : "The test login succeeded again.",
+        tab: "login-check",
+        sideEffect: kind === "failing",
       },
       app
     );

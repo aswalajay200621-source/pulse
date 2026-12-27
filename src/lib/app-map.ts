@@ -56,12 +56,15 @@ export interface AppMapInput {
   expiries: { category: string; name: string; days_remaining: number | null; status: string }[] | null;
   repo: { repository_full_name: string | null; last_run_conclusion: string | null } | null;
   repoLinked: boolean | null;
+  /** Versions of the site Pulse has seen, newest first */
+  updates: { verdict: string; detected_at: string; reasons: string[] }[] | null;
   protection: { connected: number; total: number; attention: string[] } | null;
   statusPage: { is_public: boolean; slug: string } | null | undefined;
   nowMs?: number;
 }
 
 const STALE_MS = 60 * 60_000;
+const DAY_MS = 86_400_000;
 const HEARD_FROM_MS = 30 * 86_400_000;
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const ms = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1)} s` : `${Math.round(n)} ms`);
@@ -203,8 +206,24 @@ function expiry(i: AppMapInput): Summary {
   return s(days <= 7 ? "bad" : days <= 30 ? "warn" : "ok", `${plural(days, "day")} left`, `${what} expires first`);
 }
 
-function code(i: AppMapInput): Summary {
+function code(i: AppMapInput, now: number): Summary {
+  // A recent update that broke something matters more than anything GitHub says
+  const update = i.updates?.find((u) => u.verdict !== "first");
+  const age = update ? now - new Date(update.detected_at).getTime() : Infinity;
+  if (update && age < DAY_MS) {
+    if (update.verdict === "broken") return s("bad", "Update broke it", update.reasons.join(". "));
+    if (update.verdict === "look") return s("warn", "Check the update", update.reasons.join(". "));
+  }
   if (i.repoLinked == null) return FAILED;
+  const state = repo(i);
+  if (update && age < DAY_MS && (state.state === "ok" || state.state === "off")) {
+    if (update.verdict === "checking") return s("info", "New update", "Pulse is watching it for 30 minutes");
+    if (update.verdict === "safe") return s("ok", "Update is safe", "Nothing broke after your last update");
+  }
+  return state;
+}
+
+function repo(i: AppMapInput): Summary {
   if (!i.repoLinked) return s("off", "Not connected", "Finds passwords left in your code");
   const run = i.repo?.last_run_conclusion;
   const name = i.repo?.repository_full_name || "GitHub project";
@@ -239,7 +258,7 @@ export function buildBranches(i: AppMapInput): MapBranch[] {
     b("security", "Security scan", "right", security(i)),
     b("deep-scan", "Deep Scan", "right", deepScan(i)),
     b("expiry", "Expiry dates", "right", expiry(i)),
-    b("code", "Code", "right", code(i)),
+    b("code", "Code & updates", "right", code(i, now)),
     b("protection", "Protection levels", "right", protection(i)),
     b("status-page", "Status page", "right", statusPage(i)),
   ];

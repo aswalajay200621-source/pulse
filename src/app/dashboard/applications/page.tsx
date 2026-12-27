@@ -2,6 +2,8 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { fullAddress, nameFromAddress } from "@/lib/setup/quick-prompt";
 import {
   getApplications,
   createApplication,
@@ -111,6 +113,7 @@ function AppRow({ app, onToggle, onEdit, onDelete }: { app: ApplicationRecord; o
 }
 
 export default function MyApplicationsPage() {
+  const router = useRouter();
   const [apps, setApps] = React.useState<ApplicationRecord[]>([]);
   const [loading, setLoading] = React.useState(true);
   const [loadFailed, setLoadFailed] = React.useState(false);
@@ -177,9 +180,10 @@ export default function MyApplicationsPage() {
     setFormError(null);
     setFormLoading(true);
 
+    const address = fullAddress(url);
     const res = await createApplication({
-      name,
-      url,
+      name: name.trim() || nameFromAddress(address),
+      url: address,
       description: description || undefined,
       github_repository_url: githubRepo || undefined,
     });
@@ -190,13 +194,8 @@ export default function MyApplicationsPage() {
       return;
     }
 
-    setFormSuccess("Application created and scheduled for monitoring!");
-    setFormLoading(false);
-    await fetchApps();
-    setTimeout(() => {
-      setShowAddModal(false);
-      resetForm();
-    }, 1200);
+    // Straight to the app, where the first checks run and the rest gets connected
+    router.push(`/dashboard/applications/${res.data!.id}?tab=start`);
   };
 
   const handleUpdate = async (e: React.FormEvent) => {
@@ -340,7 +339,7 @@ export default function MyApplicationsPage() {
           <DialogHeader>
             <DialogTitle>Add an app</DialogTitle>
             <DialogDescription>
-              Enter the web address of your app. Pulse starts checking that it works and is safe.
+              Only the web address is needed. Pulse shows you the first results in about a minute.
             </DialogDescription>
           </DialogHeader>
 
@@ -360,53 +359,26 @@ export default function MyApplicationsPage() {
             )}
 
             <div className="space-y-1.5">
-              <label className="text-xs font-medium text-foreground">
-                Application Name *
-              </label>
-              <Input
-                required
-                placeholder="e.g. My Shop"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="text-xs font-medium text-foreground">
-                Web address *
-              </label>
-              <Input
-                required
-                placeholder="https://api.acmepay.io/health"
-                value={url}
-                onChange={(e) => setUrl(e.target.value)}
-              />
+              <label htmlFor="new-app-url" className="text-xs font-medium text-foreground">Web address</label>
+              <Input id="new-app-url" required autoFocus inputMode="url" autoCapitalize="none" spellCheck={false} placeholder="myapp.com" value={url} onChange={(e) => setUrl(e.target.value)} />
               <p className="text-[11px] text-muted-foreground">
-                It must be an address anyone can open. An app that only runs on your own computer can't be checked.
+                It must be an address anyone can open. An app that only runs on your own computer can&apos;t be checked.
               </p>
             </div>
 
-            <div className="space-y-1.5">
-              <label className="text-xs font-medium text-foreground">
-                Description (Optional)
-              </label>
-              <Input
-                placeholder="What is this app for?"
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="text-xs font-medium text-foreground">
-                GitHub link (optional)
-              </label>
-              <Input
-                placeholder="https://github.com/organization/repository"
-                value={githubRepo}
-                onChange={(e) => setGithubRepo(e.target.value)}
-              />
-            </div>
+            <details>
+              <summary className="cursor-pointer rounded-sm text-xs font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Name and GitHub link (optional)</summary>
+              <div className="mt-4 space-y-4">
+                <div className="space-y-1.5">
+                  <label htmlFor="new-app-name" className="text-xs font-medium text-foreground">Name</label>
+                  <Input id="new-app-name" placeholder={nameFromAddress(fullAddress(url)) || "My Shop"} value={name} onChange={(e) => setName(e.target.value)} />
+                </div>
+                <div className="space-y-1.5">
+                  <label htmlFor="new-app-github" className="text-xs font-medium text-foreground">GitHub link</label>
+                  <Input id="new-app-github" placeholder="https://github.com/you/your-app" value={githubRepo} onChange={(e) => setGithubRepo(e.target.value)} />
+                </div>
+              </div>
+            </details>
           </div>
 
           <DialogFooter>
@@ -418,7 +390,7 @@ export default function MyApplicationsPage() {
               Cancel
             </Button>
             <Button type="submit" disabled={formLoading}>
-              {formLoading ? "Adding..." : "Add Application"}
+              {formLoading ? "Adding..." : "Add and check it"}
             </Button>
           </DialogFooter>
         </form>

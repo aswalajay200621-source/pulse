@@ -157,6 +157,28 @@ export async function detectFramework(applicationId: string): Promise<Result<Det
   return { success: true, data: { framework, installed: hasPulseScript(html) } };
 }
 
+/** Checks the setup, and turns the backend check on once its page works, so nobody has to find that switch. */
+export async function finishSetup(applicationId: string, framework: Framework): Promise<Result<{ checks: VerifyCheck[]; backendTurnedOn: boolean }>> {
+  const res = await verifySetup(applicationId, framework);
+  if (!res.success) return res;
+  let backendTurnedOn = false;
+  if (res.data.find((c) => c.id === "health")?.ok) {
+    const owned = await getOwnedApp(applicationId);
+    // Never replaces an address the owner entered, or a check they turned off
+    const { data } = owned
+      ? await owned.supabase
+          .from("applications")
+          .update({ health_check_path: "/api/health", health_check_enabled: true })
+          .eq("id", applicationId)
+          .eq("user_id", owned.user.id)
+          .is("health_check_path", null)
+          .select("id")
+      : { data: null };
+    backendTurnedOn = Boolean(data?.length);
+  }
+  return { success: true, data: { checks: res.data, backendTurnedOn } };
+}
+
 /**
  * Checks the live setup:
  *  1. the script tag is on the home page

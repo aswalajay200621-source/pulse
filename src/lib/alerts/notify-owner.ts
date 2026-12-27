@@ -20,7 +20,7 @@ export async function notifyOwner(
   app: { name: string; url: string }
 ): Promise<{ ok: boolean }> {
   const saved = await createAlert(admin, alert);
-  if (saved.ok) {
+  if (saved.ok && !saved.folded) {
     const path = `/dashboard/applications/${alert.application_id}${alert.tab ? `?tab=${alert.tab}` : ""}`;
     await emailOwner(admin, { ...alert, path }, app);
   }

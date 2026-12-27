@@ -4,6 +4,7 @@ import * as React from "react";
 import { getHealthCheckResults, updateHealthCheckSettings, type HealthCheckResultRecord } from "@/app/actions/code-health";
 import { timeAgo } from "@/components/bounties/shared";
 import { Button } from "@/components/ui/button";
+import { FixButton } from "@/components/shared/fix-button";
 import { Input } from "@/components/ui/input";
 import { CheckField, Code, CopyButton, Field, Fold, List, Note, Panel, Row, Section, dateTime, type Tone } from "@/components/shared/panel";
 import { DATABASE_DOWN, explainBackendFailure, plainMessage } from "@/lib/plain-words";
@@ -11,6 +12,7 @@ import { buildHealthPrompt } from "@/lib/setup/health-prompt";
 
 interface Props {
   applicationId: string;
+  applicationName: string;
   applicationUrl: string;
   initialPath: string | null;
   initialEnabled: boolean;
@@ -41,7 +43,7 @@ function stretches(results: HealthCheckResultRecord[]) {
   return out;
 }
 
-export function HealthCheckTab({ applicationId, applicationUrl, initialPath, initialEnabled }: Props) {
+export function HealthCheckTab({ applicationId, applicationName, applicationUrl, initialPath, initialEnabled }: Props) {
   const [results, setResults] = React.useState<HealthCheckResultRecord[] | null>(null);
   const [path, setPath] = React.useState(initialPath || "/api/health");
   const [enabled, setEnabled] = React.useState(initialEnabled);
@@ -78,6 +80,20 @@ export function HealthCheckTab({ applicationId, applicationUrl, initialPath, ini
         <>
           {reason?.includes("database is") && (
             <Section title="What to do" hint={`${reason === DATABASE_DOWN ? "Open" : "First, open"} your database provider (for example Supabase) and restore or restart the database. Until then, logging in, saving and loading data may not work.`} />
+          )}
+          {latest.status !== "healthy" && pageExists && (
+            <div className="flex flex-wrap items-center gap-3">
+              <FixButton
+                fix={{
+                  appName: applicationName,
+                  appUrl: applicationUrl,
+                  problem: `The backend check fails: ${reason}`,
+                  where: address,
+                  meaning: "This page reports whether the backend and its database work. If it says the database can't be reached, the database is often paused, or its address or key changed.",
+                  evidence: [{ label: "Status code", text: latest.status_code ? String(latest.status_code) : null }, { label: "Last answer", text: latest.response_excerpt }],
+                }}
+              />
+            </div>
           )}
           <Section title="Recent checks" hint={`Pulse checks every 10 minutes. The last check was ${timeAgo(latest.checked_at)}.`}>
             <List>

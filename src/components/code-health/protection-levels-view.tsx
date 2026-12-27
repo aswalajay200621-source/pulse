@@ -52,7 +52,7 @@ export function ProtectionLevelsView({ applicationId }: { applicationId: string 
                 {l.ctaLabel}
               </Link>
             ) : (
-              <FlowCheckSection applicationId={data.applicationId} domainVerified={data.domainVerified} onChanged={load} />
+              <FlowCheckSection app={{ name: data.applicationName, url: data.applicationUrl }} applicationId={data.applicationId} domainVerified={data.domainVerified} onChanged={load} />
             )}
           </Fold>
         ))}

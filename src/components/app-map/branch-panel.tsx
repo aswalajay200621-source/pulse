@@ -24,7 +24,14 @@ import { ResponseChart, formatMs, formatTime } from "@/components/shared/respons
 import { Button } from "@/components/ui/button";
 import { plainMessage, severityLabel } from "@/lib/plain-words";
 import { cn } from "@/lib/utils";
+import { FixButton } from "@/components/shared/fix-button";
+import { UpdatesSection } from "@/components/code-health/updates-section";
+import { fixForAlert } from "@/lib/fix-prompt";
 import { STATE_TEXT, type PanelId } from "./app-map";
+import { StartPanel } from "./start-panel";
+import { StoryPanel } from "./story-panel";
+
+const TITLE: Partial<Record<PanelId, string>> = { score: "Health score", start: "Set up your app", story: "What happened" };
 
 function MoreLink({ href, children }: { href: string; children: React.ReactNode }) {
   return (
@@ -56,8 +63,14 @@ function MonitoringPanel({ data }: { data: AppMapData }) {
   const usual = sorted[Math.floor(sorted.length / 2)];
   const slowest = ok.length ? ok.reduce((a, b) => (b.ms > a.ms ? b : a)) : null;
   const last = checks[checks.length - 1];
+  const now = data.branches.find((b) => b.id === "monitoring");
   return (
     <Panel>
+      {now?.state === "bad" && (
+        <Section title={now.value} hint={now.detail}>
+          <div className="flex flex-wrap items-center gap-3"><FixButton fix={{ appName: data.app.name, appUrl: data.app.url, problem: `The website isn't working: ${now.detail}`, evidence: [{ label: "Latest check", text: `${dateTime(last.at)}: ${last.ms == null ? "failed" : "answered"}` }] }} /></div>
+        </Section>
+      )}
       <Section title="Last 24 hours" hint={last.ms == null ? `The latest check, at ${formatTime(last.at)}, failed.` : `The latest check, at ${formatTime(last.at)}, was answered in ${formatMs(last.ms)}.`}>
         <dl className="grid grid-cols-2 gap-x-6 gap-y-6 pt-2 sm:grid-cols-4">
           <Stat label="Time online" value={`${Number(((ok.length / checks.length) * 100).toFixed(2))}%`} note={`${ok.length} of ${checks.length} checks`} />
@@ -96,13 +109,21 @@ function AlertsPanel({ data, onChanged }: { data: AppMapData; onChanged: () => v
     setRead((prev) => new Set(prev).add(id));
     onChanged();
   };
-  const row = (a: AppMapData["alerts"][number]) => (
+  const row = (a: AppMapData["alerts"][number]) => {
+    const fix = isRead(a) ? null : fixForAlert({ ...a, title: plainMessage(a.title), description: plainMessage(a.description) }, data.app);
+    return (
     <Fold key={a.id} tone={isRead(a) ? "off" : severityTone(a.severity)} title={plainMessage(a.title)} note={timeAgo(a.created_at)} value={severityLabel(a.severity)}>
       {a.description && <Note>{plainMessage(a.description)}</Note>}
       <p className="text-[13px] text-muted-foreground">{dateTime(a.created_at)}</p>
-      {!isRead(a) && <Button size="sm" variant="outline" onClick={() => markRead(a.id)}>Mark as read</Button>}
+      {!isRead(a) && (
+        <div className="flex flex-wrap items-center gap-2">
+          {fix && <FixButton fix={fix} />}
+          <Button size="sm" variant="outline" onClick={() => markRead(a.id)}>Mark as read</Button>
+        </div>
+      )}
     </Fold>
-  );
+    );
+  };
   const unread = data.alerts.filter((a) => !isRead(a));
   const older = data.alerts.filter(isRead);
   return (
@@ -140,6 +161,7 @@ function SecurityPanel({ data, onChanged }: { data: AppMapData; onChanged: () =>
                 <Point title="What is it?">{f.problem}</Point>
                 <Point title="Why does it matter?">{f.matters}</Point>
                 <Point title="How to fix it">{f.fix}</Point>
+                <div className="flex flex-wrap items-center gap-3"><FixButton fix={{ appName: data.app.name, appUrl: data.app.url, problem: f.title, meaning: `${f.problem} ${f.matters}`, where: f.where, change: `${f.fix}\n${f.developerFix}` }} /></div>
                 <Fold title="Details for your developer">
                   <Point title="Fix">{f.developerFix}</Point>
                   {f.where && <Point title="What the scan saw">{f.where}</Point>}
@@ -195,16 +217,18 @@ function ExpiryPanel({ data, onChanged }: { data: AppMapData; onChanged: () => v
   );
 }
 
-function PanelBody({ id, data, onChanged }: { id: PanelId; data: AppMapData; onChanged: () => void }) {
+function PanelBody({ id, data, onChanged }: { id: PanelId; data: AppMapData; onChanged: () => void | Promise<void> }) {
   const { app } = data;
   switch (id) {
+    case "start": return <StartPanel data={data} onChanged={onChanged} />;
+    case "story": return <StoryPanel data={data} />;
     case "score": return <HealthScoreCard applicationId={app.id} />;
     case "monitoring": return <MonitoringPanel data={data} />;
-    case "health-check": return <HealthCheckTab applicationId={app.id} applicationUrl={app.url} initialPath={app.health_check_path} initialEnabled={app.health_check_enabled} />;
-    case "errors": return <ErrorReportingTab applicationId={app.id} applicationUrl={app.url} connected={data.branches.some((b) => b.id === "errors" && b.state !== "off")} />;
-    case "performance": return <PerformanceTab applicationId={app.id} />;
-    case "heartbeat": return <HeartbeatTab applicationId={app.id} />;
-    case "login-check": return <FlowCheckSection applicationId={app.id} domainVerified={data.domainVerified} onChanged={onChanged} />;
+    case "health-check": return <HealthCheckTab applicationId={app.id} applicationName={app.name} applicationUrl={app.url} initialPath={app.health_check_path} initialEnabled={app.health_check_enabled} />;
+    case "errors": return <ErrorReportingTab applicationId={app.id} applicationName={app.name} applicationUrl={app.url} connected={data.branches.some((b) => b.id === "errors" && b.state !== "off")} />;
+    case "performance": return <PerformanceTab applicationId={app.id} app={app} />;
+    case "heartbeat": return <HeartbeatTab applicationId={app.id} app={app} />;
+    case "login-check": return <FlowCheckSection applicationId={app.id} app={app} domainVerified={data.domainVerified} onChanged={onChanged} />;
     case "maintenance": return <MaintenanceTab applicationId={app.id} />;
     case "alerts": return <AlertsPanel data={data} onChanged={onChanged} />;
     case "security": return <SecurityPanel data={data} onChanged={onChanged} />;
@@ -213,7 +237,8 @@ function PanelBody({ id, data, onChanged }: { id: PanelId; data: AppMapData; onC
     case "code":
       return (
         <div className="space-y-8">
-          <CodeHealthCard applicationId={app.id} hasGithubRepo={data.branches.some((b) => b.id === "code" && b.state !== "off")} />
+          <UpdatesSection data={data} />
+          <CodeHealthCard applicationId={app.id} hasGithubRepo={data.repoLinked} />
           <MoreLink href="/dashboard/settings?tab=github">Change the GitHub connection</MoreLink>
         </div>
       );
@@ -223,7 +248,7 @@ function PanelBody({ id, data, onChanged }: { id: PanelId; data: AppMapData; onC
 }
 
 /** Opens over the middle of the map. A native dialog, so Esc, focus and the backdrop work by themselves. */
-export function BranchPanel({ id, data, onClose, onChanged }: { id: PanelId; data: AppMapData; onClose: () => void; onChanged: () => void }) {
+export function BranchPanel({ id, data, onClose, onChanged }: { id: PanelId; data: AppMapData; onClose: () => void; onChanged: () => void | Promise<void> }) {
   const ref = React.useRef<HTMLDialogElement>(null);
   React.useEffect(() => {
     const dialog = ref.current;
@@ -252,7 +277,7 @@ export function BranchPanel({ id, data, onClose, onChanged }: { id: PanelId; dat
         <header className="flex shrink-0 items-start justify-between gap-4 px-5 pb-5 pt-6 sm:px-8 sm:pt-7">
           <div className="min-w-0">
             <h2 id="branch-panel-title" className="text-lg font-semibold leading-6 tracking-tight">
-              {id === "score" ? "Health score" : branch?.label}
+              {TITLE[id] ?? branch?.label}
               {branch && <span className={cn("ml-2 text-sm font-medium", STATE_TEXT[branch.state])}>{branch.value}</span>}
             </h2>
             <p className="mt-1 line-clamp-2 break-words text-[13px] text-muted-foreground">{branch?.detail || data.app.name}</p>

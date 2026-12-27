@@ -7,6 +7,7 @@ import { getApplicationHealthScore } from "@/app/actions/health-score";
 import { getProtectionLevels } from "@/app/actions/protection";
 import { buildActivity, buildBranches, headline, type AppMapInput, type MapActivity, type MapBranch, type BranchState } from "@/lib/app-map";
 import type { ApplicationRecord } from "@/lib/supabase/types";
+import { buildStory, type Story, type StoryIncident } from "@/lib/story";
 
 export interface AppMapAlert {
   id: string;
@@ -41,6 +42,10 @@ export interface AppMapData {
   lastScanAt: string | null;
   expiries: { name: string; category: string; days_remaining: number | null; expiry_date: string | null }[];
   domainVerified: boolean;
+  repoLinked: boolean;
+  /** The latest outage and everything around it, while it lasts and for a day after */
+  story: Story | null;
+  updates: { id: string; verdict: string; detected_at: string; reasons: string[] }[] | null;
 }
 
 /** Everything the app page shows at first, in one request (owner only). */
@@ -61,7 +66,7 @@ export async function getAppMap(applicationId: string): Promise<{ data?: AppMapD
 
   const [
     checks, incidents, health, openErrors, latestError, lastError, keys, perf, beats, flows, windows,
-    alerts, unread, findings, scans, deepScans, expiries, repo, repos, page, protection, score,
+    alerts, unread, findings, scans, deepScans, expiries, repo, repos, page, protection, score, updates, siteOutages, backendOutages,
   ] = await Promise.all([
     mine("monitoring_checks", "id, application_id, status, status_code, response_time, error_message, is_slow, checked_at")
       .gte("checked_at", dayAgo).order("checked_at", { ascending: false }).limit(500),
@@ -87,6 +92,9 @@ export async function getAppMap(applicationId: string): Promise<{ data?: AppMapD
     mine("status_pages", "is_public, slug").limit(1),
     getProtectionLevels(app.id),
     getApplicationHealthScore(app.id),
+    mine("app_updates", "id, verdict, detected_at, reasons").order("detected_at", { ascending: false }).limit(6),
+    mine("monitoring_incidents", "started_at, resolved_at, last_error").order("started_at", { ascending: false }).limit(10),
+    mine("health_check_incidents", "started_at, resolved_at, last_error").order("started_at", { ascending: false }).limit(10),
   ]);
 
   const rows = (r: { data: unknown; error: unknown }): any[] | null => (r.error ? null : ((r.data as any[]) ?? []));
@@ -129,6 +137,7 @@ export async function getAppMap(applicationId: string): Promise<{ data?: AppMapD
     expiries: rows(expiries),
     repo: rows(repo)?.[0] ?? null,
     repoLinked: app.github_repository_url ? true : repos.error ? null : (repos.count ?? 0) > 0,
+    updates: rows(updates),
     protection: levels
       ? {
           connected: levels.filter((l) => l.status !== "not_connected").length,
@@ -140,6 +149,26 @@ export async function getAppMap(applicationId: string): Promise<{ data?: AppMapD
     nowMs: now,
   };
   const branches = buildBranches(input);
+
+  const outages = (kind: StoryIncident["kind"], list: any[] | null): StoryIncident[] =>
+    (list ?? []).map((o) => ({ kind, startedAt: o.started_at, endedAt: o.resolved_at, reason: o.last_error }));
+  // A check that was turned off never closes its outage, so it no longer says anything about today
+  const open = [
+    ...(app.monitoring_enabled ? outages("site", rows(siteOutages)) : []),
+    ...(app.monitoring_enabled && app.health_check_enabled ? outages("backend", rows(backendOutages)) : []),
+  ];
+  const base = buildStory(open, now);
+  let story: Story | null = null;
+  if (base) {
+    const until = base.endedAt ?? new Date(now).toISOString();
+    const [errorsThen, loginsThen, updateBefore] = await Promise.all([
+      count("error_events").gte("occurred_at", base.startedAt).lte("occurred_at", until),
+      supabase.from("flow_check_results").select("id, flow_checks!inner(application_id)", { count: "exact", head: true })
+        .eq("flow_checks.application_id", app.id).eq("ok", false).gte("checked_at", base.startedAt).lte("checked_at", until),
+      count("app_updates").neq("verdict", "first").lte("detected_at", base.startedAt).gte("detected_at", new Date(new Date(base.startedAt).getTime() - 3_600_000).toISOString()),
+    ]);
+    story = { ...base, errors: errorsThen.count ?? 0, loginFailed: (loginsThen.count ?? 0) > 0, afterUpdate: (updateBefore.count ?? 0) > 0 };
+  }
 
   return {
     data: {
@@ -154,6 +183,9 @@ export async function getAppMap(applicationId: string): Promise<{ data?: AppMapD
       lastScanAt: rows(scans)?.[0]?.scanned_at ?? null,
       expiries: rows(expiries) ?? [],
       domainVerified: Boolean(protection.data?.domainVerified),
+      repoLinked: Boolean(input.repoLinked),
+      story,
+      updates: rows(updates),
     },
   };
 }

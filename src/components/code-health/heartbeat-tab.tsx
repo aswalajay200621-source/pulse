@@ -10,6 +10,7 @@ import {
   type HeartbeatMonitorRecord,
 } from "@/app/actions/heartbeat";
 import { Button } from "@/components/ui/button";
+import { FixButton } from "@/components/shared/fix-button";
 import { Input } from "@/components/ui/input";
 import { Code, CopyButton, CopyLine, Field, Fold, List, Note, Panel, Point, dateTime, type Tone } from "@/components/shared/panel";
 import { heartbeatState } from "@/lib/monitoring/heartbeat-state";
@@ -42,7 +43,7 @@ function TestLink({ url }: { url: string }) {
   );
 }
 
-export function HeartbeatTab({ applicationId }: { applicationId: string }) {
+export function HeartbeatTab({ applicationId, app }: { applicationId: string; app: { name: string; url: string } }) {
   const [monitors, setMonitors] = React.useState<HeartbeatMonitorRecord[] | null>(null);
   const [name, setName] = React.useState("");
   const [interval, setInterval] = React.useState("5");
@@ -112,11 +113,25 @@ export function HeartbeatTab({ applicationId }: { applicationId: string }) {
               value={state === "waiting" && m.last_ping_at ? "Waiting for the next run" : label}
             >
               {next && <Point title={next < Date.now() ? "Should have run" : "Next run expected"}>{dateTime(next)}. Pulse waits {m.grace_minutes} extra {m.grace_minutes === 1 ? "minute" : "minutes"} before alerting you.</Point>}
+              {state === "missed" && (
+                <div className="flex flex-wrap items-center gap-3">
+                  <FixButton
+                    fix={{
+                      appName: app.name,
+                      appUrl: app.url,
+                      problem: `The scheduled job "${m.name}" didn't run`,
+                      meaning: `It should run every ${minutes(m.expected_interval_minutes)} and open its Pulse link each time it finishes. Either the job stopped, it fails before the end, or it never opens the link.`,
+                      where: url,
+                      evidence: [{ label: "Last run", text: m.last_ping_at ? dateTime(m.last_ping_at) : "never" }],
+                    }}
+                  />
+                </div>
+              )}
               {state !== "paused" && (
                 <div className="space-y-3">
                   <Point title="Connect your job">Copy the instructions into an AI coding tool such as Claude Code, Cursor or Copilot, opened in the project that runs this job. Each run then shows up here by itself.</Point>
                   <div className="flex flex-wrap items-center gap-2">
-                    <CopyButton text={buildJobPrompt({ name: m.name, url, every: minutes(m.expected_interval_minutes) })} label="Copy instructions" variant="default" />
+                    <CopyButton text={buildJobPrompt({ name: m.name, url, every: minutes(m.expected_interval_minutes) })} label="Copy instructions" variant={state === "missed" ? "outline" : "default"} />
                     <TestLink key={url} url={url} />
                   </div>
                 </div>

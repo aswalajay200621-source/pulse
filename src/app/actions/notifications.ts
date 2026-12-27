@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { appBaseUrl } from "@/lib/alerts/create";
+import { telegramConfigured, telegramConnectLink } from "@/lib/alerts/telegram";
 import { isValidWebhook, sendToChannel, type ChannelKind, type MinSeverity } from "@/lib/alerts/channels";
 
 export interface NotificationSettings {
@@ -13,6 +14,8 @@ export interface NotificationSettings {
   /** Webhook URLs are secrets: the browser only learns whether one is saved. */
   slackConnected: boolean;
   discordConnected: boolean;
+  /** null = this Pulse has no Telegram bot, so the choice isn't shown */
+  telegramConnected: boolean | null;
   minSeverity: MinSeverity;
 }
 
@@ -21,6 +24,32 @@ async function currentUser() {
   const supabase = await createClient();
   const { data, error } = await supabase.auth.getUser();
   return error || !data.user ? null : { supabase, user: data.user };
+}
+
+async function telegramState(userId: string): Promise<boolean | null> {
+  if (!telegramConfigured()) return null;
+  const { data, error } = await createAdminClient().from("telegram_links").select("user_id").eq("user_id", userId).maybeSingle();
+  return error ? null : Boolean(data);
+}
+
+/** The link that opens Pulse's bot for this user. Pressing Start there connects it. */
+export async function startTelegram(): Promise<{ link?: string; error?: string }> {
+  const auth = await currentUser();
+  if (!auth) return { error: "Please sign in." };
+  const link = await telegramConnectLink(auth.user.id, appBaseUrl());
+  return link ? { link } : { error: "We couldn't reach Telegram. Try again in a minute." };
+}
+
+export async function isTelegramConnected(): Promise<boolean> {
+  const auth = await currentUser();
+  return auth ? Boolean(await telegramState(auth.user.id)) : false;
+}
+
+export async function disconnectTelegram(): Promise<{ success: boolean; error?: string }> {
+  const auth = await currentUser();
+  if (!auth) return { success: false, error: "Please sign in." };
+  const { error } = await createAdminClient().from("telegram_links").delete().eq("user_id", auth.user.id);
+  return error ? { success: false, error: "We couldn't disconnect it. Try again." } : { success: true };
 }
 
 export async function getNotificationSettings(): Promise<{ data?: NotificationSettings; error?: string }> {
@@ -46,6 +75,7 @@ export async function getNotificationSettings(): Promise<{ data?: NotificationSe
       weeklyReport: prefs.data?.weekly_report_enabled ?? true,
       slackConnected: Boolean(channels.data?.slack_webhook_url),
       discordConnected: Boolean(channels.data?.discord_webhook_url),
+      telegramConnected: await telegramState(auth.user.id),
       minSeverity: (channels.data?.min_severity as MinSeverity) ?? "low",
     },
   };

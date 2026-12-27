@@ -9,7 +9,7 @@ const HOUR = 60 * 60 * 1000;
  * each app gets at most one error email an hour: a broken release can cause dozens at once.
  */
 export async function alertError(admin: SupabaseClient<any, any, any>, alert: Omit<NewAlert, "tab">): Promise<void> {
-  const full: NewAlert = { ...alert, tab: "errors" };
+  const full: NewAlert = { ...alert, tab: "errors", sideEffect: true };
   const [{ count, error }, { data: app }] = await Promise.all([
     admin
       .from("alerts")

@@ -9,7 +9,9 @@ import { getAppMap, type AppMapData } from "@/app/actions/app-map";
 import { probeApplicationNow } from "@/app/actions/monitoring";
 import { AppMap, AppMapSkeleton, MapFilterToggle, type MapFilter, type PanelId } from "@/components/app-map/app-map";
 import { BranchPanel } from "@/components/app-map/branch-panel";
+import { tellStory } from "@/components/app-map/story-panel";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { SiteViewer } from "@/components/shared/site-viewer";
 
 export default function ApplicationDetailsPage() {
@@ -42,7 +44,9 @@ export default function ApplicationDetailsPage() {
   }, [load]);
 
   const show = (id: PanelId | null) => window.history.pushState(null, "", `/dashboard/applications/${appId}${id ? `?tab=${id}` : ""}`);
-  const panel = data && (tab === "score" || data.branches.some((b) => b.id === tab)) ? (tab as PanelId) : null;
+  const panel = data && (tab === "score" || tab === "start" || tab === "story" || data.branches.some((b) => b.id === tab)) ? (tab as PanelId) : null;
+  // Errors or the backend aren't connected yet: one copy-paste does both
+  const unfinished = data?.branches.some((b) => (b.id === "errors" || b.id === "health-check") && b.state === "off" && b.value !== "Paused") ?? false;
   const enabled = data?.app.monitoring_enabled ?? false;
 
   const probe = async () => {
@@ -97,6 +101,7 @@ export default function ApplicationDetailsPage() {
         </div>
         {data && (
           <div className="flex flex-wrap items-center gap-2">
+            {unfinished && <Button size="sm" onClick={() => show("start")}>Finish setup</Button>}
             <Button size="sm" variant="outline" onClick={probe} disabled={busy !== null} className="gap-1.5">
               <RefreshCw className={`h-3.5 w-3.5 ${busy === "probe" ? "animate-spin" : ""}`} /> {busy === "probe" ? "Checking..." : "Check now"}
             </Button>
@@ -111,6 +116,14 @@ export default function ApplicationDetailsPage() {
         )}
       </div>
       <p role="status" className="text-xs text-muted-foreground empty:hidden">{message}</p>
+
+      {data?.story && (
+        <button type="button" aria-haspopup="dialog" onClick={() => show("story")} className="flex w-full items-start gap-3 rounded-xl border border-border/70 bg-card px-5 py-4 text-left transition-colors hover:border-foreground/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          <span aria-hidden className={cn("mt-1.5 h-2 w-2 shrink-0 rounded-full", data.story.endedAt ? "bg-emerald-500" : "bg-rose-500 dark:bg-rose-400")} />
+          <span className="min-w-0 flex-1 text-sm leading-relaxed text-foreground">{tellStory(data.story)}</span>
+          <span className="shrink-0 text-[13px] font-medium text-muted-foreground">Details</span>
+        </button>
+      )}
 
       {data ? (
         <AppMap data={data} filter={filter} onOpen={show} />

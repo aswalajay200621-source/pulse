@@ -16,6 +16,7 @@ import type { SecurityFindingRecord } from "@/app/actions/security";
 import { explainFinding } from "@/lib/explanations/engine";
 import { buildVerifyPrompt } from "@/lib/setup/verify-prompt";
 import { Button } from "@/components/ui/button";
+import { FixButton } from "@/components/shared/fix-button";
 import { CheckField, CopyButton, CopyLine, Fold, List, Note, Panel, Point, Row, Section, dateTime, severityTone, type Tone } from "@/components/shared/panel";
 
 const SCAN: Record<string, { value: string; tone: Tone }> = {
@@ -204,6 +205,7 @@ export function DeepScanTab({
                   <Point title="What is it?">{x.whatHappened}</Point>
                   <Point title="Why does it matter?">{x.whyItMatters} {x.whatCouldHappen}</Point>
                   <Point title="How to fix it">{x.howToFix}</Point>
+                  <div className="flex flex-wrap items-center gap-3"><FixButton fix={{ appName: applicationName, appUrl: applicationUrl, problem: x.plainTitle, meaning: `${x.whatHappened} ${x.whyItMatters}`, where: x.affectedTarget, change: `${x.howToFix}\n${x.developerFix}` }} /></div>
                   <Fold title="Details for your developer">
                     <Point title={x.title}>{x.technicalDetails}</Point>
                     <Point title="Fix">{x.developerFix}</Point>

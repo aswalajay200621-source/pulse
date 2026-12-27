@@ -10,6 +10,8 @@ import { validateApplicationUrl } from "@/lib/security/url-validator";
 import { scrubString } from "@/lib/errors/scrubber";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { notifyOwner } from "@/lib/alerts/notify-owner";
+import { outageAftermath } from "@/lib/alerts/outage";
+import { recentUpdateHint } from "@/lib/updates/track";
 import { explainBackendFailure } from "@/lib/plain-words";
 
 export interface HealthCheckResult {
@@ -164,7 +166,7 @@ export async function recordHealthCheckResult(
     // Check for existing open incident
     const { data: openIncident } = await supabaseAdmin
       .from("health_check_incidents")
-      .select("id")
+      .select("id, started_at")
       .eq("application_id", applicationId)
       .eq("status", "open")
       .maybeSingle();
@@ -182,7 +184,7 @@ export async function recordHealthCheckResult(
           application_id: applicationId,
           severity: "low",
           title: `${appName}: backend and database are working again`,
-          description: "Pulse checked your backend and database and got a normal answer.",
+          description: `Pulse checked your backend and database and got a normal answer.${await outageAftermath(supabaseAdmin, applicationId, openIncident.started_at)}`,
           tab: "health-check",
         }, app);
       }
@@ -220,7 +222,7 @@ export async function recordHealthCheckResult(
           application_id: applicationId,
           severity: "high",
           title: databaseDown ? `${appName}: the ${databaseDown}` : `${appName}: backend or database not working`,
-          description: `The backend check (${healthPath}) failed ${CONSECUTIVE_FAILURES_FOR_ALERT} times in a row. Reason: ${result.errorMessage || "unknown"}. ${databaseDown ? "Logging in, saving and loading data may not work. What to do: open your database provider (for example Supabase) and restore or restart the database." : "Parts of your app may not work."}`,
+          description: `The backend check (${healthPath}) failed ${CONSECUTIVE_FAILURES_FOR_ALERT} times in a row. Reason: ${result.errorMessage || "unknown"}. ${databaseDown ? "Logging in, saving and loading data may not work. What to do: open your database provider (for example Supabase) and restore or restart the database." : "Parts of your app may not work."}${await recentUpdateHint(supabaseAdmin, applicationId)}`,
           tab: "health-check",
         }, app);
       }

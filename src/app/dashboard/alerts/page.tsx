@@ -5,6 +5,8 @@ import * as React from "react";
 import { getAlerts, markAlertRead, markAllAlertsRead } from "@/app/actions/alerts";
 import type { AlertRecord } from "@/lib/supabase/types";
 import { StatusBadge } from "@/components/shared/status-badge";
+import { FixButton } from "@/components/shared/fix-button";
+import { fixForAlert } from "@/lib/fix-prompt";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -138,6 +140,7 @@ export default function AlertsPage() {
             const isRecovery =
               alert.title.toLowerCase().includes("back online") ||
               /recovered|working again|running again|building normally/i.test(plainMessage(alert.title));
+            const fix = alert.is_read || isRecovery ? null : fixForAlert({ ...alert, title: plainMessage(alert.title), description: plainMessage(alert.description || "") }, alert.applications);
             return (
             <Card
               key={alert.id}
@@ -182,7 +185,8 @@ export default function AlertsPage() {
                   </p>
                 </div>
 
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="flex max-w-xs flex-wrap items-center gap-2 shrink-0">
+                  {fix && <FixButton fix={fix} />}
                   <Button
                     variant="ghost"
                     size="sm"

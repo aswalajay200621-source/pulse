@@ -1,5 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { inKnownOutage } from "./outage";
+import { sendTelegramAlert, telegramConfigured } from "./telegram";
 import { meetsMinSeverity, sendToChannel, type AlertSeverity, type MinSeverity } from "./channels";
 
 export interface NewAlert {
@@ -9,36 +11,46 @@ export interface NewAlert {
   title: string;  description: string;
   /** Tab the Slack / Discord link opens on the app page, e.g. "errors". Not saved. */
   tab?: string;
+  /**
+   * Often only a side effect of an outage (visitors' errors, a failed login). While the owner already
+   * knows about an outage, it is saved in Pulse but not sent again. Not saved.
+   */
+  sideEffect?: boolean;
 }
 
 /**
  * The one way to create an alert: saves it (Alerts page, bell) and then sends it to the
- * owner's Slack / Discord if they connected them. Delivery problems never reach the caller.
+ * owner's Slack / Discord / Telegram if they connected them. Delivery problems never reach the caller.
  */
 export async function createAlert(
   client: SupabaseClient<any, any, any>,
   alert: NewAlert
-): Promise<{ ok: boolean }> {
-  const { tab: _tab, ...row } = alert;
+): Promise<{ ok: boolean; folded?: boolean }> {
+  const { tab: _tab, sideEffect, ...row } = alert;
+  const folded = sideEffect ? await inKnownOutage(createAdminClient(), alert.application_id).catch(() => false) : false;
+  if (folded) row.description += " This happened during the outage Pulse already told you about.";
   const { error } = await client.from("alerts").insert(row);
   if (error) {
     console.error("[Alerts] Could not save alert:", error.message);
     return { ok: false };
   }
-  await deliverToChannels(alert);
-  return { ok: true };
+  if (!folded) await deliverToChannels(alert);
+  return { ok: true, folded };
 }
 
 async function deliverToChannels(alert: NewAlert): Promise<void> {
   try {
     const admin = createAdminClient();
-    const { data: channels } = await admin
-      .from("notification_channels")
-      .select("slack_webhook_url, discord_webhook_url, min_severity")
-      .eq("user_id", alert.user_id)
-      .maybeSingle();
-    if (!channels || (!channels.slack_webhook_url && !channels.discord_webhook_url)) return;
-    if (!meetsMinSeverity(alert.severity, channels.min_severity as MinSeverity)) return;
+    const [{ data: channels }, { data: telegram }] = await Promise.all([
+      admin
+        .from("notification_channels")
+        .select("slack_webhook_url, discord_webhook_url, min_severity")
+        .eq("user_id", alert.user_id)
+        .maybeSingle(),
+      telegramConfigured() ? admin.from("telegram_links").select("chat_id").eq("user_id", alert.user_id).maybeSingle() : Promise.resolve({ data: null }),
+    ]);
+    if (!channels?.slack_webhook_url && !channels?.discord_webhook_url && !telegram) return;
+    if (!meetsMinSeverity(alert.severity, (channels?.min_severity as MinSeverity) ?? "low")) return;
 
     const { data: app } = await admin
       .from("applications")
@@ -54,8 +66,9 @@ async function deliverToChannels(alert: NewAlert): Promise<void> {
       link: `${appBaseUrl()}/dashboard/applications/${alert.application_id}${alert.tab ? `?tab=${alert.tab}` : ""}`,
     };
     const sends = [];
-    if (channels.slack_webhook_url) sends.push(sendToChannel("slack", channels.slack_webhook_url, message));
-    if (channels.discord_webhook_url) sends.push(sendToChannel("discord", channels.discord_webhook_url, message));
+    if (channels?.slack_webhook_url) sends.push(sendToChannel("slack", channels.slack_webhook_url, message));
+    if (channels?.discord_webhook_url) sends.push(sendToChannel("discord", channels.discord_webhook_url, message));
+    if (telegram) sends.push(sendTelegramAlert(telegram.chat_id, message));
     for (const r of await Promise.all(sends)) if (!r.ok) console.error("[Alerts] Channel delivery failed:", r.error);
   } catch (err) {
     console.error("[Alerts] Channel delivery failed:", err instanceof Error ? err.message : "unknown");

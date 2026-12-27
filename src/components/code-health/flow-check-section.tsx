@@ -12,16 +12,19 @@ import {
   type FlowCheckPublic,
 } from "@/app/actions/flow-checks";
 import { Button } from "@/components/ui/button";
+import { FixButton } from "@/components/shared/fix-button";
 import { Input } from "@/components/ui/input";
 import { CheckField, Field, Fold, List, Note, Panel, Row, SELECT, Section, dateTime } from "@/components/shared/panel";
 
 interface FlowCheckSectionProps {
+  app: { name: string; url: string };
   applicationId: string;
   domainVerified: boolean;
   onChanged?: () => void;
 }
 
 export function FlowCheckSection({
+  app,
   applicationId,
   domainVerified,
   onChanged,
@@ -129,6 +132,20 @@ export function FlowCheckSection({
           return (
             <Fold key={c.id} tone={!last ? "off" : last.ok ? "ok" : "bad"} title={c.name} note={last ? `Last tested ${dateTime(last.checked_at)}` : "The first test runs soon"} value={!last ? "Waiting" : last.ok ? "Working" : "Not working"}>
               <Note>Signs in as {c.test_email} at <span className="break-all">{c.login_url}</span></Note>
+              {last && !last.ok && (
+                <div className="flex flex-wrap items-center gap-3">
+                  <FixButton
+                    fix={{
+                      appName: app.name,
+                      appUrl: app.url,
+                      problem: "Signing in with the test account fails",
+                      where: c.login_url,
+                      meaning: "Either the login itself is broken, or the test account's password changed, or the login page moved.",
+                      evidence: [{ label: "Answer", text: last.status_code ? describeStatusCode(last.status_code) : "No answer" }],
+                    }}
+                  />
+                </div>
+              )}
               {c.recent_results.length > 0 && (
                 <List>
                   {c.recent_results.map((r) => (

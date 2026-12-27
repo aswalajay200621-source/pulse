@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { getPerformanceSummary, type PerfSummary } from "@/app/actions/performance";
 import { Fold, List, Note, Panel, Row, Section, type Tone } from "@/components/shared/panel";
+import { FixButton } from "@/components/shared/fix-button";
 import { cn } from "@/lib/utils";
 import { rate, type Rating, THRESHOLDS } from "@/lib/perf/normalize";
 
@@ -39,7 +40,7 @@ const CARDS: { metric: keyof typeof THRESHOLDS; key: keyof PerfSummary["overview
   { metric: "load", key: "load_p75", title: "Full page load", help: "Until everything has loaded. Good: under 3 s." },
 ];
 
-export function PerformanceTab({ applicationId }: { applicationId: string }) {
+export function PerformanceTab({ applicationId, app }: { applicationId: string; app: { name: string; url: string } }) {
   const [days, setDays] = React.useState<number>(7);
   const [data, setData] = React.useState<PerfSummary | null>(null);
   const [error, setError] = React.useState<string | null>(null);
@@ -64,6 +65,8 @@ export function PerformanceTab({ applicationId }: { applicationId: string }) {
   const empty = data && data.overview.views === 0 && data.apis.length === 0;
   const slowPages = data ? [...data.pages].sort((a, b) => (b.lcp_p75 ?? b.load_p75 ?? 0) - (a.lcp_p75 ?? a.load_p75 ?? 0)) : [];
   const slowApis = data ? [...data.apis].sort((a, b) => (b.p75_ms ?? 0) - (a.p75_ms ?? 0)) : [];
+
+  const slow = data ? CARDS.filter((c) => ["poor", "needs-improvement"].includes(rate(c.metric, data.overview[c.key]) ?? "")) : [];
 
   const th = "py-2.5 pl-3 text-right font-medium first:pl-0 first:text-left";
   const td = "py-2.5 pl-3 text-right tabular-nums";
@@ -105,6 +108,24 @@ export function PerformanceTab({ applicationId }: { applicationId: string }) {
                 );
               })}
             </List>
+            {slow.length > 0 && (
+              <div className="flex flex-wrap items-center gap-3">
+                <FixButton
+                  fix={{
+                    appName: app.name,
+                    appUrl: app.url,
+                    problem: `Pages are slower than they should be: ${slow.map((c) => c.title.toLowerCase()).join(", ")}`,
+                    meaning: slow.map((c) => `${c.title}: ${c.help}`).join("\n"),
+                    change: "Find what makes the slowest pages slow, such as large images, big scripts, slow requests or missing sizes, and fix the biggest cause first.",
+                    evidence: [
+                      { label: "Measured from real visits", text: slow.map((c) => `${c.title}: ${c.metric === "cls" ? fmtCls(data.overview[c.key]) : fmtMs(data.overview[c.key])}`).join("\n") },
+                      { label: "Slowest pages", text: slowPages.slice(0, 5).map((p) => `${p.route}: ${fmtMs(p.lcp_p75 ?? p.load_p75)}`).join("\n") },
+                      { label: "Slowest requests", text: slowApis.slice(0, 5).map((a) => `${a.method} ${a.endpoint}: ${fmtMs(a.p75_ms)}`).join("\n") },
+                    ],
+                  }}
+                />
+              </div>
+            )}
           </Section>
 
           <List>

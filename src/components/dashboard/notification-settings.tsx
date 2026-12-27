@@ -8,6 +8,9 @@ import { AlertCircle, CheckCircle2, Save } from "lucide-react";
 import {
   connectChannel,
   disconnectChannel,
+  disconnectTelegram,
+  isTelegramConnected,
+  startTelegram,
   getNotificationSettings,
   saveNotificationSettings,
   type NotificationSettings,
@@ -78,6 +81,73 @@ function ChannelRow({ kind, connected, onChange }: { kind: ChannelKind; connecte
         )}
       </div>
       <p className="text-[11px] text-muted-foreground">{help.how}</p>
+      {error && (
+        <p role="alert" className="flex items-center gap-1 text-xs text-red-500">
+          <AlertCircle className="h-3.5 w-3.5 shrink-0" /> {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function TelegramRow({ connected, onChange }: { connected: boolean; onChange: (c: boolean) => void }) {
+  const [link, setLink] = React.useState<string | null>(null);
+  const [busy, setBusy] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
+  const changed = React.useRef(onChange);
+  changed.current = onChange;
+
+  // While the person is over in Telegram, notice by itself when they press Start
+  React.useEffect(() => {
+    if (!link || connected) return;
+    const stop = Date.now() + 15 * 60_000;
+    const timer = window.setInterval(async () => {
+      if (Date.now() > stop) return setLink(null);
+      if (!document.hidden && (await isTelegramConnected().catch(() => false))) {
+        setLink(null);
+        changed.current(true);
+      }
+    }, 3000);
+    return () => window.clearInterval(timer);
+  }, [link, connected]);
+
+  const connect = async () => {
+    setBusy(true);
+    setError(null);
+    const res = await startTelegram().catch(() => ({ link: undefined, error: "Something went wrong. Try again." }));
+    if (res.link) setLink(res.link);
+    else setError(res.error ?? "Something went wrong.");
+    setBusy(false);
+  };
+  const disconnect = async () => {
+    setBusy(true);
+    setError(null);
+    const res = await disconnectTelegram().catch(() => ({ success: false, error: "Something went wrong. Try again." }));
+    if (res.success) onChange(false);
+    else setError(res.error ?? "Something went wrong.");
+    setBusy(false);
+  };
+
+  return (
+    <div className="space-y-2 rounded-lg border border-border/60 p-3">
+      <div className="flex items-center justify-between gap-3">
+        <span className="text-xs font-semibold text-foreground">Telegram</span>
+        {connected && (
+          <span className="flex items-center gap-1 text-[11px] text-emerald-600 dark:text-emerald-400">
+            <CheckCircle2 className="h-3.5 w-3.5" /> Connected
+          </span>
+        )}
+      </div>
+      <p className="text-[11px] text-muted-foreground">
+        {connected ? "Alerts arrive as a message on your phone." : link ? "Open Telegram and press Start. This page notices by itself." : "Free, and the easiest way to get alerts on your phone. You only need the Telegram app."}
+      </p>
+      {connected ? (
+        <Button type="button" size="sm" variant="outline" disabled={busy} onClick={disconnect}>Disconnect</Button>
+      ) : link ? (
+        <a href={link} target="_blank" rel="noopener noreferrer" className="inline-flex h-8 items-center rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Open Telegram</a>
+      ) : (
+        <Button type="button" size="sm" disabled={busy} onClick={connect}>{busy ? "Working…" : "Connect Telegram"}</Button>
+      )}
       {error && (
         <p role="alert" className="flex items-center gap-1 text-xs text-red-500">
           <AlertCircle className="h-3.5 w-3.5 shrink-0" /> {error}
@@ -172,11 +242,12 @@ export function NotificationSettingsPanel() {
                 checked={s.weeklyReport}
                 onChange={(v) => patch({ weeklyReport: v })}
               />
+              {s.telegramConnected !== null && <TelegramRow connected={s.telegramConnected} onChange={(c) => patch({ telegramConnected: c })} />}
               <ChannelRow kind="slack" connected={s.slackConnected} onChange={(c) => patch({ slackConnected: c })} />
               <ChannelRow kind="discord" connected={s.discordConnected} onChange={(c) => patch({ discordConnected: c })} />
               <div className="space-y-1.5">
                 <label htmlFor="min-severity" className="text-xs font-medium text-foreground">
-                  Which alerts go to Slack and Discord
+                  Which alerts go to {s.telegramConnected !== null ? "Telegram, " : ""}Slack and Discord
                 </label>
                 <select
                   id="min-severity"

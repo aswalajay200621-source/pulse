@@ -100,7 +100,7 @@ globalThis.fetch = realFetch;
 // --- A real error report, from the app to Slack ---
 const { NextRequest } = load("next/server");
 const ingest = load("../src/app/api/ingest/error/route.ts");
-async function report({ group = null, count = 0, message = "Cannot read properties of undefined (reading 'id')" }) {
+async function report({ group = null, count = 0, outage = false, message = "Cannot read properties of undefined (reading 'id')" }) {
   const saved = [];
   let slack = null;
   globalThis.fetch = async (input, init) => {
@@ -120,7 +120,7 @@ async function report({ group = null, count = 0, message = "Cannot read properti
     };
     const row = rows[table];
     const single = String(new Headers(init?.headers).get("accept")).includes("pgrst.object");
-    return new Response(method === "HEAD" ? null : JSON.stringify(single ? row : row ? [row] : []), { status: 200, headers: { "Content-Type": "application/json", "Content-Range": `0-0/${count}` } });
+    return new Response(method === "HEAD" ? null : JSON.stringify(single ? row : row ? [row] : []), { status: 200, headers: { "Content-Type": "application/json", "Content-Range": `0-0/${table.endsWith("_incidents") ? Number(outage) : count}` } });
   };
   const res = await ingest.POST(new NextRequest("https://pulse.test/api/ingest/error", {
     method: "POST",
@@ -138,6 +138,8 @@ e = await report({ group: old, count: 9 });
 check("tenth time: says how often", e.slack?.includes("happened 10 times in 24 hours: TypeError"), e);
 e = await report({ group: { ...old, status: "resolved" }, count: 2 });
 check("fixed error returns", e.slack?.includes("An error came back: TypeError"), e);
+e = await report({ outage: true });
+check("error during a known outage: saved, not sent again", e.saved.length === 1 && e.slack === null && e.saved[0].description.includes("during the outage") && !("sideEffect" in e.saved[0]), e);
 e = await report({ message: "<!channel> hello" });
 check("error text can't ping a channel", e.slack && !e.slack.includes("<!channel>"), e);
 globalThis.fetch = realFetch;

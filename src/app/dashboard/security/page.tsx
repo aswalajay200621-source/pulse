@@ -311,7 +311,7 @@ export default function SecurityScansPage() {
                   </div>
                 )}
 
-                <FindingExplanationCard explained={explained} />
+                <FindingExplanationCard explained={explained} app={finding.status === "open" ? applications.find((a) => a.id === finding.application_id) : null} />
               </div>
               );
             })

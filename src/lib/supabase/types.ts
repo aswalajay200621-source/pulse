@@ -78,6 +78,8 @@ export interface SecurityFindingRecord {
 }
 
 export interface AlertRecord {
+  /** Only filled by getAlerts */
+  applications?: { name: string; url: string } | null;
   id: string;
   user_id: string;
   application_id: string;

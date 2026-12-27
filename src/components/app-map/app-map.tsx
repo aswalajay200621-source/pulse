@@ -6,7 +6,7 @@ import { timeAgo } from "@/components/bounties/shared";
 import type { AppMapData } from "@/app/actions/app-map";
 import { vitality, type BranchId, type BranchState, type MapActivity, type MapBranch } from "@/lib/app-map";
 
-export type PanelId = BranchId | "score";
+export type PanelId = BranchId | "score" | "start" | "story";
 export type MapFilter = "all" | "failing";
 
 const DOT: Record<BranchState, string> = {

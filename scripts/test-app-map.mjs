@@ -32,7 +32,7 @@ const good = {
   scans: [{ id: "s", scan_status: "completed", scanned_at: ago(60), findings_count: 0 }],
   deepScans: [{ id: "d", status: "completed", started_at: ago(90), findings_count: 0 }],
   expiries: [{ category: "ssl_certificate", name: "SSL", days_remaining: 60, status: "healthy" }],
-  repo: { repository_full_name: "me/shop", last_run_conclusion: "success" }, repoLinked: true,
+  repo: { repository_full_name: "me/shop", last_run_conclusion: "success" }, repoLinked: true, updates: [],
   protection: { connected: 6, total: 6, attention: [] },
   statusPage: { is_public: true, slug: "abc" },
 };
@@ -87,6 +87,15 @@ is("failed scan is not 'no issues'", "security", { scans: [{ id: "s", scan_statu
 is("SSL in 5 days", "expiry", { expiries: [{ category: "ssl_certificate", name: "SSL", days_remaining: 5 }] }, "bad", "5 days left");
 is("expired", "expiry", { expiries: [{ category: "domain", name: "D", days_remaining: -1 }] }, "bad", "Expired");
 is("build failing", "code", { repo: { repository_full_name: "me/shop", last_run_conclusion: "failure" } }, "warn", "Last update failed");
+const update = (verdict, min = 60, reasons = []) => ({ updates: [{ verdict, detected_at: ago(min), reasons }] });
+is("update broke something", "code", update("broken", 60, ["Your site went down"]), "bad", "Update broke it");
+is("broken update wins over a failed GitHub lookup", "code", { ...update("broken"), repoLinked: null }, "bad");
+is("update needs a look", "code", update("look", 60, ["1 new error appeared"]), "warn", "Check the update");
+is("watching an update", "code", update("checking", 5), "info", "New update");
+is("safe update, no GitHub", "code", { ...update("safe"), repoLinked: false, repo: null }, "ok", "Update is safe");
+is("a safe update doesn't hide a failed build", "code", { ...update("safe"), repo: { repository_full_name: "me/shop", last_run_conclusion: "failure" } }, "warn", "Last update failed");
+is("an old broken update is history", "code", update("broken", 1500), "ok");
+is("first version isn't an update", "code", update("first"), "ok", "Last update OK");
 is("no repo", "code", { repoLinked: false, repo: null }, "off");
 is("status page off", "status-page", { statusPage: null }, "off");
 
