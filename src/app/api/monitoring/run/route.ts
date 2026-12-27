@@ -11,6 +11,7 @@ import { runHealthCheck, recordHealthCheckResult } from "@/lib/monitoring/health
 import { getActiveMaintenance } from "@/lib/monitoring/maintenance";
 import { checkMissedHeartbeats } from "@/lib/monitoring/heartbeats";
 import { runDueFlowChecks } from "@/lib/flow-checks/run";
+import { isDatabaseTimer } from "@/lib/monitoring/timer-auth";
 import { judgeRecentUpdates } from "@/lib/updates/track";
 
 export const dynamic = "force-dynamic";
@@ -58,7 +59,9 @@ function getBucketKey(at: Date = new Date()): string {
 
 export async function POST(request: NextRequest) {
   const startedAt = Date.now();
-  if (!verifyCronSecret(request.headers.get("authorization"))) {
+  const supabaseAdmin = createAdminClient();
+  const auth = request.headers.get("authorization");
+  if (!verifyCronSecret(auth) && !(await isDatabaseTimer(supabaseAdmin, auth))) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -73,7 +76,6 @@ export async function POST(request: NextRequest) {
   }
 
   const idempotencyKey = customKey || getBucketKey();
-  const supabaseAdmin = createAdminClient();
 
   // 1. Acquire idempotent job lock
   const { data: job, error: jobInsertError } = await supabaseAdmin

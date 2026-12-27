@@ -224,6 +224,22 @@ for (const t of ["11:59:58", "12:05:01", "12:09:57", "12:15:03"]) keys.push(awai
 check("a few seconds early or late still counts as its own run", keys.join() === ["12:00", "12:05", "12:10", "12:15"].map((t) => `cron-2026-12-27T${t}Z`).join(), keys);
 check("the same moment twice is one run", (await keyAt("2026-12-27T12:05:20Z")) === keys[1]);
 
+// --- The timer inside the database ---
+missing.clear();
+const timerSecret = "ab12".repeat(16);
+const runWith = async (authorization) => {
+  tables = { server_settings: timerSaved ? [{ key: "timer_secret_sha256", value: timerSaved }] : [], monitoring_jobs: [] };
+  return (await POST(new server.NextRequest("https://pulse.test/api/monitoring/run", { method: "POST", headers: authorization ? { authorization } : {} }))).status;
+};
+let timerSaved = crypto.createHash("sha256").update(timerSecret).digest("hex");
+check("the database timer may start the checks", (await runWith(`Bearer ${timerSecret}`)) === 200);
+check("the old timer still may", (await runWith("Bearer test-only-secret")) === 200);
+for (const bad of [null, "Bearer ", `Bearer ${"0".repeat(64)}`, `Bearer ${timerSaved}`, timerSecret, "Bearer wrong"]) check("refused: " + String(bad).slice(0, 20), (await runWith(bad)) === 401);
+timerSaved = null;
+check("no timer set up: refused", (await runWith(`Bearer ${timerSecret}`)) === 401);
+timerSaved = "";
+check("empty fingerprint: refused", (await runWith(`Bearer ${timerSecret}`)) === 401);
+
 console.error = quiet;
 console.log(`${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
