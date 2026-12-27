@@ -3,10 +3,11 @@ import { cookies } from "next/headers";
 import crypto from "node:crypto";
 import { isGitHubAppConfigured } from "@/lib/github/app";
 import { createClient } from "@/lib/supabase/server";
+import { safePath } from "@/lib/safe-path";
 
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url);
-  const redirectTarget = searchParams.get("redirect") || "/dashboard/settings?tab=github";
+  const redirectTarget = safePath(searchParams.get("redirect"), "/dashboard/settings?tab=github");
 
   if (!isGitHubAppConfigured()) {
     return NextResponse.redirect(

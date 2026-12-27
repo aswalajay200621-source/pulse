@@ -29,13 +29,16 @@ export async function GET(
   const supabaseAdmin = createAdminClient();
   const { data: page } = await supabaseAdmin
     .from("status_pages")
-    .select("application_id, is_public")
+    .select("application_id, user_id, is_public, applications(user_id)")
     .eq("slug", slug)
     .maybeSingle();
 
   if (!page || !page.is_public) {
     return new NextResponse("Not Found", { status: 404 });
   }
+  // The page must belong to the app's real owner
+  const owner = (page.applications as unknown as { user_id: string } | null)?.user_id;
+  if (owner !== page.user_id) return new NextResponse("Not Found", { status: 404 });
 
   const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
   const { websiteChecks, healthChecks } = await fetchAllChecksSince(

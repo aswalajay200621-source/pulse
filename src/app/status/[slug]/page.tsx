@@ -21,11 +21,14 @@ async function getPublicStatusData(slug: string) {
   const supabaseAdmin = createAdminClient();
   const { data: page } = await supabaseAdmin
     .from("status_pages")
-    .select("application_id, user_id, is_public, title, allow_indexing")
+    .select("application_id, user_id, is_public, title, allow_indexing, applications(user_id)")
     .eq("slug", slug)
     .maybeSingle();
 
   if (!page || !page.is_public) return null;
+  // The page must belong to the app's real owner
+  const owner = (page.applications as unknown as { user_id: string } | null)?.user_id;
+  if (owner !== page.user_id) return null;
 
   const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
   const [{ websiteChecks, healthChecks }, incidentsRes, hcIncidentsRes, maintenanceRes] = await Promise.all([
