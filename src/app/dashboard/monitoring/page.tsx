@@ -108,7 +108,7 @@ export default function MonitoringPage() {
             onChange={(e) => setSelectedAppId(e.target.value)}
             className="h-8 rounded-md border border-border/70 bg-card px-2.5 text-xs text-foreground"
           >
-            <option value="all">All Applications ({applications.length})</option>
+            <option value="all">{data ? `All Applications (${applications.length})` : "All Applications"}</option>
             {applications.map((app) => (
               <option key={app.id} value={app.id}>
                 {app.name}
@@ -146,9 +146,23 @@ export default function MonitoringPage() {
 
       {error && (
         <div className="rounded-md border border-red-500/30 bg-red-500/10 p-3 text-xs text-red-500">
-          Failed to load monitoring data: {error}
+          {error}
         </div>
       )}
+
+      {/* Nothing is known yet, so say nothing about the apps: "no outages" here would be a guess */}
+      {!data ? (
+        !error && (
+          <div role="status" className="space-y-4">
+            <p className="text-sm text-muted-foreground">Loading your checks…</p>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              {[0, 1, 2, 3].map((n) => <div key={n} className="h-32 animate-pulse rounded-lg border border-border/60 bg-muted/20" />)}
+            </div>
+            <div className="h-72 animate-pulse rounded-lg border border-border/60 bg-muted/20" />
+          </div>
+        )
+      ) : (
+      <>
 
       {/* KPI Stats */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -411,6 +425,8 @@ export default function MonitoringPage() {
           )}
         </CardContent>
       </Card>
+      </>
+      )}
     </div>
   );
 }

@@ -26,8 +26,12 @@ import {
   User,
   Sliders,
   HandCoins,
+  Activity,
+  ShieldCheck,
+  CalendarClock,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { crumbLabel, matches, type SearchApp } from "@/lib/search";
 
 interface NavItem {
   title: string;
@@ -35,6 +39,14 @@ interface NavItem {
   icon: React.ComponentType<{ className?: string }>;
   badge?: string | number;
 }
+
+/** Pages that aren't in the side menu but can be searched for */
+const morePages: NavItem[] = [
+  { title: "Alerts", href: "/dashboard/alerts", icon: Bell },
+  { title: "Monitoring history", href: "/dashboard/monitoring", icon: Activity },
+  { title: "Security Scans", href: "/dashboard/security", icon: ShieldCheck },
+  { title: "Expiry dates", href: "/dashboard/expiry", icon: CalendarClock },
+];
 
 const navItems: NavItem[] = [
   { title: "Overview", href: "/dashboard", icon: LayoutDashboard },
@@ -56,7 +68,8 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   // Authenticated user state
   const [userEmail, setUserEmail] = React.useState<string>("");
   const [userName, setUserName] = React.useState<string>("");
-  const [appCount, setAppCount] = React.useState<number>(0);
+  /** null = not loaded */
+  const [apps, setApps] = React.useState<SearchApp[] | null>(null);
   const [unreadAlertsCount, setUnreadAlertsCount] = React.useState<number>(0);
   const [signingOut, setSigningOut] = React.useState(false);
 
@@ -91,12 +104,11 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
 
           // Fetch real counts for the logged-in user only
           const [appsRes, alertsRes] = await Promise.all([
-            supabase.from("applications").select("id").eq("user_id", user.id),
+            supabase.from("applications").select("id, name, url").eq("user_id", user.id).order("name"),
             supabase.from("alerts").select("id", { count: "exact", head: true }).eq("user_id", user.id).eq("is_read", false),
           ]);
 
-          const userAppIds = (appsRes.data || []).map((a: { id: string }) => a.id);
-          setAppCount(userAppIds.length);
+          setApps(appsRes.data);
           setUnreadAlertsCount(alertsRes.count ?? 0);
         }
       } catch {
@@ -106,6 +118,20 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
 
     loadUserSession();
   }, [supabase]);
+
+  // Apps can be added or renamed after the page opened, so searching looks them up again
+  React.useEffect(() => {
+    if (!searchOpen) return;
+    let current = true;
+    supabase
+      .from("applications")
+      .select("id, name, url")
+      .order("name")
+      .then(({ data }: { data: SearchApp[] | null }) => {
+        if (current && data) setApps(data);
+      });
+    return () => { current = false; };
+  }, [searchOpen, supabase]);
 
   const handleSignOut = async () => {
     setSigningOut(true);
@@ -146,14 +172,11 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   const pathSegments = pathname.split("/").filter(Boolean);
   const breadcrumbList = pathSegments.map((seg, i) => {
     const href = "/" + pathSegments.slice(0, i + 1).join("/");
-    let label = seg.charAt(0).toUpperCase() + seg.slice(1);
-    if (seg === "dashboard") label = "Home";
-    if (seg === "security") label = "Security Scans";
-    if (seg === "applications") label = "Applications";
-    return { href, label };
+    return { href, label: crumbLabel(seg, apps) };
   });
 
-  const filteredApps: Array<{ id: string; name: string; url: string; status?: string; uptimePercent?: number }> = [];
+  const foundApps = (apps ?? []).filter((a) => matches(searchQuery, a.name, a.url));
+  const foundPages = [...navItems, ...morePages].filter((p) => matches(searchQuery, p.title));
 
   const initials = userName
     ? userName
@@ -228,7 +251,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
             const Icon = item.icon;
             const badgeValue =
               item.href === "/dashboard/applications"
-                ? `${appCount}/3`
+                ? apps ? `${apps.length}/3` : undefined
                 : item.badge;
 
             return (
@@ -287,27 +310,27 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
       <div className="flex flex-1 flex-col min-w-0">
         {/* Top Navigation Bar */}
         <header className="print:hidden sticky top-0 z-30 flex h-16 items-center justify-between border-b border-border/70 bg-background/80 px-4 sm:px-6 backdrop-blur-md">
-          <div className="flex items-center gap-3">
+          <div className="flex min-w-0 items-center gap-3">
             <button
               onClick={() => setMobileOpen(true)}
-              className="flex lg:hidden h-8 w-8 items-center justify-center rounded-md border border-border/70 text-muted-foreground hover:text-foreground"
+              className="flex shrink-0 lg:hidden h-8 w-8 items-center justify-center rounded-md border border-border/70 text-muted-foreground hover:text-foreground"
             >
               <Menu className="h-4 w-4" />
             </button>
 
             {/* Breadcrumbs */}
-            <nav className="flex items-center gap-1.5 text-xs sm:text-sm text-muted-foreground">
+            <nav className="flex min-w-0 items-center gap-1.5 text-xs sm:text-sm text-muted-foreground">
               {breadcrumbList.map((crumb, idx) => (
                 <React.Fragment key={crumb.href}>
-                  {idx > 0 && <span className="text-muted-foreground/40">/</span>}
+                  {idx > 0 && <span className="hidden text-muted-foreground/40 sm:inline">/</span>}
                   {idx === breadcrumbList.length - 1 ? (
-                    <span className="font-semibold text-foreground truncate max-w-[150px] sm:max-w-none">
+                    <span className="min-w-0 truncate font-semibold text-foreground">
                       {crumb.label}
                     </span>
                   ) : (
                     <Link
                       href={crumb.href}
-                      className="hover:text-foreground transition-colors"
+                      className="hidden shrink-0 transition-colors hover:text-foreground sm:inline"
                     >
                       {crumb.label}
                     </Link>
@@ -317,14 +340,14 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
             </nav>
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-3">
+          <div className="flex shrink-0 items-center gap-2 pl-3 sm:gap-3">
             {/* Quick Search Trigger */}
             <button
               onClick={() => setSearchOpen(true)}
               className="flex items-center gap-2 h-8 rounded-md border border-border/80 bg-card px-2.5 sm:px-3 text-xs text-muted-foreground hover:border-border transition-colors focus:outline-none"
             >
               <Search className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Search monitors...</span>
+              <span className="hidden sm:inline">Search…</span>
               <kbd className="hidden sm:inline-flex rounded border border-border/60 bg-muted px-1.5 font-mono text-[10px]">
                 ⌘K
               </kbd>
@@ -419,7 +442,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
               <Search className="h-4 w-4 text-muted-foreground" />
               <Input
                 autoFocus
-                placeholder="Type an application name, URL or page..."
+                placeholder="Type the name of an app or a page"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="border-0 shadow-none focus-visible:ring-0 p-0 h-auto text-sm"
@@ -436,12 +459,12 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
               <p className="text-[11px] font-semibold text-muted-foreground uppercase px-2 py-1">
                 Applications
               </p>
-              {filteredApps.length === 0 ? (
+              {foundApps.length === 0 ? (
                 <div className="p-4 text-center text-xs text-muted-foreground">
-                  No applications matched "{searchQuery}"
+                  {!apps ? "Loading your apps…" : apps.length === 0 ? "You haven't added an app yet." : `No app matches "${searchQuery.trim()}"`}
                 </div>
               ) : (
-                filteredApps.map((app) => (
+                foundApps.map((app) => (
                   <Link
                     key={app.id}
                     href={`/dashboard/applications/${app.id}`}
@@ -456,17 +479,16 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                         {app.url}
                       </p>
                     </div>
-                    <span className="font-mono text-[11px] text-muted-foreground">
-                      {app.uptimePercent}%
-                    </span>
                   </Link>
                 ))
               )}
 
-              <p className="text-[11px] font-semibold text-muted-foreground uppercase px-2 pt-3 pb-1">
-                Quick Navigation
-              </p>
-              {navItems.map((n) => (
+              {foundPages.length > 0 && (
+                <p className="text-[11px] font-semibold text-muted-foreground uppercase px-2 pt-3 pb-1">
+                  Pages
+                </p>
+              )}
+              {foundPages.map((n) => (
                 <Link
                   key={n.href}
                   href={n.href}

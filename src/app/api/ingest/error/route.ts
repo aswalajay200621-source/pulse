@@ -71,6 +71,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   let payload: Record<string, unknown>;
   try {
     payload = JSON.parse(rawBody);
+    if (!payload || typeof payload !== "object") throw new Error();
   } catch {
     return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
   }

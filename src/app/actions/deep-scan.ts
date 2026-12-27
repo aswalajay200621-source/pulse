@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import {
   generateVerificationToken,
   verifyDomainOwnership,
@@ -32,6 +33,11 @@ export interface DeepScanAuditRecord {
   error_message: string | null;
   started_at: string;
   completed_at: string | null;
+}
+
+async function ownsApp(supabase: Awaited<ReturnType<typeof createClient>>, applicationId: string, userId: string): Promise<boolean> {
+  const { data } = await supabase.from("applications").select("id").eq("id", applicationId).eq("user_id", userId).maybeSingle();
+  return Boolean(data);
 }
 
 export async function getDeepScanState(applicationId: string): Promise<{
@@ -99,6 +105,7 @@ export async function initDomainVerification(applicationId: string): Promise<{
   const supabase = await createClient();
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return { error: "Unauthorized" };
+  if (!(await ownsApp(supabase, applicationId, user.id))) return { error: "Application not found." };
 
   const { data: existing } = await supabase
     .from("domain_verifications")
@@ -112,7 +119,7 @@ export async function initDomainVerification(applicationId: string): Promise<{
   }
 
   const token = generateVerificationToken();
-  const { data: created, error } = await supabase
+  const { data: created, error } = await createAdminClient()
     .from("domain_verifications")
     .insert({
       application_id: applicationId,
@@ -160,7 +167,8 @@ export async function checkDomainVerification(
   const now = new Date();
   const expiresAt = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
 
-  await supabase
+  const admin = createAdminClient();
+  const { error: saveError } = await admin
     .from("domain_verifications")
     .update({
       method,
@@ -168,6 +176,14 @@ export async function checkDomainVerification(
       expires_at: expiresAt.toISOString(),
     })
     .eq("id", ver.id);
+  if (saveError) return { error: "We found the code, but couldn't save that. Please try again." };
+
+  // The address may have been changed while we were looking: then this proves nothing about the new one
+  const { data: current } = await admin.from("applications").select("url").eq("id", applicationId).maybeSingle();
+  if (current?.url !== app.url) {
+    await admin.from("domain_verifications").update({ method: null, verified_at: null, expires_at: null }).eq("id", ver.id);
+    return { verified: false, error: "The app's web address changed while we were checking. Please try again." };
+  }
 
   revalidatePath(`/dashboard/applications/${applicationId}`);
   return { verified: true };
@@ -180,6 +196,7 @@ export async function recordScanConsent(applicationId: string): Promise<{
   const supabase = await createClient();
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return { error: "Unauthorized" };
+  if (!(await ownsApp(supabase, applicationId, user.id))) return { error: "Application not found." };
 
   const { error } = await supabase.from("scan_consents").upsert(
     {
@@ -281,8 +298,9 @@ export async function triggerDeepScan(applicationId: string): Promise<{
     return { error: "Daily limit reached: maximum 2 deep scans per application per 24 hours." };
   }
 
-  // 5. Create audit log record
-  const { data: scanRow, error: scanCreateErr } = await supabase
+  // 5. Create audit log record. Users can't write scans or results themselves, so the server does
+  const admin = createAdminClient();
+  const { data: scanRow, error: scanCreateErr } = await admin
     .from("deep_scans")
     .insert({
       application_id: applicationId,
@@ -311,7 +329,7 @@ export async function triggerDeepScan(applicationId: string): Promise<{
       else lowCount++;
 
       const findingKey = `${applicationId}:${f.findingKey}`;
-      await supabase.from("security_findings").upsert(
+      const { error: findingError } = await admin.from("security_findings").upsert(
         {
           application_id: applicationId,
           category: "deep_scan",
@@ -326,9 +344,10 @@ export async function triggerDeepScan(applicationId: string): Promise<{
         },
         { onConflict: "application_id,finding_key" }
       );
+      if (findingError) throw new Error("The scan finished, but its results couldn't be saved. Please try again.");
     }
 
-    await supabase
+    await admin
       .from("deep_scans")
       .update({
         status: "completed",
@@ -346,7 +365,7 @@ export async function triggerDeepScan(applicationId: string): Promise<{
     return { success: true, scanId: scanRow.id };
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : "Deep scan failed.";
-    await supabase
+    await admin
       .from("deep_scans")
       .update({
         status: "failed",

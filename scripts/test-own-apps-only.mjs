@@ -1,0 +1,119 @@
+// Nobody can claim, scan or connect what isn't theirs, and search works. Run: node scripts/test-own-apps-only.mjs
+// Real code against an in-memory database. fetch is replaced: nothing leaves.
+import path from "node:path";
+import fs from "node:fs";
+import os from "node:os";
+import { createRequire } from "node:module";
+import jitiPkg from "jiti";
+const root = path.resolve(import.meta.dirname, "..");
+const src = path.join(root, "src");
+let passed = 0, failed = 0;
+const check = (name, ok, extra) => { if (ok) return passed++; failed++; console.log("FAIL", name, extra === undefined ? "" : JSON.stringify(extra).slice(0, 400)); };
+
+// --- Stand-ins for the signed-in user's client, the server's client, the site visit and the scanner
+const fakes = fs.mkdtempSync(path.join(os.tmpdir(), "pulse-fakes-"));
+const fake = (name, code) => { const p = path.join(fakes, name + ".js"); fs.writeFileSync(p, code); return p; };
+const g = (globalThis.__t = { tables: {}, writes: [], onVerify: () => {}, verified: true, failFindings: false });
+function client(who) {
+  const from = (table) => {
+    const filters = []; let op = "select", values, one = false;
+    const q = {
+      select: () => q, order: () => q, limit: () => q, gte: () => q,
+      insert: (v) => ((op = "insert"), (values = v), q), update: (v) => ((op = "update"), (values = v), q), upsert: (v) => ((op = "upsert"), (values = v), q),
+      eq: (k, v) => (filters.push((r) => r[k] === v), q), maybeSingle: () => ((one = true), q), single: () => ((one = true), q),
+      then: (resolve) => {
+        const rows = (g.tables[table] ||= []);
+        if (op !== "select") g.writes.push(`${who} ${op} ${table}`);
+        // What the database refuses to a signed-in user after migration 31 (findings: always)
+        if (who === "user" && op !== "select" && ["domain_verifications", "deep_scans", "security_findings"].includes(table)) return resolve({ data: null, error: { message: "permission denied" } });
+        if (table === "security_findings" && g.failFindings) return resolve({ data: null, error: { message: "down" } });
+        if (op === "insert" || op === "upsert") { const row = { id: `r${rows.length + 1}`, ...values }; rows.push(row); return resolve({ data: one ? row : [row], error: null }); }
+        const hit = rows.filter((r) => filters.every((f) => f(r)));
+        if (op === "update") hit.forEach((r) => Object.assign(r, values));
+        resolve({ data: one ? (hit[0] ? { ...hit[0] } : null) : hit, count: hit.length, error: null });
+      },
+    };
+    return q;
+  };
+  return { from, auth: { getUser: async () => ({ data: { user: { id: "me" } }, error: null }) } };
+}
+g.client = client;
+const alias = {
+  "@/lib/supabase/server": fake("server", "exports.createClient = async () => globalThis.__t.client('user');"),
+  "@/lib/supabase/admin": fake("admin", "exports.createAdminClient = () => globalThis.__t.client('server');"),
+  "@/lib/security/deep-scan/domain-verify": fake("verify", "exports.generateVerificationToken = () => 'tok'; exports.verifyDomainOwnership = async () => { globalThis.__t.onVerify(); return { verified: globalThis.__t.verified, error: 'no' }; };"),
+  "@/lib/security/deep-scan": fake("scan", "exports.runDeepScan = async () => ({ requestCount: 3, findings: [{ severity: 'high', title: 'T', evidence: 'e', affectedUrl: 'u', ruleId: 'r', findingKey: 'k' }] });"),
+  "@": src,
+};
+const require = createRequire(import.meta.url);
+require("next/cache");
+require.cache[require.resolve("next/cache")].exports = { revalidatePath: () => {} };
+const load = jitiPkg(import.meta.filename, { alias, cache: false });
+const ds = load("../src/app/actions/deep-scan.ts");
+const reset = () => { g.tables = { applications: [{ id: "mine", user_id: "me", url: "https://mine.example" }, { id: "theirs", user_id: "other", url: "https://theirs.example" }] }; g.writes = []; g.onVerify = () => {}; g.verified = true; g.failFindings = false; };
+
+reset();
+check("can't start proving someone else's app", Boolean((await ds.initDomainVerification("theirs")).error) && !g.tables.domain_verifications?.length);
+check("can't consent for someone else's app", Boolean((await ds.recordScanConsent("theirs")).error) && !g.writes.length, g.writes);
+check("own app: the server saves it", (await ds.initDomainVerification("mine")).verification?.token === "tok" && g.writes.join() === "server insert domain_verifications", g.writes);
+check("not verified yet: no scan", /verified/.test((await ds.triggerDeepScan("mine")).error));
+g.verified = false;
+check("wrong code: not verified", (await ds.checkDomainVerification("mine", "dns_txt")).verified === false && !g.tables.domain_verifications[0].verified_at);
+g.verified = true;
+g.onVerify = () => { g.tables.applications[0].url = "https://theirs.example"; };
+check("address swapped during the check: not verified", (await ds.checkDomainVerification("mine", "dns_txt")).verified === false && g.tables.domain_verifications[0].verified_at === null, g.tables.domain_verifications);
+g.onVerify = () => {}; g.tables.applications[0].url = "https://mine.example";
+check("verified", (await ds.checkDomainVerification("mine", "dns_txt")).verified === true && Boolean(g.tables.domain_verifications[0].verified_at));
+check("consent is still needed", /consent/i.test((await ds.triggerDeepScan("mine")).error));
+await ds.recordScanConsent("mine");
+const scan = await ds.triggerDeepScan("mine");
+check("the scan runs and its results are really saved", scan.success && g.tables.security_findings?.length === 1 && g.tables.deep_scans[0].status === "completed" && g.tables.deep_scans[0].high_count === 1, [scan, g.tables.security_findings, g.tables.deep_scans]);
+g.tables.deep_scans = []; g.failFindings = true;
+check("results not saved: says so, never 'finished'", Boolean((await ds.triggerDeepScan("mine")).error) && g.tables.deep_scans[0].status === "failed");
+
+// --- GitHub: only the owner of the account may connect it
+const { ownsInstallation, isGitHubAppConfigured } = load("../src/lib/github/app.ts");
+Object.assign(process.env, { GITHUB_APP_ID: "1", GITHUB_APP_PRIVATE_KEY: "x", GITHUB_APP_SLUG: "s" });
+delete process.env.GITHUB_APP_CLIENT_ID; delete process.env.GITHUB_APP_CLIENT_SECRET;
+check("GitHub stays off without the ownership check", !isGitHubAppConfigured());
+Object.assign(process.env, { GITHUB_APP_CLIENT_ID: "c", GITHUB_APP_CLIENT_SECRET: "s" });
+check("...and on with it", isGitHubAppConfigured());
+let calls = 0;
+const github = (o) => { calls = 0; globalThis.fetch = async (url) => {
+  calls++;
+  const json = (b, status = 200) => new Response(JSON.stringify(b), { status });
+  if (o.offline) throw new TypeError("offline");
+  if (String(url).includes("login/oauth")) return json(o.token === null ? { error: "bad_verification_code" } : { access_token: "u" });
+  if (String(url).includes("/user/installations/77/")) return o.sees === null ? json({ message: "Not Found" }, 404) : json({ total_count: o.sees });
+  return json({ total_count: 4 });
+}; };
+const owns = (o, code = "code") => (github(o), ownsInstallation(code, 77, "inst"));
+check("the owner", (await owns({ sees: 4 })) === true);
+check("a stranger", (await owns({ sees: null })) === false);
+check("someone who sees only some projects", (await owns({ sees: 2 })) === false);
+check("a used or made-up code", (await owns({ token: null, sees: 4 })) === false);
+check("no code: GitHub isn't even asked", (await owns({ sees: 4 }, null)) === false && calls === 0);
+check("GitHub unreachable: no", (await owns({ offline: true })) === false);
+
+// --- Error address: junk is refused, not a crash
+const { NextRequest } = load("next/server");
+const ingest = load("../src/app/api/ingest/error/route.ts");
+for (const [body, want] of [["null", 400], ["7", 400], ["", 400], ["[]", 422], ["{}", 422]])
+  check(`junk error report ${JSON.stringify(body)}`, (await ingest.POST(new NextRequest("https://pulse.test/api/ingest/error", { method: "POST", body }))).status === want);
+
+// --- Search and the name at the top of the page
+const { matches, crumbLabel } = load("../src/lib/search.ts");
+check("search", matches("blood", "Blood Donation", "https://b.app") && matches(" DONATION  blood ", "Blood Donation") && matches("b.app", "Blood", "https://b.app") && matches("", "x") && !matches("zebra", "Blood Donation"));
+const id = "ed6eb60d-2ceb-49db-9b33-84f6713eef70";
+check("a name, never a long ID", crumbLabel(id, [{ id, name: "Shop", url: "" }]) === "Shop" && crumbLabel(id, null) === "Details" && crumbLabel("dashboard", null) === "Home" && crumbLabel("reports", null) === "Reports");
+
+// --- The database script
+const sql = fs.readFileSync(path.join(root, "supabase/migrations/31_only_your_own_apps.sql"), "utf8");
+check("script locks the ownership tables", ["domain_verifications", "deep_scans", "github_installations"].every((t) => new RegExp(`revoke insert, update.* on public\\.${t} from anon, authenticated`).test(sql)));
+const writers = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? writers(path.join(dir, e.name)) : /\.tsx?$/.test(e.name) ? [path.join(dir, e.name)] : []));
+const bad = writers(src).filter((f) => /supabase\s*\.from\("(domain_verifications|deep_scans)"\)\s*\.(insert|update|upsert)/.test(fs.readFileSync(f, "utf8")) && !fs.readFileSync(f, "utf8").includes("const supabase = createAdminClient()"));
+check("no code still writes them as the user", !bad.length, bad);
+
+fs.rmSync(fakes, { recursive: true, force: true });
+console.log(`${passed} passed, ${failed} failed`);
+process.exit(failed ? 1 : 0);

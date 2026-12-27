@@ -36,9 +36,6 @@ export default function LandingPage() {
             <Link href="/pricing" className="transition-colors hover:text-foreground">
               Pricing
             </Link>
-            <Link href="/dashboard" className="transition-colors hover:text-foreground">
-              Dashboard Demo
-            </Link>
           </nav>
 
           <ServerAccountHeader />
@@ -76,11 +73,11 @@ export default function LandingPage() {
                   <ArrowRight className="h-4 w-4" />
                 </Button>
               </Link>
-              <Link href="/dashboard">
+              <a href="#how-it-works">
                 <Button variant="outline" size="lg" className="w-full sm:w-auto">
-                  Explore Live Dashboard
+                  See how it works
                 </Button>
-              </Link>
+              </a>
             </div>
 
             <p className="mt-4 text-xs text-muted-foreground/80">
@@ -316,9 +313,9 @@ export default function LandingPage() {
                   <ArrowRight className="h-4 w-4" />
                 </Button>
               </Link>
-              <Link href="/dashboard">
+              <Link href="/pricing">
                 <Button variant="outline" size="lg">
-                  View Demo Dashboard
+                  See what&apos;s included
                 </Button>
               </Link>
             </div>

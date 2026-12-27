@@ -17,9 +17,6 @@ export default function WorksWithPage() {
           your web applications. This page explains how it fits alongside other
           common tools — and when you might want to use them together.
         </p>
-        <p className="mt-1 text-xs text-muted-foreground">
-          <em>Last reviewed: [DATE — fill in before publishing]</em>
-        </p>
       </div>
 
       {/* What Pulse covers */}

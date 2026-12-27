@@ -1,18 +1,19 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import {
   isGitHubAppConfigured,
   getInstallationDetails,
   getInstallationAccessToken,
   listInstallationRepositories,
+  ownsInstallation,
 } from "@/lib/github/app";
 
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url);
   const installationIdParam = searchParams.get("installation_id");
   const stateParam = searchParams.get("state");
-  const setupAction = searchParams.get("setup_action");
 
   // Destination after callback
   const destination = `${origin}/dashboard/settings?tab=github`;
@@ -55,11 +56,22 @@ export async function GET(request: Request) {
   }
 
   try {
-    // 4. Fetch installation details from GitHub API to verify legitimacy
+    // 4. Only the person this GitHub account belongs to may connect it
+    const tokenData = await getInstallationAccessToken(installationId);
+    if (!(await ownsInstallation(searchParams.get("code"), installationId, tokenData.token))) {
+      return NextResponse.redirect(
+        `${destination}&error=GitHub didn't confirm that you can see all the projects in this account. Ask its owner to connect it.`
+      );
+    }
+    const admin = createAdminClient();
+    const { data: taken } = await admin.from("github_installations").select("user_id").eq("installation_id", installationId).maybeSingle();
+    if (taken && taken.user_id !== user.id) {
+      return NextResponse.redirect(`${destination}&error=This GitHub account is already connected to another Pulse account.`);
+    }
     const details = await getInstallationDetails(installationId);
 
     // 5. Upsert the installation record in public.github_installations
-    const { error: installError } = await supabase
+    const { error: installError } = await admin
       .from("github_installations")
       .upsert(
         {
@@ -81,7 +93,6 @@ export async function GET(request: Request) {
     }
 
     // 6. Fetch accessible repositories for this installation
-    const tokenData = await getInstallationAccessToken(installationId);
     const repos = await listInstallationRepositories(tokenData.token);
 
     // 7. Upsert repositories into public.github_repositories
@@ -99,7 +110,7 @@ export async function GET(request: Request) {
         last_synchronized_at: new Date().toISOString(),
       }));
 
-      await supabase
+      await admin
         .from("github_repositories")
         .upsert(repoRows, { onConflict: "installation_id,repo_id" });
     }

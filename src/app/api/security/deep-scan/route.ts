@@ -30,11 +30,12 @@ export async function POST(request: NextRequest) {
   for (const app of apps || []) {
     const { data: ver } = await supabase
       .from("domain_verifications")
-      .select("expires_at")
+      .select("verified_at, expires_at")
       .eq("application_id", app.id)
+      .eq("user_id", app.user_id)
       .maybeSingle();
 
-    if (!ver?.expires_at || new Date(ver.expires_at) < new Date()) {
+    if (!ver?.verified_at || !ver.expires_at || new Date(ver.expires_at) < new Date()) {
       results.push({ appId: app.id, status: "skipped_unverified" });
       continue;
     }
@@ -43,6 +44,7 @@ export async function POST(request: NextRequest) {
       .from("scan_consents")
       .select("id")
       .eq("application_id", app.id)
+      .eq("user_id", app.user_id)
       .maybeSingle();
 
     if (!consent) {

@@ -37,6 +37,8 @@ export function isGitHubAppConfigured(): boolean {
   const privateKey = process.env.GITHUB_APP_PRIVATE_KEY;
   const slug = process.env.GITHUB_APP_SLUG;
 
+  // Without these two we can't check that a GitHub account belongs to the person connecting it
+  if (!process.env.GITHUB_APP_CLIENT_ID || !process.env.GITHUB_APP_CLIENT_SECRET) return false;
   if (!appId || !privateKey || !slug) return false;
   if (appId === "placeholder-app-id" || privateKey === "placeholder-private-key") return false;
 
@@ -146,6 +148,46 @@ export async function getInstallationAccessToken(installationId: number): Promis
     token: data.token,
     expires_at: data.expires_at,
   };
+}
+
+const githubHeaders = (token: string) => ({
+  Authorization: `Bearer ${token}`,
+  Accept: "application/vnd.github+json",
+  "X-GitHub-Api-Version": "2022-11-28",
+  "User-Agent": "Pulse-App-Monitor",
+});
+
+/**
+ * Does this installation belong to the person who just came back from GitHub? Installation numbers are
+ * easy to guess, so GitHub itself must confirm it: the one-time code gives us that person's own view, and
+ * they must see every project Pulse would show them. Any doubt means no.
+ */
+export async function ownsInstallation(code: string | null, installationId: number, installationToken: string): Promise<boolean> {
+  if (!code) return false;
+  try {
+    const signal = AbortSignal.timeout(10_000);
+    const login = await fetch("https://github.com/login/oauth/access_token", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ client_id: process.env.GITHUB_APP_CLIENT_ID, client_secret: process.env.GITHUB_APP_CLIENT_SECRET, code }),
+      signal,
+    });
+    const userToken = login.ok ? (await login.json())?.access_token : null;
+    if (typeof userToken !== "string" || !userToken) return false;
+
+    const count = async (path: string, token: string): Promise<number | null> => {
+      const res = await fetch(`https://api.github.com${path}?per_page=1`, { headers: githubHeaders(token), signal });
+      const total = res.ok ? (await res.json())?.total_count : null;
+      return typeof total === "number" ? total : null;
+    };
+    const [theirs, all] = await Promise.all([
+      count(`/user/installations/${installationId}/repositories`, userToken),
+      count("/installation/repositories", installationToken),
+    ]);
+    return theirs !== null && theirs === all;
+  } catch {
+    return false;
+  }
 }
 
 /**
