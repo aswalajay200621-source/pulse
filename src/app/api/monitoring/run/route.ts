@@ -45,12 +45,14 @@ function withLimit(check: Promise<SafeCheckResult>): Promise<SafeCheckResult> {
   return Promise.race([check, tooSlow]).finally(() => clearTimeout(timer));
 }
 
-function getTenMinuteBucketKey(date: Date = new Date()): string {
+/** One run per 5 minutes. Counted from 2.5 minutes before, so a scheduler that is a few seconds early still counts. */
+function getBucketKey(at: Date = new Date()): string {
+  const date = new Date(at.getTime() + 150_000);
   const yyyy = date.getUTCFullYear();
   const mm = String(date.getUTCMonth() + 1).padStart(2, "0");
   const dd = String(date.getUTCDate()).padStart(2, "0");
   const hh = String(date.getUTCHours()).padStart(2, "0");
-  const minBucket = String(Math.floor(date.getUTCMinutes() / 10) * 10).padStart(2, "0");
+  const minBucket = String(Math.floor(date.getUTCMinutes() / 5) * 5).padStart(2, "0");
   return `cron-${yyyy}-${mm}-${dd}T${hh}:${minBucket}Z`;
 }
 
@@ -70,7 +72,7 @@ export async function POST(request: NextRequest) {
     // Empty body is fine
   }
 
-  const idempotencyKey = customKey || getTenMinuteBucketKey();
+  const idempotencyKey = customKey || getBucketKey();
   const supabaseAdmin = createAdminClient();
 
   // 1. Acquire idempotent job lock
@@ -88,7 +90,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({
         skipped: true,
         idempotencyKey,
-        reason: "Duplicate scheduled job for this 10-minute window.",
+        reason: "Duplicate scheduled job for this 5-minute window.",
       });
     }
     return NextResponse.json(

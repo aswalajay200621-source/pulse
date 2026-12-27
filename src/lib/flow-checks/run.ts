@@ -6,7 +6,7 @@ import { decryptFlowPassword } from "@/lib/security/flow-check-crypto";
 import { validateApplicationUrl } from "@/lib/security/url-validator";
 
 const BATCH_LIMIT = 5;
-// Every 30 minutes. A little less here, so a 10-minute scheduler doesn't slip to every 40.
+// Every 30 minutes. A little less here, so the scheduler doesn't slip past it.
 const MIN_GAP_MS = 28 * 60 * 1000;
 /** Alert on the 3rd failure in a row, so one slow answer doesn't wake anyone up */
 export const FAILURES_BEFORE_ALERT = 3;

@@ -100,7 +100,7 @@ node scripts/test-bulk-import.mjs
 2. Add all environment variables from `.env.example` to Vercel Project Settings (never expose `SUPABASE_SERVICE_ROLE_KEY`, `GITHUB_APP_PRIVATE_KEY`, or `CRON_SECRET` to the browser).
 3. Configure Supabase Auth **Site URL** and **Redirect URLs** (`https://your-domain.com/auth/callback`).
 4. Configure GitHub App **Callback URL** (`https://your-domain.com/api/github/callback`) and **Webhook URL** (`https://your-domain.com/api/github/webhook`).
-5. Schedule `POST /api/monitoring/run` every 10 minutes and `POST /api/security/scan` weekly using Supabase `pg_cron` + `pg_net` (or an external cron service) with `Authorization: Bearer <CRON_SECRET>`.
+5. Schedule `POST /api/monitoring/run` every 5 minutes and `POST /api/security/scan` weekly using Supabase `pg_cron` + `pg_net` (or an external cron service) with `Authorization: Bearer <CRON_SECRET>`.
 
 ---
 

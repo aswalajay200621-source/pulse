@@ -13,7 +13,7 @@ export interface UpdateEvidence {
 
 /** How long Pulse watches an update before calling it safe. */
 export const WATCH_MINUTES = 30;
-/** Pulse looks every 10 minutes, so an update can be this much older than the moment it was seen. */
+/** Pulse looks every 5 to 10 minutes, so an update can be this much older than the moment it was seen. */
 export const SEEN_LATE_MS = 10 * 60_000;
 
 /** Null means: keep watching. */

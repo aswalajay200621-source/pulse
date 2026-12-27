@@ -55,7 +55,7 @@ export async function POST(request: NextRequest) {
             .eq("application_id", app.id)
             .gte("checked_at", sevenDaysAgo)
             .order("checked_at", { ascending: false })
-            .limit(200),
+            .limit(300),
           supabaseAdmin
             .from("security_findings")
             .select("severity")

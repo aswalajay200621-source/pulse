@@ -184,7 +184,7 @@ export default function LandingPage() {
                 </div>
                 <h3 className="text-base font-semibold text-foreground">Alerts that make sense</h3>
                 <p className="mt-2 text-sm text-muted-foreground leading-relaxed">
-                  What went wrong, why it matters and how to fix it. By email, Slack or Discord.
+                  What went wrong, why it matters and how to fix it. By email, on your phone or in your team chat.
                 </p>
               </div>
 
@@ -250,7 +250,7 @@ export default function LandingPage() {
                 </div>
                 <h3 className="text-base font-semibold text-foreground">Relax</h3>
                 <p className="mt-2 text-sm text-muted-foreground leading-relaxed">
-                  Get notified by email, Slack or Discord only when something really needs you.
+                  Get notified by email, on your phone or in your team chat, only when something really needs you.
                 </p>
               </div>
             </div>

@@ -59,7 +59,7 @@ export async function getApplicationHealthScore(applicationId: string): Promise<
         .eq("application_id", applicationId)
         .gte("checked_at", sevenDaysAgo)
         .order("checked_at", { ascending: false })
-        .limit(150),
+        .limit(300),
       supabase
         .from("security_findings")
         .select("severity")

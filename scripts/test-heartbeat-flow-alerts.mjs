@@ -47,6 +47,8 @@ function makeDb(tables, opts = {}) {
       insert: (v) => ((op = "insert"), (values = v), q),
       update: (v) => ((op = "update"), (values = v), q),
       eq: (k, v) => (filters.push((r) => r[k] === v), q),
+      in: (k, list) => (filters.push((r) => list.includes(r[k])), q),
+      gte: (k, v) => (filters.push((r) => r[k] != null && r[k] >= v), q),
       neq: (k, v) => (filters.push((r) => r[k] !== v), q),
       is: (k, v) => (filters.push((r) => (r[k] ?? null) === v), q),
       not: (k, _is, v) => (filters.push((r) => (r[k] ?? null) !== v), q),
@@ -109,6 +111,7 @@ check("states", st({ last_ping_at: ago(4) }) === "healthy" && st({ last_ping_at:
 check("never pinged is waiting", st({ status: "waiting", last_ping_at: null }) === "waiting");
 check("just resumed is waiting, not missed", st({ status: "waiting" }) === "waiting");
 check("already alerted shows missed", st({ status: "down" }) === "missed");
+check("a failed run shows as failed until it is overdue", st({ status: "failed", last_ping_at: ago(1) }) === "failed" && st({ status: "failed" }) === "missed");
 check("durations", hb.formatMinutes(1) === "1 minute" && hb.formatMinutes(60) === "1 hour" && hb.formatMinutes(125) === "2 hours 5 minutes" && hb.formatMinutes(1500) === "1 day 1 hour");
 
 // --- Only a job's visit counts as a run ---

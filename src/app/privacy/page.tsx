@@ -62,7 +62,8 @@ export default function PrivacyPage() {
             <strong>Service providers</strong> who run parts of PULSE for us: Supabase (database and sign-in), Vercel (hosting),
             Brevo (email), and GitHub (only if you connect it). They may process data outside India.
           </li>
-          <li><strong>Slack or Discord:</strong> if you connect one, we send your alerts (app name, title and short description) to the channel you chose.</li>
+          <li><strong>Slack, Discord, Microsoft Teams, Google Chat or Telegram:</strong> if you connect one, we send your alerts (app name, title and short description) to the place you chose.</li>
+          <li><strong>Notifications on your phone or computer:</strong> if you turn them on, your alerts travel through your browser&apos;s own notification service (Google, Apple, Mozilla or Microsoft). They are encrypted, so that service can&apos;t read them.</li>
           <li>Authorities, only when the law requires it.</li>
         </List>
       </Section>

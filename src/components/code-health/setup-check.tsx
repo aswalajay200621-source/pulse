@@ -45,7 +45,7 @@ export function SetupCheck({ applicationId, appOrigin, framework, onChanged }: {
         />
       )}
       {error && <Note tone="bad">{error}</Note>}
-      {turnedOn && <Note tone="ok">Pulse now checks your backend and database every 10 minutes too.</Note>}
+      {turnedOn && <Note tone="ok">Pulse now checks your backend and database every few minutes too.</Note>}
       {checks && (
         <List>
           {checks.map((c) => (

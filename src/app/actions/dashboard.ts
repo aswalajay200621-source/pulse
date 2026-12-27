@@ -12,7 +12,7 @@ import type {
   MonitoringCheckRecord,
 } from "@/lib/supabase/types";
 
-/** Checks run every 10 minutes, so an hour without one means they stopped. */
+/** Checks run every 5 to 10 minutes, so an hour without one means they stopped. */
 const STALE_MS = 60 * 60_000;
 
 export interface UnifiedAppRow {
@@ -105,7 +105,7 @@ export async function getUnifiedDashboardData(): Promise<{
       .in("application_id", appIds)
       .gte("checked_at", sevenDaysAgo)
       .order("checked_at", { ascending: false })
-      .limit(150 * appIds.length),
+      .limit(300 * appIds.length),
     supabase
       .from("security_findings")
       .select("id, application_id, severity, status")
@@ -189,7 +189,7 @@ export async function getUnifiedDashboardData(): Promise<{
     const appChecks = checks.filter((c) => c.application_id === app.id);
     const stats = calculateMonitoringStats(appChecks, "24h");
     const latest = stats.latestCheck;
-    const week = calculateMonitoringStats(appChecks.slice(0, 150), "7d");
+    const week = calculateMonitoringStats(appChecks.slice(0, 300), "7d");
     // An old answer says nothing about now
     const recent = latest && Date.now() - new Date(latest.checked_at).getTime() < STALE_MS ? latest : null;
     const failingBackend = backendFailing.get(app.id) ?? null;

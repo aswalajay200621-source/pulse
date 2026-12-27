@@ -3,6 +3,7 @@
 import crypto from "node:crypto";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
+import type { JobRun } from "@/lib/monitoring/job-runs";
 
 export interface HeartbeatMonitorRecord {
   id: string;
@@ -14,6 +15,8 @@ export interface HeartbeatMonitorRecord {
   last_ping_at: string | null;
   status: string;
   created_at: string;
+  /** Newest first. Only filled in by getHeartbeatMonitors. */
+  runs?: JobRun[];
 }
 
 function generateHeartbeatSlug(): string {
@@ -37,7 +40,19 @@ export async function getHeartbeatMonitors(applicationId: string): Promise<{
     .order("created_at", { ascending: false });
 
   if (error) return { error: "We couldn't load your scheduled jobs." };
-  return { data: (data || []) as HeartbeatMonitorRecord[] };
+  const monitors = (data || []) as HeartbeatMonitorRecord[];
+  // The history is extra: without it, the jobs themselves still show
+  const runs = await Promise.all(
+    monitors.map((m) =>
+      supabase
+        .from("heartbeat_runs")
+        .select("id, started_at, finished_at, ok, note")
+        .eq("monitor_id", m.id)
+        .order("created_at", { ascending: false })
+        .limit(8)
+    )
+  );
+  return { data: monitors.map((m, i) => ({ ...m, runs: (runs[i].data ?? []) as JobRun[] })) };
 }
 
 export async function createHeartbeatMonitor(

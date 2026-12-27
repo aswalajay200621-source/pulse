@@ -1,7 +1,8 @@
 import { after, NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { checkPublicRateLimit } from "@/lib/public-rate-limit";
-import { alertHeartbeatRecovered } from "@/lib/monitoring/heartbeats";
+import { alertHeartbeatRecovered, alertJobFailed, alertJobWorksAgain } from "@/lib/monitoring/heartbeats";
+import { readRun, recordRun } from "@/lib/monitoring/job-runs";
 import { pingKind } from "@/lib/monitoring/ping-kind";
 
 export const dynamic = "force-dynamic";
@@ -36,29 +37,30 @@ async function handlePing(request: NextRequest, slug: string) {
   if (kind === "test") return NextResponse.json({ ok: true, test: true });
   if (kind === "person") return new NextResponse(FOR_JOBS, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
 
+  const { phase, note } = readRun(request.url);
+  await recordRun(supabase, existing, phase, note);
   const now = new Date().toISOString();
+  // Only the end of a run counts as "it ran": a job that starts and hangs must still be noticed
+  if (phase === "start") return NextResponse.json({ ok: true, receivedAt: now });
 
-  // It was reported as missed. Only the ping that flips it back sends the "is back" alert.
-  if (existing.status === "down") {
-    const { data: recovered } = await supabase
-      .from("heartbeat_monitors")
-      .update({ last_ping_at: now, status: "up" })
-      .eq("id", existing.id)
-      .eq("status", "down")
-      .select("id");
-    if (recovered?.length) {
-      // After the response, so the job that pings never waits for Slack or email
-      after(() => alertHeartbeatRecovered(supabase, existing));
+  const next = phase === "failed" ? "failed" : "up";
+  const report = () =>
+    supabase.from("heartbeat_monitors").update({ last_ping_at: now, status: next }).eq("id", existing.id);
+
+  // A change is claimed by exactly one request, so two at once never send the same alert twice
+  if (existing.status !== next) {
+    const { data: changed, error } = await report().eq("status", existing.status).select("id");
+    if (error) return new NextResponse("Error", { status: 500 });
+    if (changed?.length) {
+      // After the response, so the job never waits for Slack or email
+      if (next === "failed") after(() => alertJobFailed(supabase, existing, note));
+      else if (existing.status === "down") after(() => alertHeartbeatRecovered(supabase, existing));
+      else if (existing.status === "failed") after(() => alertJobWorksAgain(supabase, existing));
       return NextResponse.json({ ok: true, receivedAt: now });
     }
   }
 
-  const { error } = await supabase
-    .from("heartbeat_monitors")
-    .update({ last_ping_at: now, status: "up" })
-    .eq("id", existing.id)
-    .neq("status", "paused");
-
+  const { error } = await report().neq("status", "paused");
   if (error) {
     return new NextResponse("Error", { status: 500 });
   }

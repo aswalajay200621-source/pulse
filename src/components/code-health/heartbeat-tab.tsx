@@ -12,9 +12,11 @@ import {
 import { Button } from "@/components/ui/button";
 import { FixButton } from "@/components/shared/fix-button";
 import { Input } from "@/components/ui/input";
-import { Code, CopyButton, CopyLine, Field, Fold, List, Note, Panel, Point, dateTime, type Tone } from "@/components/shared/panel";
+import { Code, CopyButton, CopyLine, DOT, Field, Fold, List, Note, Panel, Point, dateTime, type Tone } from "@/components/shared/panel";
 import { heartbeatState } from "@/lib/monitoring/heartbeat-state";
+import { runLength, type JobRun } from "@/lib/monitoring/job-runs";
 import { buildJobPrompt } from "@/lib/setup/job-prompt";
+import { cn } from "@/lib/utils";
 
 const STATE: Record<ReturnType<typeof heartbeatState>, { label: string; tone: Tone }> = {
   paused: { label: "Paused", tone: "off" },
@@ -22,9 +24,38 @@ const STATE: Record<ReturnType<typeof heartbeatState>, { label: string; tone: To
   healthy: { label: "On time", tone: "ok" },
   late: { label: "Late", tone: "warn" },
   missed: { label: "Didn't run", tone: "bad" },
+  failed: { label: "Failed", tone: "bad" },
 };
 
 const minutes = (n: number) => (n === 1 ? "minute" : n === 60 ? "hour" : n === 1440 ? "day" : n % 60 === 0 ? `${n / 60} hours` : `${n} minutes`);
+
+function runText(run: JobRun, newest: boolean): { text: string; tone: Tone } {
+  if (!run.finished_at) {
+    const fresh = newest && Date.now() - new Date(run.started_at ?? 0).getTime() < 24 * 60 * 60_000;
+    return fresh ? { text: "Started, not finished yet", tone: "off" } : { text: "Started, but never finished", tone: "warn" };
+  }
+  const took = runLength(run);
+  return run.ok ? { text: took ? `Worked, took ${took}` : "Worked", tone: "ok" } : { text: took ? `Failed after ${took}` : "Failed", tone: "bad" };
+}
+
+function Runs({ runs }: { runs: JobRun[] }) {
+  return (
+    <Point title="Latest runs">
+      <ul className="mt-2 space-y-2.5">
+        {runs.slice(0, 5).map((run, i) => {
+          const { text, tone } = runText(run, i === 0);
+          return (
+            <li key={run.id} className="flex items-start gap-3">
+              <span aria-hidden className={cn("mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full", DOT[tone])} />
+              <span className="min-w-0 flex-1 break-words"><span className="text-foreground">{text}</span>{run.note && <span className="block">{run.note}</span>}</span>
+              <span className="shrink-0">{dateTime(run.finished_at ?? run.started_at ?? 0)}</span>
+            </li>
+          );
+        })}
+      </ul>
+    </Point>
+  );
+}
 
 /** Tries the link without leaving Pulse. It doesn't count as a run, so it never causes an alert. */
 function TestLink({ url }: { url: string }) {
@@ -81,7 +112,7 @@ export function HeartbeatTab({ applicationId, app }: { applicationId: string; ap
     setBusy(true);
     setError(null);
     const res = await action;
-    if (res.data) setMonitors((prev) => (prev ?? []).map((m) => (m.id === res.data!.id ? res.data! : m)));
+    if (res.data) setMonitors((prev) => (prev ?? []).map((m) => (m.id === res.data!.id ? { ...res.data!, runs: m.runs } : m)));
     else setError(res.error ?? "That didn't save. Try again.");
     setBusy(false);
   };
@@ -103,6 +134,7 @@ export function HeartbeatTab({ applicationId, app }: { applicationId: string; ap
           const state = heartbeatState(m);
           const { label, tone } = STATE[state];
           const url = `${window.location.origin}/api/heartbeat/${m.slug}`;
+          const lastFailed = m.runs?.find((r) => r.finished_at);
           const next = m.last_ping_at && state !== "paused" && state !== "waiting" ? new Date(m.last_ping_at).getTime() + m.expected_interval_minutes * 60_000 : null;
           return (
             <Fold
@@ -113,6 +145,23 @@ export function HeartbeatTab({ applicationId, app }: { applicationId: string; ap
               value={state === "waiting" && m.last_ping_at ? "Waiting for the next run" : label}
             >
               {next && <Point title={next < Date.now() ? "Should have run" : "Next run expected"}>{dateTime(next)}. Pulse waits {m.grace_minutes} extra {m.grace_minutes === 1 ? "minute" : "minutes"} before alerting you.</Point>}
+              {m.runs && m.runs.length > 0 && <Runs runs={m.runs} />}
+              {state === "failed" && (
+                <div className="flex flex-wrap items-center gap-3">
+                  <FixButton
+                    fix={{
+                      appName: app.name,
+                      appUrl: app.url,
+                      problem: `The scheduled job "${m.name}" failed`,
+                      meaning: "The job ran and reported by itself that it went wrong.",
+                      evidence: [
+                        { label: "When", text: m.last_ping_at ? dateTime(m.last_ping_at) : null },
+                        { label: "What the job said", text: lastFailed?.ok === false ? lastFailed.note : null },
+                      ],
+                    }}
+                  />
+                </div>
+              )}
               {state === "missed" && (
                 <div className="flex flex-wrap items-center gap-3">
                   <FixButton
@@ -129,9 +178,9 @@ export function HeartbeatTab({ applicationId, app }: { applicationId: string; ap
               )}
               {state !== "paused" && (
                 <div className="space-y-3">
-                  <Point title="Connect your job">Copy the instructions into an AI coding tool such as Claude Code, Cursor or Copilot, opened in the project that runs this job. Each run then shows up here by itself.</Point>
+                  <Point title="Connect your job">Copy the instructions into an AI coding tool such as Claude Code, Cursor or Copilot, opened in the project that runs this job. Each run then shows up here, with how long it took and if it failed.</Point>
                   <div className="flex flex-wrap items-center gap-2">
-                    <CopyButton text={buildJobPrompt({ name: m.name, url, every: minutes(m.expected_interval_minutes) })} label="Copy instructions" variant={state === "missed" ? "outline" : "default"} />
+                    <CopyButton text={buildJobPrompt({ name: m.name, url, every: minutes(m.expected_interval_minutes) })} label="Copy instructions" variant={state === "missed" || state === "failed" ? "outline" : "default"} />
                     <TestLink key={url} url={url} />
                   </div>
                 </div>
@@ -144,8 +193,9 @@ export function HeartbeatTab({ applicationId, app }: { applicationId: string; ap
               <Fold title="Connect it yourself">
                 <Note>The job should open this link each time it finishes. You don&apos;t need to open it.</Note>
                 <CopyLine text={url} />
-                <Code title="Command line" code={`curl -fsS "${url}"`} />
-                <Code title="JavaScript" code={`await fetch("${url}");`} />
+                <Code title="When it finishes" code={`curl -fsS "${url}"`} />
+                <Code title="When it starts, to see how long it takes (optional)" code={`curl -fsS "${url}?state=start"`} />
+                <Code title="When it fails (optional)" code={`curl -fsS "${url}?state=failed&note=What+went+wrong"`} />
               </Fold>
             </Fold>
           );

@@ -12,9 +12,9 @@ import {
 type Admin = SupabaseClient<any, any, any>;
 type App = { id: string; user_id: string; name: string; url: string };
 
-/** Look again once a day. A little less here, so the 10-minute scheduler doesn't drift later every day. */
+/** Look again once a day. A little less here, so the scheduler doesn't drift later every day. */
 const RECHECK_MS = 23 * 60 * 60 * 1000;
-/** Apps looked up per run. With a run every 10 minutes, that covers about 1,400 apps a day. */
+/** Apps looked up per run. With a run every 5 to 10 minutes, that covers at least 1,400 apps a day. */
 const APPS_PER_RUN = 10;
 const REMINDERS_PER_RUN = 100;
 

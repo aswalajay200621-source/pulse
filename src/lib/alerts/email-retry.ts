@@ -1,7 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { emailOwner } from "./notify-owner";
 
-export const MAX_TRIES = 12;
+/** About two hours, with a run every 5 minutes. */
+export const MAX_TRIES = 24;
 /** Younger ones may still be on their way in another request. */
 const LEAVE_ALONE_MS = 3 * 60_000;
 const GIVE_UP_MS = 24 * 60 * 60_000;

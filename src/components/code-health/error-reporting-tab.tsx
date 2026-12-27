@@ -7,8 +7,9 @@ import { Button } from "@/components/ui/button";
 import { FixButton } from "@/components/shared/fix-button";
 import { Input } from "@/components/ui/input";
 import { timeAgo } from "@/components/bounties/shared";
-import { Code, CopyLine, Fold, List, Note, Panel, Point, Row, Section, severityTone } from "@/components/shared/panel";
+import { Code, CopyLine, DOT, Fold, List, Note, Panel, Point, Row, Section, severityTone } from "@/components/shared/panel";
 import { cn } from "@/lib/utils";
+import { errorStory, fromVisitor } from "@/lib/errors/story";
 import {
   getErrorGroups,
   getErrorEvents,
@@ -233,6 +234,7 @@ next build && node scripts/pulse-sourcemaps.mjs \\
     const list = events[g.id];
     const last = list?.[0];
     const crumbs = last?.breadcrumbs || [];
+    const story = last && fromVisitor(last.user_agent_family) ? errorStory(crumbs, last.route) : [];
     const raw = last ? showMinified[last.id] && last.raw_stack_excerpt : null;
     return (
       <Fold
@@ -253,6 +255,22 @@ next build && node scripts/pulse-sourcemaps.mjs \\
             {[last.route && `Page ${last.route}`, last.user_agent_family, last.environment, last.release && `version ${version(last.release)}`].filter(Boolean).join(", ") || "Unknown page"}
           </Point>
         )}
+        {story.length > 0 && (
+          <Point title="What happened just before">
+            <ol className="mt-2 space-y-2.5">
+              {story.map((s, i) => (
+                <li key={i} className="flex items-start gap-3">
+                  <span aria-hidden className={cn("mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full", s.bad ? DOT.bad : DOT.off)} />
+                  <span className={cn("min-w-0 break-words", s.bad && "text-foreground")}>{s.text}</span>
+                </li>
+              ))}
+              <li className="flex items-start gap-3">
+                <span aria-hidden className={cn("mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full", DOT.bad)} />
+                <span className="font-medium text-foreground">Then this error happened</span>
+              </li>
+            </ol>
+          </Point>
+        )}
         <div className="flex flex-wrap items-center gap-2">
           {g.status === "open" && list && (
             <FixButton
@@ -267,7 +285,8 @@ next build && node scripts/pulse-sourcemaps.mjs \\
                   { label: "Browser or server", text: last?.user_agent_family },
                   { label: "Version", text: last?.release },
                   { label: "Code that failed", text: last?.stack_excerpt },
-                  { label: "What the visitor did before", text: crumbs.map((c) => `${c.type}: ${c.message}`).join("\n") },
+                  { label: "What the visitor did just before", text: story.map((s) => s.text).join("\n") },
+                  { label: "The same in detail", text: crumbs.map((c) => `${c.type}: ${c.message}`).join("\n") },
                 ],
               }}
             />
@@ -286,7 +305,7 @@ next build && node scripts/pulse-sourcemaps.mjs \\
               <Button size="sm" variant="ghost" onClick={() => setShowMinified((m) => ({ ...m, [last.id]: !m[last.id] }))}>{raw ? "Show readable code" : "Show raw code"}</Button>
             )}
             {crumbs.length > 0 && (
-              <Point title="What the visitor did before the error">
+              <Point title="Everything recorded before the error">
                 <ol className="space-y-1">
                   {crumbs.map((c, i) => (
                     <li key={i} className="break-all">

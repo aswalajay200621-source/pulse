@@ -98,7 +98,7 @@ export default function MonitoringPage() {
             Is everything working?
           </h1>
           <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
-            Pulse checks your apps automatically every 10 minutes and alerts you if anything goes down or slows down.
+            Pulse checks your apps by itself every few minutes, day and night, and alerts you if anything goes down or slows down.
           </p>
         </div>
 
@@ -200,7 +200,7 @@ export default function MonitoringPage() {
           subtitle={
             website.latestCheck
               ? `${mixedApps && lastApp ? `${lastApp.name}: ` : ""}${website.latestCheck.status}${website.latestCheck.response_time != null ? `, ${formatMs(website.latestCheck.response_time)}` : ""}`
-              : "Scheduled every 10 minutes"
+              : "The first check runs soon"
           }
           icon={<Activity className="h-4 w-4" />}
         />

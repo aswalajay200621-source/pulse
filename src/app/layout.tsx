@@ -9,6 +9,7 @@ export const metadata: Metadata = {
   description: "Keep your app alive and safe after launch, in plain language. Monitor uptime, detect security problems, and keep applications healthy.",
   icons: {
     icon: "/favicon.svg",
+    apple: "/apple-touch-icon.png",
   },
 };
 

@@ -44,6 +44,7 @@ async function handle(request: NextRequest) {
     { name: "page views (30 days)", table: "perf_page_views", column: "created_at", before: iso(30 * DAY) },
     { name: "API calls (30 days)", table: "perf_api_calls", column: "created_at", before: iso(30 * DAY) },
     { name: "monitoring job logs (30 days)", table: "monitoring_jobs", column: "started_at", before: iso(30 * DAY) },
+    { name: "scheduled job runs (30 days)", table: "heartbeat_runs", column: "created_at", before: iso(30 * DAY) },
     // Pages and reports look back 30 days at most
     { name: "website checks (90 days)", table: "monitoring_checks", column: "checked_at", before: iso(90 * DAY) },
     { name: "backend checks (90 days)", table: "health_check_results", column: "checked_at", before: iso(90 * DAY) },

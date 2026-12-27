@@ -128,6 +128,8 @@ function heartbeats(i: AppMapInput, now: number): Summary {
   if (!i.heartbeats) return FAILED;
   if (!i.heartbeats.length) return s("off", "Not set up", "Tells you when a scheduled job stops");
   const states = i.heartbeats.map((h) => ({ name: h.name, state: heartbeatState(h, now) }));
+  const failed = states.filter((h) => h.state === "failed");
+  if (failed.length) return s("bad", `${failed.length} failed`, failed.map((h) => h.name).join(", "));
   const missed = states.filter((h) => h.state === "missed");
   if (missed.length) return s("bad", `${missed.length} missed`, missed.map((h) => h.name).join(", "));
   const late = states.filter((h) => h.state === "late");

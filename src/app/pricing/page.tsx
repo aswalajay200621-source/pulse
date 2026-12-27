@@ -18,7 +18,7 @@ const INCLUDED = [
   "Security scans, plus Deep Scan on domains you own",
   "Public status pages and badges",
   "Scheduled job checks and planned maintenance",
-  "Alerts by email, Slack and Discord",
+  "Alerts by email, on your phone, and in Slack, Discord, Teams or Google Chat",
   "Weekly report",
   "30 days of error and performance history",
 ];

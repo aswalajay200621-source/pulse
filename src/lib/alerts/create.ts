@@ -3,7 +3,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { inKnownOutage } from "./outage";
 import { sendTelegramAlert, telegramConfigured } from "./telegram";
-import { meetsMinSeverity, sendToChannel, type AlertSeverity, type MinSeverity } from "./channels";
+import { sendPushAlert } from "./push";
+import { CHANNEL_KINDS, channelColumn, meetsMinSeverity, sendToChannel, type AlertSeverity, type MinSeverity } from "./channels";
 
 export interface NewAlert {
   user_id: string;
@@ -21,7 +22,7 @@ export interface NewAlert {
 
 /**
  * The one way to create an alert: saves it (Alerts page, bell) and then sends it to the
- * owner's Slack / Discord / Telegram if they connected them. Delivery problems never reach the caller.
+ * owner's phone, computer, Telegram and team chats if they connected them. Delivery problems never reach the caller.
  */
 export async function createAlert(
   client: SupabaseClient<any, any, any>,
@@ -48,15 +49,17 @@ export async function createAlert(
 async function deliverToChannels(alert: NewAlert): Promise<void> {
   try {
     const admin = createAdminClient();
-    const [{ data: channels }, { data: telegram }] = await Promise.all([
+    const [{ data: channels }, { data: telegram }, { data: devices }] = await Promise.all([
       admin
         .from("notification_channels")
-        .select("slack_webhook_url, discord_webhook_url, min_severity")
+        .select("*")
         .eq("user_id", alert.user_id)
         .maybeSingle(),
       telegramConfigured() ? admin.from("telegram_links").select("chat_id").eq("user_id", alert.user_id).maybeSingle() : Promise.resolve({ data: null }),
+      admin.from("push_devices").select("user_id").eq("user_id", alert.user_id).limit(1),
     ]);
-    if (!channels?.slack_webhook_url && !channels?.discord_webhook_url && !telegram) return;
+    const chats = CHANNEL_KINDS.filter((kind) => channels?.[channelColumn(kind)]);
+    if (!chats.length && !telegram && !devices?.length) return;
     if (!meetsMinSeverity(alert.severity, (channels?.min_severity as MinSeverity) ?? "low")) return;
 
     const { data: app } = await admin
@@ -78,9 +81,10 @@ async function deliverToChannels(alert: NewAlert): Promise<void> {
       await new Promise((r) => setTimeout(r, 1000));
       return send();
     };
-    const sends = [];
-    if (channels?.slack_webhook_url) sends.push(twice(() => sendToChannel("slack", channels.slack_webhook_url, message)));
-    if (channels?.discord_webhook_url) sends.push(twice(() => sendToChannel("discord", channels.discord_webhook_url, message)));
+    const sends = chats.map((kind) => twice(() => sendToChannel(kind, channels![channelColumn(kind)], message)));
+    if (devices?.length) {
+      sends.push(sendPushAlert(admin, alert.user_id, message, appBaseUrl()).then((r) => ({ ok: r.sent > 0, error: "No phone or computer took the notification." })));
+    }
     if (telegram) sends.push(twice(() => sendTelegramAlert(telegram.chat_id, message)));
     for (const r of await Promise.all(sends)) if (!r.ok) console.error("[Alerts] Channel delivery failed:", r.error);
   } catch (err) {

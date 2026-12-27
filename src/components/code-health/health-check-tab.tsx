@@ -95,7 +95,7 @@ export function HealthCheckTab({ applicationId, applicationName, applicationUrl,
               />
             </div>
           )}
-          <Section title="Recent checks" hint={`Pulse checks every 10 minutes. The last check was ${timeAgo(latest.checked_at)}.`}>
+          <Section title="Recent checks" hint={`Pulse checks every few minutes. The last check was ${timeAgo(latest.checked_at)}.`}>
             <List>
               {runs.slice(0, 8).map((r, i) => (
                 <Row

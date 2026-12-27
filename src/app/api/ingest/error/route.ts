@@ -6,6 +6,7 @@ import { scrubString, scrubSecrets, scrubRoute, scrubStack, extractBrowserFamily
 import { computeFingerprint, deriveSeverity } from "@/lib/errors/fingerprint";
 import { symbolicateStack } from "@/lib/errors/symbolicate";
 import { alertError } from "@/lib/errors/alert-error";
+import { fromVisitor, storySentence } from "@/lib/errors/story";
 
 export const dynamic = "force-dynamic";
 
@@ -187,6 +188,10 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   const stackExcerpt = scrubStack(resolvedStack, symbolicated ? 40 : 15);
   const rawStackExcerpt = symbolicated ? scrubStack(rawStack, 15) : null;
 
+  // What the visitor did just before, in plain words. Made from the already cleaned history.
+  const story = fromVisitor(userAgentFamily) ? storySentence(breadcrumbs, route) : null;
+  const before = story ? ` Just before: ${story}` : "";
+
   // 8. Compute fingerprint (on the readable stack, so groups stay stable across builds)
   const fingerprint = computeFingerprint(errorName, errorMessage, resolvedStack);
   const title = `${errorName}: ${errorMessage}`.slice(0, 300);
@@ -235,7 +240,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         application_id: ingestKey.application_id,
         severity: "high",
         title: `An error came back: ${clipTitle(title)}`,
-        description: `You marked this error as fixed, but it happened again${where(route)}.`,
+        description: `You marked this error as fixed, but it happened again${where(route)}.${before}`,
       });
     }
   } else {
@@ -297,7 +302,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   const isTestEvent = payload.isTest === true;
   if (!isTestEvent) {
     try {
-      await handleAlerts(supabaseAdmin, ingestKey, groupId, isNewGroup, newCount24h, existingGroup, title, route);
+      await handleAlerts(supabaseAdmin, ingestKey, groupId, isNewGroup, newCount24h, existingGroup, title, route, before);
     } catch {
       // Swallow — alert failure must not fail ingest
     }
@@ -353,7 +358,8 @@ async function handleAlerts(
   count24h: number,
   existingGroup: ExistingGroup,
   title: string,
-  route: string | null
+  route: string | null,
+  before: string
 ): Promise<void> {
   const now = new Date();
   const dayAgo = new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString();
@@ -365,7 +371,7 @@ async function handleAlerts(
       application_id: ingestKey.application_id,
       severity: "medium",
       title: `New error: ${clipTitle(title)}`,
-      description: `Someone using your app hit this error${where(route)}. Pulse hasn't seen it before.${meaning(title)}`,
+      description: `Someone using your app hit this error${where(route)}. Pulse hasn't seen it before.${meaning(title)}${before}`,
     });
     await supabaseAdmin.from("error_groups").update({
       alerted_new_at: now.toISOString(),
@@ -388,7 +394,7 @@ async function handleAlerts(
         application_id: ingestKey.application_id,
         severity: threshold >= 100 ? "high" : "medium",
         title: `This error happened ${count24h} times in 24 hours: ${clipTitle(title)}`,
-        description: `It keeps happening${where(route)}.${meaning(title)}`,
+        description: `It keeps happening${where(route)}.${meaning(title)}${before}`,
       });
       alertedThresholds[key] = now.toISOString();
       await supabaseAdmin.from("error_groups").update({
