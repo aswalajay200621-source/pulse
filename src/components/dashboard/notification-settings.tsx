@@ -13,8 +13,12 @@ import {
   startTelegram,
   getNotificationSettings,
   saveNotificationSettings,
+  sendTestAlert,
+  type TestAlertResult,
   type NotificationSettings,
 } from "@/app/actions/notifications";
+import { DOT } from "@/components/shared/panel";
+import { cn } from "@/lib/utils";
 import type { ChannelKind, MinSeverity } from "@/lib/alerts/channels";
 
 const HELP: Record<ChannelKind, { name: string; placeholder: string; how: string }> = {
@@ -85,6 +89,43 @@ function ChannelRow({ kind, connected, onChange }: { kind: ChannelKind; connecte
         <p role="alert" className="flex items-center gap-1 text-xs text-red-500">
           <AlertCircle className="h-3.5 w-3.5 shrink-0" /> {error}
         </p>
+      )}
+    </div>
+  );
+}
+
+function TestAlert() {
+  const [busy, setBusy] = React.useState(false);
+  const [results, setResults] = React.useState<TestAlertResult[] | null>(null);
+  const [error, setError] = React.useState<string | null>(null);
+  const run = async () => {
+    setBusy(true);
+    setError(null);
+    setResults(null);
+    const res = await sendTestAlert().catch(() => ({ results: undefined, error: "Something went wrong. Try again." }));
+    if (res.results) setResults(res.results);
+    else setError(res.error ?? "Something went wrong.");
+    setBusy(false);
+  };
+  return (
+    <div className="space-y-3 rounded-lg border border-border/60 p-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <p className="text-xs font-semibold text-foreground">Do alerts reach you?</p>
+          <p className="text-[11px] text-muted-foreground">Sends one harmless test, then tells you if it arrived.</p>
+        </div>
+        <Button type="button" size="sm" variant="outline" onClick={run} disabled={busy}>{busy ? "Waiting for it to arrive…" : "Send a test alert"}</Button>
+      </div>
+      {error && <p role="alert" className="text-xs text-red-500">{error}</p>}
+      {results && (
+        <ul role="status" className="space-y-2">
+          {results.map((r) => (
+            <li key={r.place} className="flex items-start gap-2.5 text-xs leading-relaxed">
+              <span aria-hidden className={cn("mt-1.5 h-2 w-2 shrink-0 rounded-full", DOT[r.state])} />
+              <span className="min-w-0 break-words text-muted-foreground"><span className="font-medium text-foreground">{r.place}:</span> {r.text}</span>
+            </li>
+          ))}
+        </ul>
       )}
     </div>
   );
@@ -230,6 +271,12 @@ export function NotificationSettingsPanel() {
           {!s && !error && <p className="text-xs text-muted-foreground">Loading…</p>}
           {s && (
             <>
+              {s.unsentEmails > 0 && (
+                <p role="alert" className="flex items-start gap-1.5 text-xs text-red-500">
+                  <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" /> {s.unsentEmails === 1 ? "1 alert email" : `${s.unsentEmails} alert emails`} from the last 7 days didn&apos;t go out. You can read {s.unsentEmails === 1 ? "it" : "them"} on the Alerts page.
+                </p>
+              )}
+              <TestAlert />
               <Toggle
                 label="Email alerts"
                 hint={`When your app goes down, comes back or has a serious security issue. Sent to ${s.email}`}

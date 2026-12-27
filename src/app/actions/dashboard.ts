@@ -12,11 +12,14 @@ import type {
   MonitoringCheckRecord,
 } from "@/lib/supabase/types";
 
+/** Checks run every 10 minutes, so an hour without one means they stopped. */
+const STALE_MS = 60 * 60_000;
+
 export interface UnifiedAppRow {
   id: string;
   name: string;
   url: string;
-  status: "online" | "degraded" | "down" | "maintenance" | "pending";
+  status: "online" | "degraded" | "down" | "backend" | "maintenance" | "pending";
   uptimePercentage: number | null;
   latestResponseTime: number | null;
   openFindingsCount: number;
@@ -35,6 +38,8 @@ export interface UnifiedDashboardData {
   totalApps: number;
   onlineApps: number;
   downApps: number;
+  /** The website opens, but the backend or database behind it doesn't work */
+  brokenBackends: number;
   warningApps: number;
   openFindings: number;
   findingCounts: Record<"critical" | "high" | "medium" | "low", number>;
@@ -77,6 +82,7 @@ export async function getUnifiedDashboardData(): Promise<{
         totalApps: 0,
         onlineApps: 0,
         downApps: 0,
+        brokenBackends: 0,
         warningApps: 0,
         openFindings: 0,
         findingCounts: { critical: 0, high: 0, medium: 0, low: 0 },
@@ -92,14 +98,14 @@ export async function getUnifiedDashboardData(): Promise<{
 
   const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
 
-  const [checksRes, findingsRes, scansRes, expiryRes, alertsRes, errorsRes, repoRes, unreadRes] = await Promise.all([
+  const [checksRes, findingsRes, scansRes, expiryRes, alertsRes, errorsRes, repoRes, unreadRes, backendRes] = await Promise.all([
     supabase
       .from("monitoring_checks")
       .select("id, application_id, status, response_time, checked_at")
       .in("application_id", appIds)
       .gte("checked_at", sevenDaysAgo)
       .order("checked_at", { ascending: false })
-      .limit(300),
+      .limit(150 * appIds.length),
     supabase
       .from("security_findings")
       .select("id, application_id, severity, status")
@@ -137,6 +143,15 @@ export async function getUnifiedDashboardData(): Promise<{
       .select("id", { count: "exact", head: true })
       .eq("user_id", user.id)
       .eq("is_read", false),
+    // The latest backend check of each app that has one
+    Promise.all(
+      applications
+        .filter((a) => a.monitoring_enabled && a.health_check_enabled && a.health_check_path)
+        .map(async (a) => {
+          const { data } = await supabase.from("health_check_results").select("status").eq("application_id", a.id).order("checked_at", { ascending: false }).limit(1).maybeSingle();
+          return [a.id, data ? data.status !== "healthy" : null] as const;
+        })
+    ),
   ]);
 
   const checks = (checksRes.data || []) as MonitoringCheckRecord[];
@@ -162,18 +177,27 @@ export async function getUnifiedDashboardData(): Promise<{
 
   let onlineApps = 0;
   let downApps = 0;
+  let brokenBackends = 0;
+  const backendFailing = new Map(backendRes);
   let warningApps = 0;
 
   const verifiedAt = await getVerifiedAt(supabase, applications.map((a) => a.id));
+
+  const expiryDays = (appId: string, category: string) => expiries.find((e) => e.application_id === appId && e.category === category)?.days_remaining ?? null;
 
   const appRows: UnifiedAppRow[] = applications.map((app) => {
     const appChecks = checks.filter((c) => c.application_id === app.id);
     const stats = calculateMonitoringStats(appChecks, "24h");
     const latest = stats.latestCheck;
-    const status = latest ? latest.status : "pending";
+    const week = calculateMonitoringStats(appChecks.slice(0, 150), "7d");
+    // An old answer says nothing about now
+    const recent = latest && Date.now() - new Date(latest.checked_at).getTime() < STALE_MS ? latest : null;
+    const failingBackend = backendFailing.get(app.id) ?? null;
+    const status: UnifiedAppRow["status"] = !recent ? "pending" : recent.status !== "down" && failingBackend ? "backend" : recent.status;
 
     if (status === "online") onlineApps++;
     else if (status === "down") downApps++;
+    else if (status === "backend") brokenBackends++;
     else if (status === "degraded") warningApps++;
 
     const appFindings = openFindingsList.filter((f) => f.application_id === app.id);
@@ -197,8 +221,12 @@ export async function getUnifiedDashboardData(): Promise<{
 
     const hs = computeHealthScore({
       applicationId: app.id,
-      isDownNow: latest ? status === "down" : null,
-      uptime7d: stats.uptimePercentage,
+      // The same facts as the app page's score (actions/health-score.ts), so both show the same number
+      isDownNow: week.latestCheck ? week.latestCheck.status === "down" : null,
+      uptime7d: week.uptimePercentage,
+      sslDaysRemaining: expiryDays(app.id, "ssl_certificate"),
+      domainDaysRemaining: expiryDays(app.id, "domain"),
+      healthCheckFailing: failingBackend,
       openCriticalFindings: criticalCount,
       openHighFindings: appFindings.filter((f) => f.severity === "high").length,
       openMediumFindings: appFindings.filter((f) => f.severity === "medium").length,
@@ -252,6 +280,7 @@ export async function getUnifiedDashboardData(): Promise<{
       totalApps: applications.length,
       onlineApps,
       downApps,
+      brokenBackends,
       warningApps,
       openFindings: openFindingsList.length,
       findingCounts: {

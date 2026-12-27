@@ -4,9 +4,8 @@ import crypto from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { scanRepository } from "@/lib/security/repo-scanner";
 import { checkSecurityHeaders } from "@/lib/security/header-checker";
-import { sendEmail, buildAlertEmail } from "@/lib/email";
 import type { ApplicationRecord, GithubRepositoryRecord } from "@/lib/supabase/types";
-import { createAlert, emailEnabled } from "@/lib/alerts/create";
+import { notifyOwner } from "@/lib/alerts/notify-owner";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -295,51 +294,18 @@ export async function POST(request: NextRequest) {
           sevRank(newSeverity) <= sevRank(lastSecAlert.severity);
 
         if (!isDuplicate) {
-          await createAlert(supabase, {
-            user_id: app.user_id,
-            application_id: app.id,
-            severity: newSeverity,
-            title: newTitle,
-            description: `${severityCounts({ critical: criticalCount, high: highCount, medium: mediumCount, low: lowCount })}. Open Security to see how to fix each one.`,
-          });
-
-          // Send alert email to the app owner
-          try {
-          const { data: ownerProfile } = await supabase
-            .from("profiles")
-            .select("email")
-            .eq("id", app.user_id)
-            .maybeSingle();
-
-          const ownerEmail = ownerProfile?.email ?? (await supabase.auth.admin.getUserById(app.user_id)).data.user?.email;
-
-          if (ownerEmail && (await emailEnabled(supabase, app.user_id))) {
-            const findings: string[] = [];
-            if (criticalCount > 0) findings.push(`${criticalCount} urgent: fix today`);
-            if (highCount > 0) findings.push(`${highCount} serious: fix this week`);
-            if (mediumCount > 0) findings.push(`${mediumCount} moderate: fix when you can`);
-            if (lowCount > 0) findings.push(`${lowCount} minor`);
-
-            const baseUrl = process.env.NEXT_PUBLIC_APP_URL ?? "https://pulse-woad-nine.vercel.app";
-            const { htmlContent, textContent } = buildAlertEmail({
-              appName: app.name,
-              appUrl: app.url,
-              severity: criticalCount > 0 ? "critical" : "high",
-              findings,
-              dashboardUrl: `${baseUrl}/dashboard/applications/${app.id}`,
-            });
-
-            await sendEmail({
-              to: [{ email: ownerEmail }],
-              subject: `🚨 ${criticalCount + highCount} security issue${criticalCount + highCount > 1 ? "s" : ""} to fix in ${app.name}`,
-              htmlContent,
-              textContent,
-            });
-          }
-        } catch (emailErr) {
-          // Non-fatal — log but don't fail the scan
-          console.error("[Scan] Failed to send alert email:", emailErr);
-        }
+          await notifyOwner(
+            supabase,
+            {
+              user_id: app.user_id,
+              application_id: app.id,
+              severity: newSeverity,
+              title: newTitle,
+              description: `${severityCounts({ critical: criticalCount, high: highCount, medium: mediumCount, low: lowCount })}. Open Security to see how to fix each one.`,
+              tab: "security",
+            },
+            app
+          );
         }
       }
 

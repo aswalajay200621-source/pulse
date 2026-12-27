@@ -21,10 +21,11 @@ const SEARCH_FROM = 6; // a handful of apps doesn't need a search box
 
 const STATUS: Record<UnifiedAppRow["status"], { label: string; tone: Tone; order: number }> = {
   down: { label: "Down", tone: "bad", order: 0 },
-  degraded: { label: "Slow", tone: "warn", order: 1 },
-  pending: { label: "Not checked", tone: "off", order: 2 },
-  maintenance: { label: "Maintenance", tone: "off", order: 3 },
-  online: { label: "Online", tone: "ok", order: 4 },
+  backend: { label: "Backend down", tone: "bad", order: 1 },
+  degraded: { label: "Slow", tone: "warn", order: 2 },
+  pending: { label: "Not checked", tone: "off", order: 3 },
+  maintenance: { label: "Maintenance", tone: "off", order: 4 },
+  online: { label: "Online", tone: "ok", order: 5 },
 };
 const BAND: Record<UnifiedAppRow["healthBand"], Tone> = { green: "ok", yellow: "warn", red: "bad" };
 const EXPIRY_NAME: Record<string, string> = { ssl_certificate: "Security certificate", domain: "Web address" };
@@ -34,14 +35,14 @@ const daysTone = (days: number | null): Tone => (days == null ? "off" : days <= 
 const daysLeft = (days: number | null) => (days == null ? "Unknown" : days < 0 ? "Expired" : days === 0 ? "Today" : `${plural(days, "day")} left`);
 
 function Summary({ data }: { data: UnifiedDashboardData }) {
-  const { totalApps, onlineApps, downApps, warningApps, unreadAlerts, upcomingExpiriesCount } = data;
-  const notOnline = [downApps && `${downApps} down`, warningApps && `${warningApps} slow`].filter(Boolean).join(", ");
+  const { totalApps, onlineApps, downApps, brokenBackends, warningApps, unreadAlerts, upcomingExpiriesCount } = data;
+  const notOnline = [downApps && `${downApps} down`, brokenBackends && `${brokenBackends} with a broken backend`, warningApps && `${warningApps} slow`].filter(Boolean).join(", ");
   const items: { label: string; value: React.ReactNode; note: string; tone?: Tone; href: string }[] = [
     {
-      label: "Apps online",
+      label: "Apps working",
       value: <>{onlineApps}<span className="ml-1.5 text-lg font-medium text-muted-foreground">of {totalApps}</span></>,
-      note: notOnline || (onlineApps === totalApps ? "Every website answers" : "Waiting for the first check"),
-      tone: downApps ? "bad" : warningApps ? "warn" : undefined,
+      note: notOnline || (onlineApps === totalApps ? "Everything answers" : "Waiting for the first check"),
+      tone: downApps || brokenBackends ? "bad" : warningApps ? "warn" : undefined,
       href: "/dashboard/applications",
     },
     {

@@ -6,6 +6,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import crypto from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { warnIfChecksStopped } from "@/lib/monitoring/watchdog";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -34,6 +35,7 @@ async function handle(request: NextRequest) {
   }
 
   const admin = createAdminClient();
+  const checksStopped = await warnIfChecksStopped(admin).catch(() => null);
   const now = Date.now();
   const iso = (msAgo: number) => new Date(now - msAgo).toISOString();
 
@@ -57,5 +59,5 @@ async function handle(request: NextRequest) {
     if (error) console.error("[Cleanup] " + job.name + " failed:", error.message);
   }
 
-  return NextResponse.json({ ok: true, deleted: results });
+  return NextResponse.json({ ok: true, checksStopped, deleted: results });
 }

@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { inKnownOutage } from "./outage";
@@ -24,18 +25,24 @@ export interface NewAlert {
  */
 export async function createAlert(
   client: SupabaseClient<any, any, any>,
-  alert: NewAlert
-): Promise<{ ok: boolean; folded?: boolean }> {
+  alert: NewAlert,
+  /** An email follows: mark it as waiting in the same step, so it is sent later even if this request dies. */
+  opts: { email?: boolean } = {}
+): Promise<{ ok: boolean; folded?: boolean; id?: string }> {
   const { tab: _tab, sideEffect, ...row } = alert;
   const folded = sideEffect ? await inKnownOutage(createAdminClient(), alert.application_id).catch(() => false) : false;
   if (folded) row.description += " This happened during the outage Pulse already told you about.";
-  const { error } = await client.from("alerts").insert(row);
+  const id = crypto.randomUUID();
+  const saved: Record<string, unknown> = { id, ...row };
+  let { error } = await client.from("alerts").insert(opts.email && !folded ? { ...saved, email_state: "pending" } : saved);
+  // Before migration 29 there is no email_state column. The alert matters more than its bookkeeping.
+  if (error && opts.email && !folded) ({ error } = await client.from("alerts").insert(saved));
   if (error) {
     console.error("[Alerts] Could not save alert:", error.message);
     return { ok: false };
   }
   if (!folded) await deliverToChannels(alert);
-  return { ok: true, folded };
+  return { ok: true, folded, id };
 }
 
 async function deliverToChannels(alert: NewAlert): Promise<void> {
@@ -65,10 +72,16 @@ async function deliverToChannels(alert: NewAlert): Promise<void> {
       appName: app?.name ?? null,
       link: `${appBaseUrl()}/dashboard/applications/${alert.application_id}${alert.tab ? `?tab=${alert.tab}` : ""}`,
     };
+    const twice = async (send: () => Promise<{ ok: boolean; error?: string }>) => {
+      const first = await send();
+      if (first.ok) return first;
+      await new Promise((r) => setTimeout(r, 1000));
+      return send();
+    };
     const sends = [];
-    if (channels?.slack_webhook_url) sends.push(sendToChannel("slack", channels.slack_webhook_url, message));
-    if (channels?.discord_webhook_url) sends.push(sendToChannel("discord", channels.discord_webhook_url, message));
-    if (telegram) sends.push(sendTelegramAlert(telegram.chat_id, message));
+    if (channels?.slack_webhook_url) sends.push(twice(() => sendToChannel("slack", channels.slack_webhook_url, message)));
+    if (channels?.discord_webhook_url) sends.push(twice(() => sendToChannel("discord", channels.discord_webhook_url, message)));
+    if (telegram) sends.push(twice(() => sendTelegramAlert(telegram.chat_id, message)));
     for (const r of await Promise.all(sends)) if (!r.ok) console.error("[Alerts] Channel delivery failed:", r.error);
   } catch (err) {
     console.error("[Alerts] Channel delivery failed:", err instanceof Error ? err.message : "unknown");

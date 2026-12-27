@@ -1,6 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { createAlert } from "@/lib/alerts/create";
-import { emailOwner } from "@/lib/alerts/notify-owner";
+import { emailOwner, notifyOwner } from "@/lib/alerts/notify-owner";
 import type { ExpiryItemRecord } from "@/lib/supabase/types";
 import {
   computeExpiryStatus,
@@ -99,12 +98,13 @@ export async function remindIfClose(
   };
 
   if (item.application_id) {
-    const { ok } = await createAlert(admin, { ...alert, application_id: item.application_id, tab: "expiry" });
+    const { ok } = await notifyOwner(admin, { ...alert, application_id: item.application_id, tab: "expiry" }, app ?? { name: item.name, url: "" });
     if (!ok) {
       // Not saved: give the reminder back so the next run tries again
       await admin.from("expiry_reminders").delete().eq("expiry_item_id", item.id).eq("threshold", threshold).eq("expiry_date_snapshot", item.expiry_date);
       return false;
     }
+    return true;
   }
   await emailOwner(admin, { ...alert, path: "/dashboard/expiry" }, app);
   return true;

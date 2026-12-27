@@ -3,6 +3,8 @@ import crypto from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { recordCheckAndEvaluateHealth, safeFetchWithSsrfProtection, type SafeCheckResult } from "@/lib/monitoring/engine";
 import { CHECK_MAX_MS, limiter, runChecks } from "@/lib/monitoring/run-checks";
+import { secondOpinion, weighOpinions } from "@/lib/monitoring/second-opinion";
+import { retryAlertEmails } from "@/lib/alerts/email-retry";
 import { loadMonitoredApps } from "@/lib/monitoring/load-apps";
 import { runDueExpiryChecks } from "@/lib/expiry/auto";
 import { runHealthCheck, recordHealthCheckResult } from "@/lib/monitoring/health-check";
@@ -36,7 +38,7 @@ function withLimit(check: Promise<SafeCheckResult>): Promise<SafeCheckResult> {
   let timer: ReturnType<typeof setTimeout>;
   const tooSlow = new Promise<SafeCheckResult>((resolve) => {
     timer = setTimeout(
-      () => resolve({ ok: false, status: "down", statusCode: null, responseTimeMs: null, isSlow: false, errorMessage: "No response after 10 seconds" }),
+      () => resolve({ ok: false, status: "down", statusCode: null, responseTimeMs: CHECK_MAX_MS, isSlow: false, errorMessage: "No response after 10 seconds" }),
       CHECK_MAX_MS
     );
   });
@@ -108,6 +110,7 @@ export async function POST(request: NextRequest) {
       runDueFlowChecks(supabaseAdmin, maintenance),
       runDueExpiryChecks(supabaseAdmin),
       judgeRecentUpdates(supabaseAdmin),
+      retryAlertEmails(supabaseAdmin),
     ]);
 
     const enabledApps = allApps.filter((a) => !maintenance.has(`${a.id}:${a.user_id}`));
@@ -117,6 +120,8 @@ export async function POST(request: NextRequest) {
       apps: enabledApps,
       budgetMs: CHECK_BUDGET_MS - (Date.now() - startedAt),
       check: (app) => withLimit(safeFetchWithSsrfProtection(app.url)),
+      // The second try also asks another country, at the same time so it costs no extra time
+      recheck: async (app) => weighOpinions(...(await Promise.all([withLimit(safeFetchWithSsrfProtection(app.url)), secondOpinion(app.url)]))),
       record: (app, result) => recordCheckAndEvaluateHealth(supabaseAdmin, app, result, job.id, "website"),
     });
     const backendLimit = limiter(25);
@@ -136,8 +141,8 @@ export async function POST(request: NextRequest) {
     const finished = await Promise.race([Promise.all([checks, extras, backends]), deadline]);
     if (!finished) console.error("[Monitoring] Ran out of time; the rest is left for the next run.");
     const summary = finished?.[0] ?? { up: 0, down: 0, leftOver: enabledApps.length };
-    const [heartbeats, flows, expiries, updates] = finished?.[1] ?? [];
-    for (const r of [heartbeats, flows, expiries, updates]) {
+    const [heartbeats, flows, expiries, updates, lateEmails] = finished?.[1] ?? [];
+    for (const r of [heartbeats, flows, expiries, updates, lateEmails]) {
       if (r?.status === "rejected") console.error("[Monitoring] Extra check failed:", r.reason);
     }
 
@@ -163,6 +168,7 @@ export async function POST(request: NextRequest) {
       flowChecks: flows?.status === "fulfilled" ? flows.value.processed : null,
       expiries: expiries?.status === "fulfilled" ? expiries.value : null,
       updatesDecided: updates?.status === "fulfilled" ? updates.value : null,
+      lateEmailsSent: lateEmails?.status === "fulfilled" ? lateEmails.value : null,
       succeededCount: summary.up,
       failedCount: summary.down,
       leftForNextRun: summary.leftOver,

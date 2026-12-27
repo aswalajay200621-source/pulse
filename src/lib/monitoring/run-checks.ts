@@ -36,11 +36,13 @@ export interface RunSummary {
 export async function runChecks<A, R extends { ok: boolean }>(opts: {
   apps: A[];
   check: (app: A) => Promise<R>;
+  /** The second try, after a failure. Same as `check` if left out. */
+  recheck?: (app: A) => Promise<R>;
   record: (app: A, result: R) => Promise<void>;
   budgetMs: number;
   concurrency?: number;
 }): Promise<RunSummary> {
-  const { apps, check, record, budgetMs, concurrency = 25 } = opts;
+  const { apps, check, recheck = check, record, budgetMs, concurrency = 25 } = opts;
   const started = Date.now();
   const timeLeft = () => budgetMs - (Date.now() - started);
   const first = limiter(concurrency);
@@ -71,7 +73,7 @@ export async function runChecks<A, R extends { ok: boolean }>(opts: {
       await new Promise((r) => setTimeout(r, wait));
       await second(async () => {
         if (timeLeft() < CHECK_MAX_MS / 2) summary.leftOver++;
-        else await save(app, await check(app));
+        else await save(app, await recheck(app));
       });
     })
   );

@@ -4,7 +4,9 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { appBaseUrl } from "@/lib/alerts/create";
-import { telegramConfigured, telegramConnectLink } from "@/lib/alerts/telegram";
+import { buildAlertEmail, emailOutcome, sendEmail } from "@/lib/email";
+import { checkPublicRateLimit } from "@/lib/public-rate-limit";
+import { sendTelegramAlert, telegramConfigured, telegramConnectLink } from "@/lib/alerts/telegram";
 import { isValidWebhook, sendToChannel, type ChannelKind, type MinSeverity } from "@/lib/alerts/channels";
 
 export interface NotificationSettings {
@@ -16,6 +18,8 @@ export interface NotificationSettings {
   discordConnected: boolean;
   /** null = this Pulse has no Telegram bot, so the choice isn't shown */
   telegramConnected: boolean | null;
+  /** Alert emails of the last 7 days that still haven't gone out */
+  unsentEmails: number;
   minSeverity: MinSeverity;
 }
 
@@ -55,7 +59,15 @@ export async function disconnectTelegram(): Promise<{ success: boolean; error?: 
 export async function getNotificationSettings(): Promise<{ data?: NotificationSettings; error?: string }> {
   const auth = await currentUser();
   if (!auth) return { error: "Please sign in." };
-  const [prefs, channels] = await Promise.all([
+  const now = Date.now();
+  const [unsent, prefs, channels] = await Promise.all([
+    auth.supabase
+      .from("alerts")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", auth.user.id)
+      .in("email_state", ["pending", "failed"])
+      .gte("created_at", new Date(now - 7 * 86_400_000).toISOString())
+      .lt("created_at", new Date(now - 15 * 60_000).toISOString()),
     auth.supabase
       .from("notification_preferences")
       .select("email_enabled, weekly_report_enabled")
@@ -75,6 +87,7 @@ export async function getNotificationSettings(): Promise<{ data?: NotificationSe
       weeklyReport: prefs.data?.weekly_report_enabled ?? true,
       slackConnected: Boolean(channels.data?.slack_webhook_url),
       discordConnected: Boolean(channels.data?.discord_webhook_url),
+      unsentEmails: unsent.count ?? 0,
       telegramConnected: await telegramState(auth.user.id),
       minSeverity: (channels.data?.min_severity as MinSeverity) ?? "low",
     },
@@ -106,6 +119,57 @@ export async function saveNotificationSettings(input: {
   ]);
   if (prefs.error || channels.error) return { success: false, error: "We couldn't save your settings. Try again." };
   return { success: true };
+}
+
+export interface TestAlertResult {
+  place: string;
+  state: "ok" | "warn" | "bad" | "off";
+  text: string;
+}
+
+/** Sends one harmless test everywhere this user gets alerts, and says what really happened to it. */
+export async function sendTestAlert(): Promise<{ results?: TestAlertResult[]; error?: string }> {
+  const auth = await currentUser();
+  if (!auth) return { error: "Please sign in." };
+  if (!(await checkPublicRateLimit("test-alert", auth.user.id, 3, 10 * 60_000))) return { error: "You just sent a few tests. Wait 10 minutes and try again." };
+
+  const admin = createAdminClient();
+  const [{ data: prefs }, { data: channels }, { data: telegram }] = await Promise.all([
+    admin.from("notification_preferences").select("email_enabled").eq("user_id", auth.user.id).maybeSingle(),
+    admin.from("notification_channels").select("slack_webhook_url, discord_webhook_url").eq("user_id", auth.user.id).maybeSingle(),
+    telegramConfigured() ? admin.from("telegram_links").select("chat_id").eq("user_id", auth.user.id).maybeSingle() : Promise.resolve({ data: null }),
+  ]);
+  const message = {
+    title: "This is a test from Pulse",
+    description: "Nothing is wrong. Real alerts will arrive just like this one.",
+    severity: "low" as const,
+    appName: null,
+    link: `${appBaseUrl()}/dashboard/settings?tab=notifications`,
+  };
+  const chat = async (place: string, send: Promise<{ ok: boolean; error?: string }>): Promise<TestAlertResult> => {
+    const res = await send;
+    return { place, state: res.ok ? "ok" : "bad", text: res.ok ? "It arrived." : (res.error ?? "It didn't arrive.") };
+  };
+  const jobs: Promise<TestAlertResult>[] = [];
+  if (prefs?.email_enabled === false) jobs.push(Promise.resolve({ place: "Email", state: "off", text: "Email alerts are off." }));
+  else jobs.push(testEmail(auth.user.email ?? "", message));
+  if (channels?.slack_webhook_url) jobs.push(chat("Slack", sendToChannel("slack", channels.slack_webhook_url, message)));
+  if (channels?.discord_webhook_url) jobs.push(chat("Discord", sendToChannel("discord", channels.discord_webhook_url, message)));
+  if (telegram) jobs.push(chat("Telegram", sendTelegramAlert(telegram.chat_id, message)));
+  return { results: await Promise.all(jobs) };
+}
+
+async function testEmail(email: string, message: { title: string; description: string; link: string }): Promise<TestAlertResult> {
+  const { htmlContent } = buildAlertEmail({ appName: "", appUrl: "", severity: "low", heading: message.title, intro: "", findings: [message.description], dashboardUrl: message.link });
+  const sent = await sendEmail({ to: [{ email }], subject: message.title, htmlContent, textContent: `${message.title}\n\n${message.description}` });
+  if (!sent.ok) return { place: "Email", state: "bad", text: "The email couldn't be sent. Pulse's email service didn't take it." };
+  for (let i = 0; sent.messageId && i < 5; i++) {
+    await new Promise((r) => setTimeout(r, 3000));
+    const outcome = await emailOutcome(sent.messageId);
+    if (outcome === "delivered") return { place: "Email", state: "ok", text: `Delivered to ${email}. If you don't see it, look in your spam folder and mark it as not spam.` };
+    if (outcome === "refused") return { place: "Email", state: "bad", text: `Your mailbox refused it (${email}).` };
+  }
+  return { place: "Email", state: "warn", text: `Sent to ${email}, but not confirmed yet. Look in your inbox and your spam folder.` };
 }
 
 /** Sends a test message first and saves the webhook only if it arrived, so a typo never looks connected. */

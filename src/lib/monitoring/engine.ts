@@ -1,10 +1,8 @@
 import { validateApplicationUrl } from "@/lib/security/url-validator";
 import type { ApplicationRecord } from "@/lib/supabase/types";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { sendEmail, buildAlertEmail } from "@/lib/email";
-import { escapeHtml } from "@/lib/alerts/notify-owner";
+import { notifyOwner } from "@/lib/alerts/notify-owner";
 import { blamesDatabase, DATABASE_DOWN, describeStatusCode } from "@/lib/plain-words";
-import { createAlert, emailEnabled } from "@/lib/alerts/create";
 import { outageAftermath } from "@/lib/alerts/outage";
 import { noticeUpdate, recentUpdateHint } from "@/lib/updates/track";
 
@@ -21,6 +19,8 @@ export interface SafeCheckResult {
   isSlow: boolean;
   errorMessage: string | null;
   responseSnippet?: string | null;
+  /** Another country couldn't open it either */
+  failedElsewhere?: boolean;
   /** The page itself, when it is a web page: Pulse compares it with last time to notice updates. Never saved. */
   page?: { html: string; url: string } | null;
 }
@@ -295,39 +295,13 @@ export async function recordCheckAndEvaluateHealth(
           : `${totalMins} minute${totalMins > 1 ? "s" : ""}`;
       const recovered = `${app.name} was down for ${durationText} and is working again.${openIncident.started_at ? await outageAftermath(supabaseAdmin, app.id, openIncident.started_at) : ""}`;
 
-      await createAlert(supabaseAdmin, {
-        user_id: app.user_id,
-        application_id: app.id,
-        severity: "low",
-        title: `${app.name} is back online`,
-        description: recovered,
-      });
-
-      // Send one recovery email
-      try {
-        const { data: userData } = await supabaseAdmin.auth.admin.getUserById(app.user_id);
-        const ownerEmail = userData.user?.email;
-        if (ownerEmail && (await emailEnabled(supabaseAdmin, app.user_id))) {
-          const baseUrl = process.env.NEXT_PUBLIC_APP_URL ?? "https://pulse-woad-nine.vercel.app";
-          const { htmlContent, textContent } = buildAlertEmail({
-            appName: app.name,
-            appUrl: app.url,
-            severity: "low",
-            heading: `✅ ${escapeHtml(app.name)} is back online`,
-            intro: "Good news:",
-            findings: [escapeHtml(recovered)],
-            dashboardUrl: `${baseUrl}/dashboard/applications/${app.id}`,
-          });
-          await sendEmail({
-            to: [{ email: ownerEmail }],
-            subject: `✅ ${app.name} is back online`,
-            htmlContent,
-            textContent,
-          });
-        }
-      } catch {
-        // Non-fatal
-      }
+      const { ok } = await notifyOwner(
+        supabaseAdmin,
+        { user_id: app.user_id, application_id: app.id, severity: "low", title: `${app.name} is back online`, description: recovered },
+        app
+      );
+      // Not saved: leave the outage open, so the next check tells the owner it's over
+      if (!ok) await supabaseAdmin.from("monitoring_incidents").update({ status: "open", resolved_at: null }).eq("id", openIncident.id);
     }
     return;
   }
@@ -338,51 +312,28 @@ export async function recordCheckAndEvaluateHealth(
   }
 
   const reason = result.errorMessage || "Site is not responding";
-  const { error: incidentErr } = await supabaseAdmin.from("monitoring_incidents").insert({
+  const { data: incident, error: incidentErr } = await supabaseAdmin.from("monitoring_incidents").insert({
     application_id: app.id,
     user_id: app.user_id,
     status: "open",
     consecutive_failures: 2,
     last_error: reason,
-  });
+  }).select("id").single();
 
   if (!incidentErr) {
     const updateHint = await recentUpdateHint(supabaseAdmin, app.id);
-    await createAlert(supabaseAdmin, {
-      user_id: app.user_id,
-      application_id: app.id,
-      severity: "critical",
-      title: `${app.name} is down`,
-      description: `Pulse checked twice in a row and it failed both times. Reason: ${reason}.${updateHint}`,
-    });
-
-    // Send one alert email when incident opens
-    try {
-      const { data: userData } = await supabaseAdmin.auth.admin.getUserById(app.user_id);
-      const ownerEmail = userData.user?.email;
-      if (ownerEmail && (await emailEnabled(supabaseAdmin, app.user_id))) {
-        const baseUrl = process.env.NEXT_PUBLIC_APP_URL ?? "https://pulse-woad-nine.vercel.app";
-        const { htmlContent, textContent } = buildAlertEmail({
-          appName: app.name,
-          appUrl: app.url,
-          severity: "critical",
-          heading: `🚨 ${escapeHtml(app.name)} is down`,
-          intro: "People can't use your app right now.",
-          findings: [
-            `What we saw: ${escapeHtml(reason)}`,
-            `What to do: check that your hosting is running and your database isn't paused.${updateHint || " If you just released a change, go back to the previous version."}`,
-          ],
-          dashboardUrl: `${baseUrl}/dashboard/applications/${app.id}`,
-        });
-        await sendEmail({
-          to: [{ email: ownerEmail }],
-          subject: `🚨 ${app.name} is down — ${reason}`,
-          htmlContent,
-          textContent,
-        });
-      }
-    } catch {
-      // Non-fatal
-    }
+    const { ok } = await notifyOwner(
+      supabaseAdmin,
+      {
+        user_id: app.user_id,
+        application_id: app.id,
+        severity: "critical",
+        title: `${app.name} is down`,
+        description: `Pulse checked twice in a row${result.failedElsewhere ? ", and once more from another country," : ""} and it failed every time. Reason: ${reason}. What to do: check that your hosting is running and your database isn't paused.${updateHint}`,
+      },
+      app
+    );
+    // Not saved: forget the outage, so the next failed check tries to alert again instead of staying silent
+    if (!ok) await supabaseAdmin.from("monitoring_incidents").delete().eq("id", incident.id);
   }
 }

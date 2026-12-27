@@ -146,7 +146,13 @@ export async function probeApplicationNow(applicationId: string): Promise<{
   const { safeFetchWithSsrfProtection, recordCheckAndEvaluateHealth } = await import("@/lib/monitoring/engine");
   const { createAdminClient } = await import("@/lib/supabase/admin");
 
-  const checkResult = await safeFetchWithSsrfProtection(app.url);
+  const { secondOpinion, weighOpinions } = await import("@/lib/monitoring/second-opinion");
+  let checkResult = await safeFetchWithSsrfProtection(app.url);
+  if (!checkResult.ok) {
+    // Same rule as the automatic checks: one failed visit is never enough to say "down"
+    await new Promise((r) => setTimeout(r, 5000));
+    checkResult = weighOpinions(...(await Promise.all([safeFetchWithSsrfProtection(app.url), secondOpinion(app.url)])));
+  }
   const admin = createAdminClient();
   // During maintenance, show the result but don't record it (it could open an incident)
   const { getActiveMaintenance } = await import("@/lib/monitoring/maintenance");

@@ -29,13 +29,22 @@ export interface SendEmailOptions {
   textContent?: string;
 }
 
+export const senderEmail = () => getSender().email;
+
 /**
- * Send a transactional email via Brevo.
- * Returns { ok: true } on success, { ok: false, error: string } on failure.
+ * Send a transactional email via Brevo. A short hiccup is tried once more straight away.
+ * ok means Brevo took it; use emailOutcome(messageId) to learn if it was delivered.
  */
 export async function sendEmail(
   opts: SendEmailOptions
-): Promise<{ ok: boolean; error?: string }> {
+): Promise<{ ok: boolean; error?: string; messageId?: string }> {
+  const first = await trySend(opts);
+  if (first.ok || !first.hiccup) return first;
+  await new Promise((r) => setTimeout(r, 800));
+  return trySend(opts);
+}
+
+async function trySend(opts: SendEmailOptions): Promise<{ ok: boolean; error?: string; messageId?: string; hiccup?: boolean }> {
   try {
     const body = {
       sender: getSender(),
@@ -55,15 +64,34 @@ export async function sendEmail(
     if (!res.ok) {
       const errText = await res.text();
       console.error("[email] Brevo error:", res.status, errText);
-      return { ok: false, error: `Brevo ${res.status}: ${errText}` };
+      return { ok: false, error: `Brevo ${res.status}: ${errText}`, hiccup: res.status === 429 || res.status >= 500 };
     }
 
-    return { ok: true };
+    const data = await res.json().catch(() => null);
+    return { ok: true, messageId: typeof data?.messageId === "string" ? data.messageId : undefined };
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     console.error("[email] sendEmail failed:", msg);
-    return { ok: false, error: msg };
+    // After a timeout Brevo may already have it, so don't risk a second copy right away
+    return { ok: false, error: msg, hiccup: err instanceof TypeError };
   }
+}
+
+/** What happened to a sent email: did the inbox's server take it? "unknown" while Brevo has no answer yet. */
+export async function emailOutcome(messageId: string): Promise<"delivered" | "refused" | "unknown"> {
+  try {
+    const res = await fetch(`https://api.brevo.com/v3/smtp/statistics/events?limit=20&messageId=${encodeURIComponent(messageId)}`, {
+      headers: getBrevoHeaders(),
+      cache: "no-store",
+      signal: AbortSignal.timeout(5000),
+    });
+    const events: string[] = res.ok ? ((await res.json())?.events ?? []).map((e: { event?: string }) => String(e.event)) : [];
+    if (events.some((e) => /^(delivered|opened|clicks?|loadedByProxy)$/i.test(e))) return "delivered";
+    if (events.some((e) => /bounce|blocked|invalid|spam|^error$/i.test(e))) return "refused";
+  } catch {
+    // Not knowing is fine
+  }
+  return "unknown";
 }
 
 // ─── Email templates ────────────────────────────────────────────────────────

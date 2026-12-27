@@ -19,10 +19,12 @@ export async function notifyOwner(
   alert: NewAlert,
   app: { name: string; url: string }
 ): Promise<{ ok: boolean }> {
-  const saved = await createAlert(admin, alert);
+  const saved = await createAlert(admin, alert, { email: true });
   if (saved.ok && !saved.folded) {
     const path = `/dashboard/applications/${alert.application_id}${alert.tab ? `?tab=${alert.tab}` : ""}`;
-    await emailOwner(admin, { ...alert, path }, app);
+    const state = await emailOwner(admin, { ...alert, path }, app);
+    // A failed one stays "pending": retryAlertEmails sends it with the next monitoring run
+    if (state !== "failed") await admin.from("alerts").update({ email_state: state }).eq("id", saved.id);
   }
   return saved;
 }
@@ -32,11 +34,12 @@ export async function emailOwner(
   admin: SupabaseClient<any, any, any>,
   message: Pick<NewAlert, "user_id" | "severity" | "title" | "description"> & { path: string },
   app: { name: string; url: string } | null
-): Promise<void> {
+): Promise<"sent" | "off" | "failed"> {
   try {
-    const { data } = await admin.auth.admin.getUserById(message.user_id);
+    const { data, error } = await admin.auth.admin.getUserById(message.user_id);
+    if (error) return "failed";
     const email = data.user?.email;
-    if (!email || !(await emailEnabled(admin, message.user_id))) return;
+    if (!email || !(await emailEnabled(admin, message.user_id))) return "off";
 
     const dashboardUrl = `${appBaseUrl()}${message.path}`;
     const { htmlContent } = buildAlertEmail({
@@ -48,13 +51,15 @@ export async function emailOwner(
       findings: [escapeHtml(message.description)],
       dashboardUrl,
     });
-    await sendEmail({
+    const res = await sendEmail({
       to: [{ email }],
       subject: `${message.severity === "low" ? "✅" : "🚨"} ${message.title}`,
       htmlContent,
       textContent: `${message.title}\n\n${message.description}\n\n${app ? `App: ${app.name} (${app.url})\n` : ""}View in dashboard: ${dashboardUrl}`,
     });
+    return res.ok ? "sent" : "failed";
   } catch (err) {
     console.error("[Alerts] Email failed:", err instanceof Error ? err.message : "unknown");
+    return "failed";
   }
 }

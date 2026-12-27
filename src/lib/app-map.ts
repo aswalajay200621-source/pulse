@@ -88,7 +88,7 @@ function monitoring(i: AppMapInput, now: number): Summary {
   if (last.status === "down") return s("bad", "Not responding", plain(last.error_message) || "The latest check failed");
   if (now - new Date(last.checked_at).getTime() > STALE_MS) return s("warn", "Checks are late", "No check in the last hour");
   const speed = st.avgResponseTime != null ? `Answers in ${ms(st.avgResponseTime)} on average` : "Your site is responding";
-  return s(last.status === "degraded" ? "warn" : "ok", `${st.uptimePercentage}% up`, last.status === "degraded" ? "Responding, but slowly" : speed);
+  return s(last.status === "degraded" ? "warn" : "ok", `${st.uptimePercentage}% up`, last.status === "degraded" ? plain(last.error_message) || "Responding, but slowly" : speed);
 }
 
 function healthCheck(i: AppMapInput): Summary {

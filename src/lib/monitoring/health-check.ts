@@ -179,7 +179,7 @@ export async function recordHealthCheckResult(
           .update({ status: "resolved", resolved_at: new Date().toISOString() })
           .eq("id", openIncident.id);
 
-        await notifyOwner(supabaseAdmin, {
+        const { ok } = await notifyOwner(supabaseAdmin, {
           user_id: userId,
           application_id: applicationId,
           severity: "low",
@@ -187,6 +187,8 @@ export async function recordHealthCheckResult(
           description: `Pulse checked your backend and database and got a normal answer.${await outageAftermath(supabaseAdmin, applicationId, openIncident.started_at)}`,
           tab: "health-check",
         }, app);
+        // Not saved: leave it open, so the next check tells the owner it's over
+        if (!ok) await supabaseAdmin.from("health_check_incidents").update({ status: "open", resolved_at: null }).eq("id", openIncident.id);
       }
       return;
     }
@@ -206,18 +208,18 @@ export async function recordHealthCheckResult(
       recent.length >= CONSECUTIVE_FAILURES_FOR_ALERT &&
       recent.every((r) => r.status !== "healthy")
     ) {
-      const { error: incErr } = await supabaseAdmin.from("health_check_incidents").insert({
+      const { data: incident, error: incErr } = await supabaseAdmin.from("health_check_incidents").insert({
         application_id: applicationId,
         user_id: userId,
         status: "open",
         consecutive_failures: CONSECUTIVE_FAILURES_FOR_ALERT,
         last_error: result.errorMessage || "Health check failed",
-      });
+      }).select("id").single();
 
       if (!incErr) {
         // "database is paused or down" or "database is probably paused or down"
         const databaseDown = result.errorMessage?.match(/database is (?:probably )?paused or down/)?.[0];
-        await notifyOwner(supabaseAdmin, {
+        const { ok } = await notifyOwner(supabaseAdmin, {
           user_id: userId,
           application_id: applicationId,
           severity: "high",
@@ -225,6 +227,8 @@ export async function recordHealthCheckResult(
           description: `The backend check (${healthPath}) failed ${CONSECUTIVE_FAILURES_FOR_ALERT} times in a row. Reason: ${result.errorMessage || "unknown"}. ${databaseDown ? "Logging in, saving and loading data may not work. What to do: open your database provider (for example Supabase) and restore or restart the database." : "Parts of your app may not work."}${await recentUpdateHint(supabaseAdmin, applicationId)}`,
           tab: "health-check",
         }, app);
+        // Not saved: forget it, so the next failed check tries to alert again
+        if (!ok) await supabaseAdmin.from("health_check_incidents").delete().eq("id", incident.id);
       }
     }
   } catch {
