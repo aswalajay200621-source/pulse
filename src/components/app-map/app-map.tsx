@@ -213,8 +213,7 @@ export function AppMap({ data, filter, onOpen }: { data: AppMapData; filter: Map
   return (
     <div className="app-map">
       <div className="app-map-grid">
-        <div className="app-map-core" data-alive={life > 0} style={{ "--life": life, "--beat": `${(3.4 - life * 1.4).toFixed(2)}s` } as React.CSSProperties}>
-          <span aria-hidden className="app-map-aura" />
+        <div className="app-map-core" data-alive={life > 0} style={{ "--beat": `${(3.4 - life * 1.4).toFixed(2)}s` } as React.CSSProperties}>
           <button
             type="button"
             onClick={() => onOpen("score")}
