@@ -22,7 +22,6 @@ const FENCE = "=====";
 function clean(text: string, max: number): string {
   const t = text
     .replace(/\r\n?/g, "\n")
-    // eslint-disable-next-line no-control-regex
     .replace(/[\u0000-\u0008\u000b-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060-\u2069]/g, "")
     .replace(/={5,}/g, "====")
     .replace(/`{3,}/g, "''")

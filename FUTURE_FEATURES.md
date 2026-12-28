@@ -1,21 +1,25 @@
 # Future Features
 
-Planned features for PULSE after launch. Build order depends on user feedback.
+Planned features for PULSE after launch. Build order depends on user feedback. _Updated 2026-12-28._
+
+**Suggested next (small, useful for people who don't code):** slow-page alerts, then the "Report a bug" button.
 
 ## 1. Easier setup (goal: simpler than Sentry)
-- [ ] **Key already filled in** – create the `pk_` key when an app is added and show a ready-to-copy snippet with it inside.
-- [ ] **"Set up with AI" button** – copies a ready prompt (with the key) for Claude Code / Cursor / Copilot.
+- [x] **Key already filled in** – create the `pk_` key when an app is added and show a ready-to-copy snippet with it inside. *(Done: Setup on the app page.)*
+- [x] **"Set up with AI" button** – copies a ready prompt (with the key) for Claude Code / Cursor / Copilot. *(Done: Setup, scheduled jobs and Deep Scan.)*
 - [ ] **One-click GitHub setup** – PULSE opens a pull request that adds the SDK, server error hook, `/api/health` route and source map upload. User just merges.
 - [ ] **Vercel integration** – "Add to Vercel" writes the `pk_` / `pu_` keys into Vercel env vars automatically.
 - [ ] **npm package** (`@<scope>/sdk`) – `npm install` instead of downloading files; includes a `withPulse()` wrapper for `next.config` that uploads source maps during the build.
 - [ ] **Server errors with zero code** – Vercel Log Drains (check which Vercel plans support it).
 - [ ] **Auto-fetch public source maps** (opt-in) – no upload step needed.
-- [ ] **Turn things on by default** – run a security scan as soon as an app is added; enable the status page by default.
+- [x] **First security scan by itself** when an app is set up. *(Done.)*
+- [ ] **Status page on by default** – still has to be turned on by hand.
 
 ## 2. Error tracking extras (Phase 1)
 - [ ] **User info on errors** – `Pulse.setUser({ id, email })` to see which user hit the error.
 - [ ] **Feedback widget** – a "Report a bug" button for end users.
 - [x] **Page speed** – page load time and Core Web Vitals (LCP, INP, CLS, FCP, TTFB) per page. *(Done: browser SDK v1.1, Performance tab.)*
+- [x] **Error story** – what the visitor did just before, in plain sentences. *(Done: `src/lib/errors/story.ts`.)*
 
 ## 3. Performance (Phase 2)
 - [x] **API timing (browser side)** – how long each fetch/XHR call takes, slowest list. *(Done.)*
@@ -29,18 +33,27 @@ Planned features for PULSE after launch. Build order depends on user feedback.
 - [ ] **Session replay** – record only when an error happens (to save storage).
 - [ ] **Profiling** – find slow functions.
 - [x] **Python SDK** – `pulse_sdk.py` (Django / Flask / FastAPI, threads, uncaught errors), in "Set up with AI". *(Done.)*
-- [ ] **More languages** – PHP, Go, Ruby, Java (same small-client approach).
+- [x] **PHP SDK**. *(Done.)*
+- [ ] **More languages** – Go, Ruby, Java (same small-client approach).
 
 ## 5. Alerts & teams
-- [ ] **Slack / Discord alerts**.
+- [x] **Slack, Discord, Microsoft Teams and Google Chat alerts**. *(Done. Teams and Google Chat never tested with a real message.)*
+- [x] **Notifications on phones and computers**. *(Done, tested on a phone.)*
+- [ ] **Telegram alerts** – built but hidden until `TELEGRAM_BOT_TOKEN` is set in Vercel.
+- [ ] **Invite people to a team**.
 - [ ] **Webhooks & escalation emails** – columns exist (migration 19); delivery not wired.
 - [ ] **Assign errors to teammates**; Jira / Linear links.
 
 ## 6. Monitoring extras
-- [ ] **Flow Checks UI** – multi-step user journey checks (route + migration 15 exist).
-- [ ] **Maintenance Windows UI** – schedule planned downtime (table in migration 18 exists).
-- [ ] **Multi-region checks** – `check_region` column exists (migration 18).
-- [ ] **Move public rate limit to Upstash Redis** (post-beta).
+- [x] **Flow Checks UI** – multi-step user journey checks (route + migration 15 exist). *(Done: Login check on the app page. Multi-step journeys are not built.)*
+- [x] **Maintenance Windows UI** – schedule planned downtime (table in migration 18 exists). *(Done: Maintenance on the app page.)*
+- [x] **Checks every 5 minutes**. *(Done: `supabase/timer.sql`.)*
+- [x] **Scheduled jobs report failures and how long they took**. *(Done: migration 32.)*
+- [ ] **Multi-region checks** – today a second country is only asked when a site looks down; `check_region` column exists (migration 18).
+- [x] ~~Move public rate limit to Upstash Redis~~ – not needed: the limit is shared through the database (migration 20).
+
+## 6b. Accounts
+- [ ] **"Delete my account" button** – today people have to email us (see the Privacy Policy).
 
 ## 7. Bug Bounty Marketplace ("Bid & Solve") – top planned feature
 Owners post an error they can't fix with a fixed reward; fixers claim it, submit a fix, and get paid once it is verified.
@@ -58,11 +71,11 @@ Owners post an error they can't fix with a fixed reward; fixers claim it, submit
 *Bid & Solve is paid bug fixing (freelance coding, like Algora/IssueHunt), not security hacking (HackerOne/Bugcrowd). It needs less legal protection, but the Experts / security-testing feature needs more.*
 
 - [ ] **Now (Phase 1 – no money moves, no license needed):**
-  - [ ] Terms of Service: marketplace section – PULSE is only a middleman, not part of the owner–fixer deal; fixers are not PULSE employees; who owns the fix code (fixer licenses it to the owner); fixers keep owner data confidential; age limit (18+); no users from sanctioned countries; limit on PULSE's liability; which country's law applies.
-  - [ ] Remove "Pulse Inc." and `security@pulsehealth.io` from Terms unless we own that company name and domain.
-  - [ ] Privacy Policy: say bounty details and contact emails are shared with other users; list breadcrumbs, source maps, environment/release tags; replace the `[CONTACT_EMAIL]` placeholder.
-  - [ ] Grievance contact (name + email) – expected by India's IT Rules for platforms where users post content.
-  - [ ] Keep the "error events deleted after 30 days" promise: add a daily cleanup job (nothing deletes them today), or remove the promise.
+  - [x] Terms of Service: marketplace section – PULSE is only a middleman, not part of the owner–fixer deal; fixers are not PULSE employees; who owns the fix code (fixer licenses it to the owner); fixers keep owner data confidential; age limit (18+); no users from sanctioned countries; limit on PULSE's liability; which country's law applies. *(Done: in Terms; a lawyer still has to read it.)*
+  - [x] Remove "Pulse Inc." and `security@pulsehealth.io` from Terms unless we own that company name and domain. *(Done: removed.)*
+  - [x] Privacy Policy: say bounty details and contact emails are shared with other users; list breadcrumbs, source maps, environment/release tags; replace the `[CONTACT_EMAIL]` placeholder. *(Done: names come from `PULSE_CONTACT_EMAIL` / `PULSE_OPERATOR_NAME` in Vercel.)*
+  - [x] Grievance contact (name + email) – expected by India's IT Rules for platforms where users post content. *(Done: in the Privacy Policy.)*
+  - [x] Keep the "error events deleted after 30 days" promise: add a daily cleanup job (nothing deletes them today), or remove the promise. *(Done: daily cleanup.)*
   - [ ] Follow India's DPDP Act 2023 (and GDPR if EU users): accurate privacy notice, account/data deletion on request.
 - [ ] **Before Phase 2 (payments):**
   - [ ] Never hold user money ourselves (needs RBI Payment Aggregator approval). Use Stripe Connect or Razorpay Route – they are licensed and hold the money.

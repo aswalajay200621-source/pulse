@@ -16,7 +16,6 @@ export function readRun(address: string): { phase: RunPhase; note: string | null
   const q = new URL(address).searchParams;
   const state = (q.get("state") ?? "").toLowerCase();
   const phase: RunPhase = state === "start" ? "start" : state === "failed" || state === "fail" ? "failed" : "done";
-  // eslint-disable-next-line no-control-regex
   const note = scrubSecrets((q.get("note") ?? "").slice(0, 1000)).replace(/[\u0000-\u001f\u007f]+/g, " ").trim().slice(0, 200);
   return { phase, note: phase === "failed" && note ? note : null };
 }

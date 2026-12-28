@@ -9,7 +9,6 @@ const PAGE_SIZE = 1000;
  * so 7d/30d uptime and daily bars never silently truncate at Supabase's 1,000-row cap.
  */
 export async function fetchAllChecksSince(
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   supabase: SupabaseClient<any, any, any>,
   appIds: string[],
   sinceIso: string,

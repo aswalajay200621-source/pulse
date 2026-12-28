@@ -8,6 +8,16 @@ export default [
   {
     ignores: [".next/**", "node_modules/**", "dist/**"],
   },
+  // For every file, this one included: that is where Next.js looks for its plugin
+  {
+    plugins: { "@next/next": nextPlugin },
+    rules: {
+      ...nextPlugin.configs.recommended.rules,
+      ...nextPlugin.configs["core-web-vitals"].rules,
+      "@next/next/no-page-custom-font": "off", // about pages/_document.js; here the root layout loads the fonts for every page
+      "@next/next/no-img-element": "off", // only small pictures from other sites, such as GitHub avatars
+    },
+  },
   {
     files: ["**/*.ts", "**/*.tsx"],
     languageOptions: {
@@ -22,7 +32,6 @@ export default [
     },
     plugins: {
       "@typescript-eslint": tsPlugin,
-      "@next/next": nextPlugin,
       react: reactPlugin,
       "react-hooks": hooksPlugin,
     },
