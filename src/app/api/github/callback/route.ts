@@ -26,7 +26,7 @@ export async function GET(request: Request) {
   } = await supabase.auth.getUser();
 
   if (authError || !user) {
-    return NextResponse.redirect(`${origin}/login?error=Unauthorized. Please sign in to connect GitHub.`);
+    return NextResponse.redirect(`${origin}/login?error=github`);
   }
 
   // 2. Validate installation ID

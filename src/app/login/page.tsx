@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardFooter } from "@/components/ui/card";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { safePath } from "@/lib/safe-path";
+import { signInError } from "@/lib/sign-in-errors";
 import { SupabaseNotice } from "@/components/shared/supabase-notice";
 import { ArrowLeft, Eye, EyeOff, AlertCircle } from "lucide-react";
 
@@ -19,7 +20,7 @@ function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const redirectUrl = safePath(searchParams.get("redirect"));
-  const urlError = searchParams.get("error");
+  const urlError = signInError(searchParams.get("error"));
 
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
