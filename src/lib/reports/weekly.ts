@@ -23,6 +23,14 @@ export interface WeeklyReportRecord {
   created_at: string;
 }
 
+interface Incident {
+  id: string;
+  application_id: string;
+  status: string;
+  started_at: string;
+  resolved_at: string | null;
+}
+
 export function getIsoWeekKey(date: Date = new Date()): string {
   const d = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
   const dayNum = d.getUTCDay() || 7;
@@ -76,18 +84,21 @@ export async function buildWeeklyReportForUser(
   let noTestsCount = 0;
 
   if (appIds.length > 0) {
+    // Also outages that began earlier: one that lasted into this week was an outage this week
+    const weekStart = sevenDaysAgo.toISOString();
+    const duringWeek = `started_at.gte.${weekStart},resolved_at.gte.${weekStart},status.eq.open`;
     const [{ websiteChecks, healthChecks }, incidentsRes, hcIncidentsRes, findingsRes, openErrorsRes, repoStatusRes] = await Promise.all([
       fetchAllChecksSince(supabase, appIds, sevenDaysAgo.toISOString()),
       supabase
         .from("monitoring_incidents")
-        .select("id, status, started_at, resolved_at")
+        .select("id, application_id, status, started_at, resolved_at")
         .eq("user_id", userId)
-        .gte("started_at", sevenDaysAgo.toISOString()),
+        .or(duringWeek),
       supabase
         .from("health_check_incidents")
-        .select("id, status, started_at, resolved_at")
+        .select("id, application_id, status, started_at, resolved_at")
         .eq("user_id", userId)
-        .gte("started_at", sevenDaysAgo.toISOString()),
+        .or(duringWeek),
       supabase
         .from("security_findings")
         .select("id, status, created_at, resolved_at")
@@ -104,11 +115,16 @@ export async function buildWeeklyReportForUser(
         .in("application_id", appIds),
     ]);
 
+    // An outage left open by a check that was turned off long ago says nothing about this week
+    const stillWatched = (incidents: Incident[] | null, checks: { application_id?: string }[]) => {
+      const checked = new Set(checks.map((c) => c.application_id));
+      return (incidents || []).filter((i) => i.status !== "open" || i.started_at >= weekStart || checked.has(i.application_id));
+    };
     const merged = mergeAppMonitoringData(
       websiteChecks,
       healthChecks,
-      incidentsRes.data || [],
-      hcIncidentsRes.data || []
+      stillWatched(incidentsRes.data, websiteChecks),
+      stillWatched(hcIncidentsRes.data, healthChecks)
     );
     const stats = calculateMonitoringStats(merged.checks, "7d", now.getTime());
     uptimePercentage = stats.uptimePercentage;
@@ -142,7 +158,11 @@ export async function buildWeeklyReportForUser(
 
   const recommendedActions: string[] = [];
   if (downtimeIncidents > 0) {
-    recommendedActions.push("Your app went down this week. Open Monitoring to see when and why.");
+    recommendedActions.push(
+      downtimeIncidents > recoveryEvents
+        ? "Something in your app is still down. Open Monitoring to see what and since when."
+        : "Your app went down this week. Open Monitoring to see when and why."
+    );
   }
   if (newFindings > resolvedFindings) {
     recommendedActions.push("Open Security to see new issues and how to fix them.");
