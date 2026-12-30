@@ -139,7 +139,7 @@ export default function AlertsPage() {
           {filteredAlerts.map((alert) => {
             const isRecovery =
               alert.title.toLowerCase().includes("back online") ||
-              /recovered|working again|running again|building normally/i.test(plainMessage(alert.title));
+              /recovered|fast again|works again|working again|running again|building normally/i.test(plainMessage(alert.title));
             const fix = alert.is_read || isRecovery ? null : fixForAlert({ ...alert, title: plainMessage(alert.title), description: plainMessage(alert.description || "") }, alert.applications);
             return (
             <Card

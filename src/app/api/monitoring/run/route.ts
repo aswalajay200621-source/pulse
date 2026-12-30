@@ -10,6 +10,7 @@ import { runDueExpiryChecks } from "@/lib/expiry/auto";
 import { runHealthCheck, recordHealthCheckResult } from "@/lib/monitoring/health-check";
 import { getActiveMaintenance } from "@/lib/monitoring/maintenance";
 import { checkMissedHeartbeats } from "@/lib/monitoring/heartbeats";
+import { checkSlowApps } from "@/lib/monitoring/slow";
 import { runDueFlowChecks } from "@/lib/flow-checks/run";
 import { isDatabaseTimer } from "@/lib/monitoring/timer-auth";
 import { judgeRecentUpdates } from "@/lib/updates/track";
@@ -115,6 +116,7 @@ export async function POST(request: NextRequest) {
       runDueExpiryChecks(supabaseAdmin),
       judgeRecentUpdates(supabaseAdmin),
       retryAlertEmails(supabaseAdmin),
+      checkSlowApps(supabaseAdmin, maintenance),
     ]);
 
     const enabledApps = allApps.filter((a) => !maintenance.has(`${a.id}:${a.user_id}`));
@@ -145,8 +147,8 @@ export async function POST(request: NextRequest) {
     const finished = await Promise.race([Promise.all([checks, extras, backends]), deadline]);
     if (!finished) console.error("[Monitoring] Ran out of time; the rest is left for the next run.");
     const summary = finished?.[0] ?? { up: 0, down: 0, leftOver: enabledApps.length };
-    const [heartbeats, flows, expiries, updates, lateEmails] = finished?.[1] ?? [];
-    for (const r of [heartbeats, flows, expiries, updates, lateEmails]) {
+    const [heartbeats, flows, expiries, updates, lateEmails, slowApps] = finished?.[1] ?? [];
+    for (const r of [heartbeats, flows, expiries, updates, lateEmails, slowApps]) {
       if (r?.status === "rejected") console.error("[Monitoring] Extra check failed:", r.reason);
     }
 
@@ -173,6 +175,7 @@ export async function POST(request: NextRequest) {
       expiries: expiries?.status === "fulfilled" ? expiries.value : null,
       updatesDecided: updates?.status === "fulfilled" ? updates.value : null,
       lateEmailsSent: lateEmails?.status === "fulfilled" ? lateEmails.value : null,
+      slowAlerts: slowApps?.status === "fulfilled" ? slowApps.value : null,
       succeededCount: summary.up,
       failedCount: summary.down,
       leftForNextRun: summary.leftOver,

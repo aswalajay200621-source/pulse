@@ -2,7 +2,7 @@
 
 Planned features for PULSE after launch. Build order depends on user feedback. _Updated 2026-12-28._
 
-**Suggested next (small, useful for people who don't code):** slow-page alerts, then the "Report a bug" button.
+**Suggested next (small, useful for people who don't code):** the "Report a bug" button, then "Delete my account".
 
 ## 1. Easier setup (goal: simpler than Sentry)
 - [x] **Key already filled in** – create the `pk_` key when an app is added and show a ready-to-copy snippet with it inside. *(Done: Setup on the app page.)*
@@ -27,7 +27,7 @@ Planned features for PULSE after launch. Build order depends on user feedback. _
 - [ ] **Tracing** – follow one request from browser → server → database.
 - [x] **Performance tab** in the dashboard. *(Done: per-app tab, 24h/7d/30d.)*
 - [ ] **Performance for single-page app navigations** – today only the first page load is measured, not in-app route changes.
-- [ ] **Slow-page alerts** – alert when a page or API gets slower than a limit.
+- [x] **Slow-page alerts** – one alert when the site or a page gets slow, one when it's fast again. *(Done: `src/lib/monitoring/slow.ts`.)*
 
 ## 4. Heavy features (Phase 3)
 - [ ] **Session replay** – record only when an error happens (to save storage).
