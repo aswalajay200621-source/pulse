@@ -388,7 +388,7 @@ export default function ExpiryMonitoringPage() {
                             {item.issuer ? `Issued by: ${item.issuer}` : item.description || item.target_host || "Added by you"}
                           </div>
                           {item.error_message && (
-                            <div className="text-[11px] text-red-500 mt-0.5">{plainMessage(item.error_message)}</div>
+                            <div className={`text-[11px] mt-0.5 ${item.status === "unknown" ? "text-muted-foreground" : "text-red-500"}`}>{plainMessage(item.error_message)}</div>
                           )}
                         </td>
                         <td className="py-3 px-4 font-mono text-[11px] max-sm:order-3 max-sm:p-0 max-sm:text-xs max-sm:text-muted-foreground">
