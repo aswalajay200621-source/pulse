@@ -2,6 +2,7 @@ import { describeStatusCode } from "@/lib/plain-words";
 import dns from "node:dns/promises";
 import crypto from "node:crypto";
 import { validateApplicationUrl } from "@/lib/security/url-validator";
+import { publicFetch, readText } from "@/lib/security/safe-http";
 
 export function generateVerificationToken(): string {
   return `pulse-verify=${crypto.randomBytes(16).toString("hex")}`;
@@ -29,9 +30,8 @@ export async function verifyDomainOwnership(
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 8000);
     try {
-      const res = await fetch(verifyUrl, {
+      const res = await publicFetch(verifyUrl, {
         method: "GET",
-        redirect: "manual",
         signal: controller.signal,
         headers: { "User-Agent": "PulseScanner/1.0" },
       });
@@ -39,7 +39,7 @@ export async function verifyDomainOwnership(
       if (!res.ok) {
         return { verified: false, error: `We couldn't open the file on your site: ${describeStatusCode(res.status)}.` };
       }
-      const text = (await res.text()).trim();
+      const text = (await readText(res, 4096)).trim();
       if (text.includes(expectedToken)) {
         return { verified: true };
       }

@@ -139,8 +139,8 @@ export async function getInstallationAccessToken(installationId: number): Promis
   );
 
   if (!response.ok) {
-    const errorBody = await response.text();
-    throw new Error(`Failed to obtain GitHub installation token: ${response.status} ${errorBody}`);
+    console.error("[GitHub] No access token:", response.status, (await response.text()).slice(0, 300));
+    throw new Error("GitHub didn't let Pulse in. Disconnect GitHub and connect it again.");
   }
 
   const data = await response.json();

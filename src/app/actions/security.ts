@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import type { ApplicationRecord } from "@/lib/supabase/types";
+import { checkPublicRateLimit } from "@/lib/public-rate-limit";
 
 export interface SecurityScanRecord {
   id: string;
@@ -105,9 +106,12 @@ export async function triggerManualScan(applicationId: string): Promise<{ succes
     .eq("user_id", user.id)
     .maybeSingle();
   if (!app) return { error: "Application not found or access denied." };
+  if (!(await checkPublicRateLimit("scan", user.id, 10, 60 * 60_000))) {
+    return { error: "You ran a lot of scans. Please try again in an hour." };
+  }
 
   const cronSecret = process.env.CRON_SECRET;
-  if (!cronSecret) return { error: "Scan service is not configured. CRON_SECRET is missing." };
+  if (!cronSecret) return { error: "Scans aren't ready on this Pulse site yet." };
 
   // Determine base URL for internal API call
   // On Vercel: VERCEL_URL is set. Locally: use localhost.
@@ -168,10 +172,12 @@ export async function updateFindingStatus(
 
   if (!app) return { error: "Access denied." };
 
+  if (status !== "resolved" && status !== "ignored") return { error: "Unknown choice." };
+
   // Step 2: Update the finding status
   const updatePayload: Record<string, unknown> = { status };
   if (status === "resolved") updatePayload.resolved_at = new Date().toISOString();
-  if (status === "ignored" && ignoreReason) updatePayload.ignore_reason = ignoreReason;
+  if (status === "ignored" && ignoreReason) updatePayload.ignore_reason = String(ignoreReason).slice(0, 500);
 
   const { error } = await supabase
     .from("security_findings")

@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import crypto from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { runDeepScan } from "@/lib/security/deep-scan";
+import { closeStuckDeepScans, deepScanApp } from "@/lib/security/deep-scan/save";
+import { limiter } from "@/lib/monitoring/run-checks";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -19,104 +20,40 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
+  const startedAt = Date.now();
   const supabase = createAdminClient();
-  const { data: apps } = await supabase
+  await closeStuckDeepScans(supabase);
+  const { data: apps, error } = await supabase
     .from("applications")
     .select("id, user_id, url")
-    .eq("weekly_deep_scan_enabled", true);
+    .eq("weekly_deep_scan_enabled", true)
+    .limit(1000);
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
-  const results: Array<{ appId: string; status: string }> = [];
-
-  for (const app of apps || []) {
-    const { data: ver } = await supabase
-      .from("domain_verifications")
-      .select("verified_at, expires_at")
-      .eq("application_id", app.id)
-      .eq("user_id", app.user_id)
-      .maybeSingle();
-
-    if (!ver?.verified_at || !ver.expires_at || new Date(ver.expires_at) < new Date()) {
-      results.push({ appId: app.id, status: "skipped_unverified" });
-      continue;
-    }
-
-    const { data: consent } = await supabase
-      .from("scan_consents")
-      .select("id")
-      .eq("application_id", app.id)
-      .eq("user_id", app.user_id)
-      .maybeSingle();
-
-    if (!consent) {
-      results.push({ appId: app.id, status: "skipped_no_consent" });
-      continue;
-    }
-
-    const { data: scanRow } = await supabase
-      .from("deep_scans")
-      .insert({ application_id: app.id, user_id: app.user_id, status: "running" })
-      .select()
-      .single();
-
-    if (!scanRow) continue;
-
-    try {
-      const scanRes = await runDeepScan(app.url);
-      let criticalCount = 0;
-      let highCount = 0;
-      let mediumCount = 0;
-      let lowCount = 0;
-
-      for (const f of scanRes.findings) {
-        if (f.severity === "critical") criticalCount++;
-        else if (f.severity === "high") highCount++;
-        else if (f.severity === "medium") mediumCount++;
-        else lowCount++;
-
-        await supabase.from("security_findings").upsert(
-          {
-            application_id: app.id,
-            category: "deep_scan",
-            source: "deep_scan",
-            severity: f.severity,
-            title: f.title,
-            description: f.evidence,
-            affected_resource: f.affectedUrl,
-            rule_id: f.ruleId,
-            finding_key: `${app.id}:${f.findingKey}`,
-            status: "open",
-          },
-          { onConflict: "application_id,finding_key" }
-        );
-      }
-
-      await supabase
-        .from("deep_scans")
-        .update({
-          status: "completed",
-          request_count: scanRes.requestCount,
-          findings_count: scanRes.findings.length,
-          critical_count: criticalCount,
-          high_count: highCount,
-          medium_count: mediumCount,
-          low_count: lowCount,
-          completed_at: new Date().toISOString(),
-        })
-        .eq("id", scanRow.id);
-
-      results.push({ appId: app.id, status: "completed" });
-    } catch (err: unknown) {
-      await supabase
-        .from("deep_scans")
-        .update({
-          status: "failed",
-          error_message: err instanceof Error ? err.message : "Failed",
-          completed_at: new Date().toISOString(),
-        })
-        .eq("id", scanRow.id);
-      results.push({ appId: app.id, status: "failed" });
-    }
-  }
-
+  // Scans of different sites run side by side. Ones that don't fit are done by the next call.
+  const few = limiter(10);
+  const results = await Promise.all((apps || []).map((app) => few(async () => ({ appId: app.id, status: await scanIfDue(supabase, app, startedAt) }))));
   return NextResponse.json({ success: true, results });
+}
+
+async function scanIfDue(
+  supabase: ReturnType<typeof createAdminClient>,
+  app: { id: string; user_id: string; url: string },
+  startedAt: number
+): Promise<string> {
+  if (Date.now() - startedAt > 5_000) return "left_for_next_run"; // one scan can take most of the minute
+  const [{ data: ver }, { data: consent }, { count: recent }] = await Promise.all([
+    supabase.from("domain_verifications").select("verified_at, expires_at").eq("application_id", app.id).eq("user_id", app.user_id).maybeSingle(),
+    supabase.from("scan_consents").select("id").eq("application_id", app.id).eq("user_id", app.user_id).maybeSingle(),
+    supabase
+      .from("deep_scans")
+      .select("id", { count: "exact", head: true })
+      .eq("application_id", app.id)
+      .in("status", ["running", "completed"])
+      .gte("started_at", new Date(Date.now() - 6.5 * 86_400_000).toISOString()),
+  ]);
+  if (!ver?.verified_at || !ver.expires_at || new Date(ver.expires_at) < new Date()) return "skipped_unverified";
+  if (!consent) return "skipped_no_consent";
+  if (recent) return "not_due";
+  return (await deepScanApp(supabase, app)).error ? "failed" : "completed";
 }

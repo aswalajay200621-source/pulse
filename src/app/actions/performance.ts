@@ -62,7 +62,7 @@ export async function getPerformanceSummary(applicationId: string, days = 7): Pr
     supabase.rpc("perf_api_summary", args),
   ]);
   if (ov.error || pages.error || apis.error) {
-    return { success: false, error: "Could not load performance data. Has migration 25 been run?" };
+    return { success: false, error: "We couldn't load the speed data. Please try again." };
   }
 
   const o = (Array.isArray(ov.data) ? ov.data[0] : ov.data) as Record<string, unknown> | undefined;

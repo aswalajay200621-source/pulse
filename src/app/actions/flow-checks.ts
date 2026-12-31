@@ -3,6 +3,7 @@
 import { getVerifiedAt } from "@/lib/domain-verification";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { validateApplicationUrl } from "@/lib/security/url-validator";
 import { validateNoSecrets } from "@/lib/security/secret-guard";
@@ -142,6 +143,9 @@ export async function createFlowCheck(input: CreateFlowCheckInput): Promise<{
   if (!testEmail || testEmail.length > 120) {
     return { success: false, error: "Test email is required." };
   }
+  if (input.password && input.password.length > 200) {
+    return { success: false, error: "That password is too long." };
+  }
   if (!input.password) {
     return { success: false, error: "Test account password is required." };
   }
@@ -232,15 +236,11 @@ export async function createFlowCheck(input: CreateFlowCheckInput): Promise<{
   let encrypted;
   try {
     encrypted = encryptFlowPassword(input.password);
-  } catch (err: unknown) {
-    return {
-      success: false,
-      error:
-        err instanceof Error ? err.message : "Encryption key is not configured.",
-    };
+  } catch {
+    return { success: false, error: "Login checks aren't ready on this Pulse site yet." };
   }
 
-  const { error: insertError } = await supabase.from("flow_checks").insert({
+  const { error: insertError } = await createAdminClient().from("flow_checks").insert({
     user_id: user.id,
     application_id: app.id,
     name,
@@ -277,8 +277,13 @@ export async function replaceFlowCheckPassword(
   } = await supabase.auth.getUser();
   if (!user) return { success: false, error: "Unauthorized." };
 
-  const encrypted = encryptFlowPassword(newPassword);
-  const { error } = await supabase
+  let encrypted;
+  try {
+    encrypted = encryptFlowPassword(newPassword);
+  } catch {
+    return { success: false, error: "Login checks aren't ready on this Pulse site yet." };
+  }
+  const { error } = await createAdminClient()
     .from("flow_checks")
     .update({
       encrypted_password: encrypted.encryptedPassword,
@@ -304,7 +309,7 @@ export async function deleteFlowCheckCredentials(
   } = await supabase.auth.getUser();
   if (!user) return { success: false, error: "Unauthorized." };
 
-  const { error } = await supabase
+  const { error } = await createAdminClient()
     .from("flow_checks")
     .update({
       encrypted_password: null,

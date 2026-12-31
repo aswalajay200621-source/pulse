@@ -9,6 +9,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { sendEmail, buildWeeklyReportEmail } from "@/lib/email";
 import { buildWeeklyReportForUser } from "@/lib/reports/weekly";
 import { emailEnabled } from "@/lib/alerts/create";
+import { limiter } from "@/lib/monitoring/run-checks";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -41,7 +42,8 @@ async function handle(request: NextRequest) {
   //    buildWeeklyReportForUser skips users who already have one, so repeat calls are safe.
   const { data: appOwners, error: ownersError } = await supabase
     .from("applications")
-    .select("user_id");
+    .select("user_id")
+    .range(0, 9999);
 
   if (ownersError) {
     return NextResponse.json({ error: ownersError.message }, { status: 500 });
@@ -50,7 +52,8 @@ async function handle(request: NextRequest) {
   const userIds = Array.from(new Set((appOwners || []).map((a: { user_id: string }) => a.user_id)));
   let generated = 0;
   let generateFailed = 0;
-  for (const userId of userIds) {
+  const few = limiter(8); // a few at a time: one by one doesn't fit in a minute when there are many users
+  await Promise.all(userIds.map((userId) => few(async () => {
     try {
       const result = await buildWeeklyReportForUser(supabase, userId);
       if (result.error) {
@@ -63,7 +66,7 @@ async function handle(request: NextRequest) {
       generateFailed++;
       console.error("[WeeklyReport] Failed to generate report for a user", err);
     }
-  }
+  })));
 
   // 2. Email every unsent report from the past 7 days.
 
@@ -87,14 +90,14 @@ async function handle(request: NextRequest) {
   const baseUrl = process.env.NEXT_PUBLIC_APP_URL ?? "https://pulse-woad-nine.vercel.app";
   let sent = 0;
 
-  for (const report of reports) {
+  await Promise.all(reports.map((report) => few(async () => {
     try {
-      if (!(await emailEnabled(supabase, report.user_id, "weekly"))) continue; // turned off in Settings
+      if (!(await emailEnabled(supabase, report.user_id, "weekly"))) return; // turned off in Settings
 
       // Get user email
       const { data: userData } = await supabase.auth.admin.getUserById(report.user_id);
       const ownerEmail = userData.user?.email;
-      if (!ownerEmail) continue;
+      if (!ownerEmail) return;
 
       const { htmlContent, textContent } = buildWeeklyReportEmail({
         periodStart: new Date(report.period_start).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }),
@@ -124,7 +127,7 @@ async function handle(request: NextRequest) {
     } catch (err) {
       console.error("[WeeklyReport] Failed to send email for report", report.id, err);
     }
-  }
+  })));
 
   return NextResponse.json({ ok: true, generated, generateFailed, sent, total: reports.length });
 }

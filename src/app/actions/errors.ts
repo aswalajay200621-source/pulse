@@ -23,6 +23,8 @@ export interface IngestKeyRecord {
 
 export type IngestKeyKind = "ingest" | "upload";
 
+const MAX_ACTIVE_KEYS = 10;
+
 /** pk_ = public ingest key (browser-safe). pu_ = secret source map upload key. */
 function generateRawKey(kind: IngestKeyKind): string {
   return (kind === "upload" ? "pu_" : "pk_") + crypto.randomBytes(24).toString("hex");
@@ -57,10 +59,19 @@ export async function createIngestKey(input: {
   if (appError || !app) return { success: false, error: "Application not found." };
 
   const kind: IngestKeyKind = input.kind === "upload" ? "upload" : "ingest";
+  const { count: active } = await supabase
+    .from("ingest_keys")
+    .select("id", { count: "exact", head: true })
+    .eq("application_id", input.applicationId)
+    .eq("kind", kind)
+    .is("revoked_at", null);
+  if ((active ?? 0) >= MAX_ACTIVE_KEYS) {
+    return { success: false, error: `An app can have ${MAX_ACTIVE_KEYS} keys. Turn off one you don't use first.` };
+  }
   const rawKey = generateRawKey(kind);
   const keyHash = hashKey(rawKey);
   const keyPrefix = rawKey.slice(0, 6);
-  const allowedOrigins = (input.allowedOrigins || []).filter(Boolean).map((o) => o.trim().toLowerCase());
+  const allowedOrigins = (input.allowedOrigins || []).filter(Boolean).map((o) => String(o).trim().toLowerCase().slice(0, 200)).slice(0, 20);
 
   const supabaseAdmin = createAdminClient();
   const { data: record, error: insertError } = await supabaseAdmin
@@ -232,6 +243,7 @@ export async function updateErrorGroupStatus(
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return { success: false, error: "Unauthorized." };
 
+  if (!["open", "resolved", "ignored"].includes(status)) return { success: false, error: "Unknown choice." };
   const { error } = await supabase
     .from("error_groups")
     .update({ status })

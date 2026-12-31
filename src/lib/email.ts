@@ -177,7 +177,7 @@ export function buildWeeklyReportEmail(opts: {
   const uptime =
     opts.uptimePct != null ? `${opts.uptimePct.toFixed(2)}%` : "N/A";
   const actionsList = opts.recommendedActions
-    .map((a) => `<li style="margin-bottom:6px;">${a}</li>`)
+    .map((a) => `<li style="margin-bottom:6px;">${a.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")}</li>`)
     .join("");
 
   const htmlContent = `

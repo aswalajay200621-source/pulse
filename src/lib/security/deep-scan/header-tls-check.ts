@@ -2,7 +2,7 @@ import { checkSecurityHeaders } from "@/lib/security/header-checker";
 import { inspectTlsCertificate } from "@/lib/expiry/checker";
 import type { DeepScanFinding } from "./types";
 
-export async function checkHeadersAndTls(appUrl: string): Promise<DeepScanFinding[]> {
+export async function checkHeadersAndTls(appUrl: string): Promise<{ findings: DeepScanFinding[]; complete: boolean }> {
   const findings: DeepScanFinding[] = [];
 
   const [headerRes, tlsRes] = await Promise.all([
@@ -41,5 +41,5 @@ export async function checkHeadersAndTls(appUrl: string): Promise<DeepScanFindin
     });
   }
 
-  return findings;
+  return { findings, complete: !headerRes.errorMessage };
 }

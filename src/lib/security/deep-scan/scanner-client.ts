@@ -1,14 +1,18 @@
 import { validateApplicationUrl } from "@/lib/security/url-validator";
+import { isHumanCheck, publicFetch, readText } from "@/lib/security/safe-http";
 import type { DeepScanResponse } from "./types";
 
 export const MAX_REQUESTS_PER_SCAN = 300;
-export const MAX_SCAN_DURATION_MS = 120_000; // 2 minutes
+/** The server stops everything after 60 seconds, so a scan must finish and save before that. */
+export const MAX_SCAN_DURATION_MS = 42_000;
 export const MIN_REQUEST_INTERVAL_MS = 500; // max 2 requests/second
 
 export class DeepScanClient {
   public readonly baseOrigin: string;
   public readonly verifiedHostname: string;
   public requestCount = 0;
+  /** The site's protection stopped us. Going on would only collect wrong answers. */
+  public blocked = false;
   private lastRequestAt = 0;
   private readonly startedAt = Date.now();
   private readonly userAgent: string;
@@ -22,6 +26,7 @@ export class DeepScanClient {
 
   public isBudgetExhausted(): boolean {
     return (
+      this.blocked ||
       this.requestCount >= MAX_REQUESTS_PER_SCAN ||
       Date.now() - this.startedAt >= MAX_SCAN_DURATION_MS
     );
@@ -86,9 +91,8 @@ export class DeepScanClient {
       const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? 8000);
 
       try {
-        const res = await fetch(validation.normalizedUrl, {
+        const res = await publicFetch(validation.normalizedUrl, {
           method,
-          redirect: "manual",
           signal: controller.signal,
           headers: {
             "User-Agent": this.userAgent,
@@ -102,6 +106,12 @@ export class DeepScanClient {
         res.headers.forEach((v, k) => {
           headers[k.toLowerCase()] = v;
         });
+
+        if (res.status === 429 || isHumanCheck(headers)) {
+          this.blocked = true;
+          res.body?.cancel().catch(() => {});
+          return null;
+        }
 
         const setCookies =
           typeof res.headers.getSetCookie === "function"
@@ -123,7 +133,7 @@ export class DeepScanClient {
           continue;
         }
 
-        const body = method === "HEAD" ? "" : (await res.text()).slice(0, 262_144); // cap 256KB
+        const body = method === "HEAD" ? "" : await readText(res, 262_144); // cap 256KB
         return {
           status: res.status,
           headers,

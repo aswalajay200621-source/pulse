@@ -234,7 +234,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       status: newStatus,
     }).eq("id", groupId);
 
-    if (reopened) {
+    if (reopened && payload.isTest !== true) {
       await alertError(supabaseAdmin, {
         user_id: ingestKey.user_id,
         application_id: ingestKey.application_id,
@@ -300,7 +300,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
   // 11. Alert logic (best-effort, never throws; skipped for test events)
   const isTestEvent = payload.isTest === true;
-  if (!isTestEvent) {
+  // The owner chose not to hear about ignored errors
+  if (!isTestEvent && existingGroup?.status !== "ignored") {
     try {
       await handleAlerts(supabaseAdmin, ingestKey, groupId, isNewGroup, newCount24h, existingGroup, title, route, before);
     } catch {

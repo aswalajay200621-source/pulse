@@ -11,6 +11,15 @@ import type {
   ExpiryItemRecord,
 } from "@/lib/supabase/types";
 
+function checkReminder(input: { name: string; expiry_date: string; description?: string }): string | null {
+  if (!input.name?.trim()) return "Enter a name.";
+  if (input.name.length > 120) return "The name can be 120 characters at most.";
+  if ((input.description?.length ?? 0) > 1000) return "The note can be 1,000 characters at most.";
+  const year = new Date(input.expiry_date || "").getUTCFullYear();
+  if (!(year >= 2000 && year <= 2200)) return "Enter a real date.";
+  return null;
+}
+
 export async function getExpiryOverviewData(): Promise<{
   items?: ExpiryItemRecord[];
   applications?: ApplicationRecord[];
@@ -63,8 +72,8 @@ export async function createCredentialReminder(input: {
 
   if (authError || !user) return { error: "Unauthorized" };
 
-  if (!input.name.trim()) return { error: "Enter a name." };
-  if (!input.expiry_date) return { error: "Expiry date is required." };
+  const invalid = checkReminder(input);
+  if (invalid) return { error: invalid };
 
   const expiryIso = new Date(input.expiry_date).toISOString();
   const { status, daysRemaining } = computeExpiryStatus(expiryIso);
@@ -113,6 +122,9 @@ export async function updateCredentialReminder(
   } = await supabase.auth.getUser();
 
   if (authError || !user) return { error: "Unauthorized" };
+
+  const invalid = checkReminder(input);
+  if (invalid) return { error: invalid };
 
   const expiryIso = new Date(input.expiry_date).toISOString();
   const { status, daysRemaining } = computeExpiryStatus(expiryIso);

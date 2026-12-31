@@ -7,7 +7,7 @@ import {
   generateVerificationToken,
   verifyDomainOwnership,
 } from "@/lib/security/deep-scan/domain-verify";
-import { runDeepScan } from "@/lib/security/deep-scan";
+import { closeStuckDeepScans, deepScanApp } from "@/lib/security/deep-scan/save";
 import type { SecurityFindingRecord } from "@/app/actions/security";
 
 export interface DomainVerificationRecord {
@@ -85,6 +85,7 @@ export async function getDeepScanState(applicationId: string): Promise<{
       .select("*")
       .eq("application_id", applicationId)
       .eq("source", "deep_scan")
+      .eq("status", "open")
       .order("created_at", { ascending: false })
       .limit(100),
   ]);
@@ -275,6 +276,8 @@ export async function triggerDeepScan(applicationId: string): Promise<{
   }
 
   // 3. Enforce max 1 running scan per application
+  const admin = createAdminClient();
+  await closeStuckDeepScans(admin, applicationId);
   const { data: runningScan } = await supabase
     .from("deep_scans")
     .select("id")
@@ -298,82 +301,8 @@ export async function triggerDeepScan(applicationId: string): Promise<{
     return { error: "Daily limit reached: maximum 2 deep scans per application per 24 hours." };
   }
 
-  // 5. Create audit log record. Users can't write scans or results themselves, so the server does
-  const admin = createAdminClient();
-  const { data: scanRow, error: scanCreateErr } = await admin
-    .from("deep_scans")
-    .insert({
-      application_id: applicationId,
-      user_id: user.id,
-      status: "running",
-    })
-    .select()
-    .single();
-
-  if (scanCreateErr || !scanRow) {
-    return { error: scanCreateErr?.message || "Failed to start deep scan." };
-  }
-
-  try {
-    const result = await runDeepScan(app.url);
-
-    let criticalCount = 0;
-    let highCount = 0;
-    let mediumCount = 0;
-    let lowCount = 0;
-
-    for (const f of result.findings) {
-      if (f.severity === "critical") criticalCount++;
-      else if (f.severity === "high") highCount++;
-      else if (f.severity === "medium") mediumCount++;
-      else lowCount++;
-
-      const findingKey = `${applicationId}:${f.findingKey}`;
-      const { error: findingError } = await admin.from("security_findings").upsert(
-        {
-          application_id: applicationId,
-          category: "deep_scan",
-          source: "deep_scan",
-          severity: f.severity,
-          title: f.title,
-          description: f.evidence,
-          affected_resource: f.affectedUrl,
-          rule_id: f.ruleId,
-          finding_key: findingKey,
-          status: "open",
-        },
-        { onConflict: "application_id,finding_key" }
-      );
-      if (findingError) throw new Error("The scan finished, but its results couldn't be saved. Please try again.");
-    }
-
-    await admin
-      .from("deep_scans")
-      .update({
-        status: "completed",
-        request_count: result.requestCount,
-        findings_count: result.findings.length,
-        critical_count: criticalCount,
-        high_count: highCount,
-        medium_count: mediumCount,
-        low_count: lowCount,
-        completed_at: new Date().toISOString(),
-      })
-      .eq("id", scanRow.id);
-
-    revalidatePath(`/dashboard/applications/${applicationId}`);
-    return { success: true, scanId: scanRow.id };
-  } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : "Deep scan failed.";
-    await admin
-      .from("deep_scans")
-      .update({
-        status: "failed",
-        error_message: msg,
-        completed_at: new Date().toISOString(),
-      })
-      .eq("id", scanRow.id);
-
-    return { error: msg };
-  }
+  // 5. Users can't write scans or results themselves, so the server does
+  const { scanId, error } = await deepScanApp(admin, { id: app.id, user_id: user.id, url: app.url });
+  revalidatePath(`/dashboard/applications/${applicationId}`);
+  return error ? { error } : { success: true, scanId };
 }

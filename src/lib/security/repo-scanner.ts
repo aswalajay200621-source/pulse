@@ -6,7 +6,11 @@ import type { DependencyFinding } from "@/lib/security/dependency-scanner";
 
 export const MAX_REPO_SIZE_MB = 50;
 export const MAX_FILES_TO_SCAN = 500;
-export const SCAN_TIMEOUT_MS = 120_000; // 2 minutes total
+/** The server stops everything after 60 seconds, so reading files must end well before that. */
+export const SCAN_TIMEOUT_MS = 30_000;
+const FILES_AT_ONCE = 10;
+/** Pictures, fonts, archives and the like: nothing to read, and they only use up the file limit. */
+const NOT_TEXT = /\.(png|jpe?g|gif|webp|avif|ico|bmp|svg|mp[34]|mov|webm|wav|ogg|pdf|zip|gz|tar|rar|7z|jar|exe|dll|so|dylib|bin|wasm|woff2?|ttf|otf|eot|psd|ai|map)$/i;
 
 export interface RepoScanResult {
   secretFindings: SecretFinding[];
@@ -15,6 +19,9 @@ export interface RepoScanResult {
   skippedFileCount: number;
   error: string | null;
   limitReached: boolean;
+  /** Every file was read. Only then does a missing problem mean it was fixed. */
+  allRead: boolean;
+  packagesChecked: boolean;
 }
 
 interface GitHubTreeItem {
@@ -66,7 +73,7 @@ async function fetchFileContent(
   ownerLogin: string,
   repoName: string,
   filePath: string
-): Promise<string | null> {
+): Promise<string | null | "failed"> {
   const url = `https://api.github.com/repos/${ownerLogin}/${repoName}/contents/${encodeURIComponent(filePath)}`;
   const res = await fetch(url, {
     headers: {
@@ -76,7 +83,7 @@ async function fetchFileContent(
     },
   });
 
-  if (!res.ok) return null;
+  if (!res.ok) return "failed";
 
   const data = await res.json() as { content?: string; encoding?: string; size?: number };
   if (!data.content || data.encoding !== "base64") return null;
@@ -105,7 +112,7 @@ export async function scanRepository(
   const token = tokenData.token;
   const startTime = Date.now();
 
-  const { tree, error: treeError } = await fetchRepoTree(token, ownerLogin, repoName, defaultBranch);
+  const { tree, truncated, error: treeError } = await fetchRepoTree(token, ownerLogin, repoName, defaultBranch);
 
   if (treeError) {
     return {
@@ -115,10 +122,12 @@ export async function scanRepository(
       skippedFileCount: 0,
       error: treeError,
       limitReached: false,
+      allRead: false,
+      packagesChecked: false,
     };
   }
 
-  const blobs = tree.filter((item) => item.type === "blob");
+  const blobs = tree.filter((item) => item.type === "blob" && item.path && !NOT_TEXT.test(item.path));
 
   // Check repository size limit
   const totalSizeBytes = blobs.reduce((acc, f) => acc + (f.size || 0), 0);
@@ -130,6 +139,8 @@ export async function scanRepository(
       skippedFileCount: blobs.length,
       error: `Repository exceeds ${MAX_REPO_SIZE_MB}MB scanning limit.`,
       limitReached: true,
+      allRead: false,
+      packagesChecked: false,
     };
   }
 
@@ -139,41 +150,34 @@ export async function scanRepository(
   let skippedFileCount = 0;
   let limitReached = false;
 
-  for (const file of blobs) {
-    if (!file.path) continue;
-    if (Date.now() - startTime > SCAN_TIMEOUT_MS) {
-      limitReached = true;
-      break;
-    }
-    if (scannedFileCount >= MAX_FILES_TO_SCAN) {
-      limitReached = true;
-      skippedFileCount += blobs.length - scannedFileCount;
-      break;
-    }
+  let failedFiles = 0;
+  if (blobs.length > MAX_FILES_TO_SCAN) limitReached = true;
 
-    const fileName = file.path.split("/").pop() || "";
-    const isManifest = SUPPORTED_MANIFEST_FILES.includes(fileName);
-    const isScannable = !fileName.endsWith(".lock") && !fileName.endsWith(".sum");
+  // Files that list packages first, so the limits never leave them out
+  const fileName = (path: string) => path.split("/").pop() || "";
+  const isManifest = (path: string) => SUPPORTED_MANIFEST_FILES.includes(fileName(path));
+  const queue = [...blobs].sort((a, b) => Number(isManifest(b.path)) - Number(isManifest(a.path))).slice(0, MAX_FILES_TO_SCAN);
+  skippedFileCount += blobs.length - queue.length;
 
-    const content = await fetchFileContent(token, ownerLogin, repoName, file.path);
-    if (!content) {
-      skippedFileCount++;
-      continue;
+  const readNext = async () => {
+    for (let file = queue.shift(); file; file = queue.shift()) {
+      if (Date.now() - startTime > SCAN_TIMEOUT_MS) {
+        limitReached = true;
+        return;
+      }
+      const content = await fetchFileContent(token, ownerLogin, repoName, file.path).catch(() => "failed" as const);
+      if (content === "failed") failedFiles++;
+      if (!content || content === "failed") {
+        skippedFileCount++;
+        continue;
+      }
+      const name = fileName(file.path);
+      if (!name.endsWith(".lock") && !name.endsWith(".sum")) secretFindings.push(...scanFileContent(content, file.path));
+      if (isManifest(file.path)) manifestContents.push({ path: file.path, content });
+      scannedFileCount++;
     }
-
-    // Secret scan every text file
-    if (isScannable) {
-      const fileSecrets = scanFileContent(content, file.path);
-      secretFindings.push(...fileSecrets);
-    }
-
-    // Collect manifests for dependency scanning
-    if (isManifest) {
-      manifestContents.push({ path: file.path, content });
-    }
-
-    scannedFileCount++;
-  }
+  };
+  await Promise.all(Array.from({ length: FILES_AT_ONCE }, readNext));
 
   // Dependency scan: parse manifests and batch-query OSV
   const allPackages = manifestContents.flatMap(({ path, content }) =>
@@ -183,14 +187,16 @@ export async function scanRepository(
   // Batch in chunks of 100 (OSV API limit guidance)
   const dependencyFindings: DependencyFinding[] = [];
   const BATCH_SIZE = 100;
+  const allRead = !limitReached && !truncated && failedFiles === 0;
+  let packagesChecked = allRead;
   for (let i = 0; i < allPackages.length; i += BATCH_SIZE) {
-    if (Date.now() - startTime > SCAN_TIMEOUT_MS) {
-      limitReached = true;
+    if (Date.now() - startTime > SCAN_TIMEOUT_MS + 5_000) {
+      packagesChecked = false;
       break;
     }
-    const batch = allPackages.slice(i, i + BATCH_SIZE);
-    const results = await queryOsvBatch(batch);
-    dependencyFindings.push(...results);
+    const results = await queryOsvBatch(allPackages.slice(i, i + BATCH_SIZE), 10_000);
+    if (results) dependencyFindings.push(...results);
+    else packagesChecked = false;
   }
 
   return {
@@ -200,5 +206,7 @@ export async function scanRepository(
     skippedFileCount,
     error: null,
     limitReached,
+    allRead,
+    packagesChecked,
   };
 }

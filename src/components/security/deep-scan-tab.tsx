@@ -217,9 +217,10 @@ export function DeepScanTab({
           </List>
         </Section>
       ) : (
-        ready && scans[0]?.status === "completed" && <Note tone="ok">The last scan found nothing.</Note>
+        ready && scans[0]?.status === "completed" && !scans[0].error_message && <Note tone="ok">The last scan found nothing.</Note>
       )}
 
+      {scans[0]?.error_message && <Note>{scans[0].error_message}</Note>}
       {scans.length > 0 && (
         <List>
           <Fold title="Past scans" value={scans.length}>

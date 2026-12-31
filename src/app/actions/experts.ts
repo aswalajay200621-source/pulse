@@ -4,23 +4,13 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { runDeepScan } from "@/lib/security/deep-scan";
+import { checkPublicRateLimit } from "@/lib/public-rate-limit";
+import { getVerifiedAt } from "@/lib/domain-verification";
 
 export type TesterStatus = "pending" | "approved" | "rejected";
 export type RequestStatus = "draft" | "open" | "in_progress" | "paused" | "closed";
 export type ReportStatus = "new" | "triaged" | "valid" | "duplicate" | "invalid" | "fixed" | "paid";
 export type SeverityLevel = "low" | "medium" | "high" | "critical";
-
-// Simple in-memory rate limiter for report creation and messages (per user)
-const rateLimitMap = new Map<string, number[]>();
-function checkRateLimit(key: string, maxPerMinute: number): boolean {
-  const now = Date.now();
-  const windowStart = now - 60_000;
-  const timestamps = (rateLimitMap.get(key) || []).filter((t) => t > windowStart);
-  if (timestamps.length >= maxPerMinute) return false;
-  timestamps.push(now);
-  rateLimitMap.set(key, timestamps);
-  return true;
-}
 
 function isAdminEmail(email?: string | null): boolean {
   if (!email) return false;
@@ -122,7 +112,7 @@ export async function getExpertsDashboardData() {
     supabase.from("test_requests").select("*").eq("owner_id", user.id).order("created_at", { ascending: false }),
     supabase.from("test_invites").select("*, test_requests(id, title, status, scope_urls, focus_areas, rules_text, test_accounts_note, reward_low, reward_medium, reward_high, reward_critical)").eq("tester_id", user.id),
     supabase.from("test_reports").select("*").order("created_at", { ascending: false }),
-    supabase.from("tester_profiles").select("user_id, display_name, skill_level, focus_areas").eq("status", "approved"),
+    createAdminClient().from("tester_profiles").select("user_id, display_name, skill_level, focus_areas").eq("status", "approved").limit(200),
   ]);
 
   return {
@@ -181,7 +171,7 @@ export async function createTestRequest(input: {
     return { error: "Domain ownership must be verified before opening a test request." };
   }
 
-  const { error } = await supabase.from("test_requests").insert({
+  const { error } = await createAdminClient().from("test_requests").insert({
     application_id: input.application_id,
     owner_id: user.id,
     title: input.title.trim().slice(0, 120),
@@ -228,7 +218,7 @@ export async function updateTestRequestStatus(requestId: string, status: Request
     }
   }
 
-  const { error } = await supabase
+  const { error } = await createAdminClient()
     .from("test_requests")
     .update({ status })
     .eq("id", requestId)
@@ -251,8 +241,11 @@ export async function inviteTester(requestId: string, testerId: string) {
     .eq("owner_id", user.id)
     .maybeSingle();
   if (!req) return { error: "Request not found." };
+  if (testerId === user.id) return { error: "You can't invite yourself." };
+  const { data: tester } = await createAdminClient().from("tester_profiles").select("id").eq("user_id", testerId).eq("status", "approved").maybeSingle();
+  if (!tester) return { error: "This tester isn't available." };
 
-  const { error } = await supabase.from("test_invites").upsert(
+  const { error } = await createAdminClient().from("test_invites").upsert(
     { request_id: requestId, tester_id: testerId, status: "invited" },
     { onConflict: "request_id,tester_id" }
   );
@@ -267,7 +260,8 @@ export async function respondToInvite(inviteId: string, status: "accepted" | "de
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return { error: "Unauthorized" };
 
-  const { error } = await supabase
+  if (status !== "accepted" && status !== "declined") return { error: "Unknown choice." };
+  const { error } = await createAdminClient()
     .from("test_invites")
     .update({ status })
     .eq("id", inviteId)
@@ -291,7 +285,7 @@ export async function submitTestReport(input: {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return { error: "Unauthorized" };
 
-  if (!checkRateLimit(`report:${user.id}`, 5)) {
+  if (!(await checkPublicRateLimit("expert", `report:${user.id}`, 5))) {
     return { error: "Rate limit exceeded. Please wait before submitting another report." };
   }
 
@@ -320,7 +314,7 @@ export async function submitTestReport(input: {
     return { error: "This test request is not accepting reports." };
   }
 
-  const { error } = await supabase.from("test_reports").insert({
+  const { error } = await createAdminClient().from("test_reports").insert({
     request_id: input.request_id,
     reporter_id: user.id,
     title: input.title.trim().slice(0, 150),
@@ -405,7 +399,7 @@ export async function triageTestReport(
     if (!orig) return { error: "Linked original report not found." };
   }
 
-  const { error } = await supabase
+  const { error } = await createAdminClient()
     .from("test_reports")
     .update({
       status: input.status,
@@ -428,7 +422,7 @@ export async function confirmRewardReceived(reportId: string) {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return { error: "Unauthorized" };
 
-  const { error } = await supabase
+  const { error } = await createAdminClient()
     .from("test_reports")
     .update({ reward_confirmed_at: new Date().toISOString() })
     .eq("id", reportId)
@@ -447,17 +441,34 @@ export async function retestFixedReport(reportId: string) {
 
   const { data: report } = await supabase
     .from("test_reports")
-    .select("id, affected_url, reporter_id, status")
+    .select("id, request_id, affected_url, status")
     .eq("id", reportId)
     .maybeSingle();
   if (!report || report.status !== "fixed") {
     return { error: "Report must be marked fixed before retesting." };
   }
 
+  // The address in a report is typed by the tester. Only scan it when it is on the owner's own, proven site.
+  const { data: req } = await supabase
+    .from("test_requests")
+    .select("owner_id, application_id, applications(url)")
+    .eq("id", report.request_id)
+    .eq("owner_id", user.id)
+    .maybeSingle();
+  if (!req) return { error: "Only the owner can start a retest." };
+  const appUrl = (req.applications as unknown as { url: string } | null)?.url ?? "";
+  const sameSite = URL.canParse(appUrl) && URL.canParse(report.affected_url) && new URL(appUrl).hostname === new URL(report.affected_url).hostname;
+  if (!sameSite || !(await getVerifiedAt(supabase, [req.application_id])).has(req.application_id)) {
+    return { error: "This address isn't on your verified website, so Pulse can't test it." };
+  }
+  if (!(await checkPublicRateLimit("expert", `retest:${user.id}`, 3, 60 * 60_000))) {
+    return { error: "You ran a lot of retests. Please try again in an hour." };
+  }
+
   try {
     const res = await runDeepScan(report.affected_url);
     const summary = `Automated retest ran ${res.requestCount} checks and found ${res.findings.length} open automated issues.`;
-    await supabase
+    await createAdminClient()
       .from("test_reports")
       .update({ retest_status: summary, updated_at: new Date().toISOString() })
       .eq("id", reportId);
@@ -473,14 +484,17 @@ export async function postReportMessage(reportId: string, body: string) {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return { error: "Unauthorized" };
 
-  if (!checkRateLimit(`msg:${user.id}`, 15)) {
+  if (!(await checkPublicRateLimit("expert", `msg:${user.id}`, 15))) {
     return { error: "Rate limit exceeded. Please slow down." };
   }
 
   const cleanBody = body.trim().slice(0, 2000);
   if (!cleanBody) return { error: "Message cannot be empty." };
+  // Only the reporter and the owner can see a report, so only they can write on it
+  const { data: visible } = await supabase.from("test_reports").select("id").eq("id", reportId).maybeSingle();
+  if (!visible) return { error: "Report not found." };
 
-  const { error } = await supabase.from("report_messages").insert({
+  const { error } = await createAdminClient().from("report_messages").insert({
     report_id: reportId,
     sender_id: user.id,
     body: cleanBody,

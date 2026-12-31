@@ -4,7 +4,7 @@ import { allowsFraming } from "@/lib/security/framing";
 import { headers } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
-import { safeFetch } from "@/lib/security/url-validator";
+import { readText, safeFetch } from "@/lib/security/safe-http";
 import { isWebPage } from "@/lib/monitoring/health-check";
 import { createIngestKey } from "@/app/actions/errors";
 import { isBrowserOnly, type Framework } from "@/lib/setup/templates";
@@ -83,7 +83,7 @@ async function fetchText(url: string): Promise<{ status: number; text: string; c
       signal: AbortSignal.timeout(8000),
       cache: "no-store",
     });
-    const text = (await res.text()).slice(0, MAX_HTML_BYTES);
+    const text = await readText(res, MAX_HTML_BYTES);
     return {
       status: res.status,
       text,
@@ -118,7 +118,7 @@ export async function getSetupInfo(applicationId: string): Promise<Result<SetupI
     .order("created_at", { ascending: true })
     .limit(1)
     .maybeSingle();
-  if (error) return { success: false, error: "Could not load your key. Has migration 22 been run?" };
+  if (error) return { success: false, error: "We couldn't load your key. Please try again." };
 
   let key = existing?.public_key as string | undefined;
   if (!key) {

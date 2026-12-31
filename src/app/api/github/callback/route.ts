@@ -31,7 +31,7 @@ export async function GET(request: Request) {
 
   // 2. Validate installation ID
   if (!installationIdParam || isNaN(Number(installationIdParam))) {
-    return NextResponse.redirect(`${destination}&error=Invalid or missing installation_id.`);
+    return NextResponse.redirect(`${destination}&error=bad-link`);
   }
 
   const installationId = Number(installationIdParam);
@@ -45,13 +45,13 @@ export async function GET(request: Request) {
 
   if (!storedState || storedState !== stateParam) {
     return NextResponse.redirect(
-      `${destination}&error=That took too long or was interrupted. Please connect GitHub again.`
+      `${destination}&error=expired`
     );
   }
 
   if (!isGitHubAppConfigured()) {
     return NextResponse.redirect(
-      `${destination}&error=GitHub isn't ready on this Pulse site yet.`
+      `${destination}&error=not-ready`
     );
   }
 
@@ -60,13 +60,13 @@ export async function GET(request: Request) {
     const tokenData = await getInstallationAccessToken(installationId);
     if (!(await ownsInstallation(searchParams.get("code"), installationId, tokenData.token))) {
       return NextResponse.redirect(
-        `${destination}&error=GitHub didn't confirm that you can see all the projects in this account. Ask its owner to connect it.`
+        `${destination}&error=not-owner`
       );
     }
     const admin = createAdminClient();
     const { data: taken } = await admin.from("github_installations").select("user_id").eq("installation_id", installationId).maybeSingle();
     if (taken && taken.user_id !== user.id) {
-      return NextResponse.redirect(`${destination}&error=This GitHub account is already connected to another Pulse account.`);
+      return NextResponse.redirect(`${destination}&error=taken`);
     }
     const details = await getInstallationDetails(installationId);
 
@@ -89,7 +89,8 @@ export async function GET(request: Request) {
       );
 
     if (installError) {
-      return NextResponse.redirect(`${destination}&error=${encodeURIComponent(installError.message)}`);
+      console.error("[GitHub] Could not save the connection:", installError.message);
+      return NextResponse.redirect(`${destination}&error=failed`);
     }
 
     // 6. Fetch accessible repositories for this installation
@@ -117,7 +118,7 @@ export async function GET(request: Request) {
 
     return NextResponse.redirect(`${destination}&success=connected`);
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : "Failed to process GitHub installation.";
-    return NextResponse.redirect(`${destination}&error=${encodeURIComponent(message)}`);
+    console.error("[GitHub] Connecting failed:", err instanceof Error ? err.message : "unknown");
+    return NextResponse.redirect(`${destination}&error=failed`);
   }
 }

@@ -11,6 +11,7 @@ import {
   GitHubStatusResult,
 } from "@/app/actions/github";
 import { getApplications } from "@/app/actions/applications";
+import { githubError } from "@/lib/github/messages";
 import {
   GithubInstallationRecord,
   GithubRepositoryRecord,
@@ -44,7 +45,7 @@ function GithubIcon({ className }: { className?: string }) {
 export function GitHubIntegrationPanel() {
   const searchParams = useSearchParams();
   const urlSuccess = searchParams.get("success");
-  const urlError = searchParams.get("error");
+  const urlError = githubError(searchParams.get("error"));
 
   const [status, setStatus] = React.useState<GitHubStatusResult | null>(null);
   const [repos, setRepos] = React.useState<GithubRepositoryRecord[]>([]);

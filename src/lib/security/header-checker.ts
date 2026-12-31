@@ -1,4 +1,5 @@
 import { validateApplicationUrl } from "@/lib/security/url-validator";
+import { isHumanCheck, safeFetch } from "@/lib/security/safe-http";
 
 export interface HeaderCheckFinding {
   ruleId: string;
@@ -88,7 +89,8 @@ const HEADER_RULES: HeaderRule[] = [
     title: "Server Software Banner Exposed",
     severity: "low",
     check: (h) => ({
-      failed: !!h["server"] && h["server"].length > 0,
+      // Only a version number helps an attacker. "Vercel" or "cloudflare" alone doesn't, and can't be turned off.
+      failed: /\d/.test(h["server"] || ""),
       actual: h["server"] || "absent",
     }),
     description: `Server software version disclosed in the Server header. This provides attackers with version-specific exploit targets.`,
@@ -129,13 +131,17 @@ export async function checkSecurityHeaders(
   let responseHeaders: Record<string, string> = {};
 
   try {
-    const res = await fetch(targetUrl, {
+    const res = await safeFetch(targetUrl, {
       method: "GET",
-      redirect: "follow",
       signal: controller.signal,
       headers: { "User-Agent": "PulseSecurityScanner/1.0" },
     });
     clearTimeout(timer);
+    res.body?.cancel().catch(() => {});
+    if (isHumanCheck(res.headers) || [401, 403, 429].includes(res.status)) {
+      return { findings: [], errorMessage: "Your site's protection didn't let Pulse in, so its safety settings couldn't be checked." };
+    }
+    if (res.status >= 500) return { findings: [], errorMessage: "Your site isn't working right now, so its safety settings couldn't be checked." };
     res.headers.forEach((value, key) => {
       responseHeaders[key.toLowerCase()] = value;
     });
@@ -146,7 +152,7 @@ export async function checkSecurityHeaders(
       findings: [],
       errorMessage: isTimeout
         ? "Your site took too long to answer."
-        : `Could not reach the application: ${err instanceof Error ? err.message : "Network error"}`,
+        : "Pulse couldn't open your site.",
     };
   }
 

@@ -1,4 +1,5 @@
 import { validateApplicationUrl } from "@/lib/security/url-validator";
+import { isHumanCheck, publicFetch, readText } from "@/lib/security/safe-http";
 import type { ApplicationRecord } from "@/lib/supabase/types";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { notifyOwner } from "@/lib/alerts/notify-owner";
@@ -26,6 +27,8 @@ export interface SafeCheckResult {
 }
 
 const MAX_PAGE_CHARS = 500_000;
+/** Enough for any real page when looking for a word */
+const MAX_KEYWORD_BYTES = 2_000_000;
 const PAGE_READ_MS = 3000;
 
 /** Reads a web page that already answered. Slow or odd pages give null, so reading can't make a working site look down. */
@@ -96,9 +99,8 @@ export async function safeFetchWithSsrfProtection(
     const timer = setTimeout(() => controller.abort(), timeoutMs);
 
     try {
-      const response = await fetch(currentUrl, {
+      const response = await publicFetch(currentUrl, {
         method: "GET",
-        redirect: "manual",
         signal: controller.signal,
         headers: {
           "User-Agent": "PulseMonitor/1.0 (+https://pulse.monitor)",
@@ -111,6 +113,7 @@ export async function safeFetchWithSsrfProtection(
       // Handle redirects manually so every hop is SSRF-validated
       if (response.status >= 300 && response.status < 400) {
         const location = response.headers.get("location");
+        response.body?.cancel().catch(() => {});
         if (!location) {
           const elapsed = Date.now() - startTime;
           return {
@@ -154,9 +157,15 @@ export async function safeFetchWithSsrfProtection(
       const elapsed = Date.now() - startTime;
       const isSlow = elapsed > SLOW_RESPONSE_THRESHOLD_MS;
 
+      // The hosting asks for proof of being human. Visitors get through, so the site isn't down.
+      if (isHumanCheck(response.headers)) {
+        response.body?.cancel().catch(() => {});
+        return { ok: true, status: "online", statusCode: response.status, responseTimeMs: elapsed, isSlow: false, errorMessage: null, page: null };
+      }
+
       if (response.status >= 200 && response.status < 400) {
         if (keywordRule?.enabled && keywordRule.value.trim()) {
-          const bodyText = await response.text().catch(() => "");
+          const bodyText = await readText(response, MAX_KEYWORD_BYTES);
           const needle = keywordRule.value.trim().toLowerCase();
           const found = bodyText.toLowerCase().includes(needle);
           if (keywordRule.mode === "contains" && !found) {
@@ -191,7 +200,7 @@ export async function safeFetchWithSsrfProtection(
         };
       }
 
-      const failureBody = await response.text().catch(() => "");
+      const failureBody = await readText(response, 64_000, 3000);
       return {
         ok: false,
         status: "down",

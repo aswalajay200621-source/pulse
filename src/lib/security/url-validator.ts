@@ -74,31 +74,36 @@ function isPrivateOrReservedIPv4(ip: string): boolean {
  * Checks if an IPv6 address is in a private, loopback, or reserved range.
  */
 function isPrivateOrReservedIPv6(ip: string): boolean {
-  const normalized = ip.toLowerCase();
+  const g = ipv6Groups(ip);
+  if (!g) return true; // unreadable = treat as blocked
+  const ipv4 = (hi: number, lo: number) => isPrivateOrReservedIPv4(`${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`);
 
-  // Loopback ::1
-  if (normalized === "::1" || normalized === "0:0:0:0:0:0:0:1") return true;
+  // An IPv4 address written as IPv6 (::ffff:a.b.c.d) is judged as that IPv4 address
+  if (g.slice(0, 5).every((x) => x === 0) && g[5] === 0xffff) return ipv4(g[6], g[7]);
+  // NAT64 (64:ff9b::/96) and 6to4 (2002::/16) also carry an IPv4 address inside
+  if (g[0] === 0x64 && g[1] === 0xff9b) return g.slice(2, 6).some((x) => x !== 0) || ipv4(g[6], g[7]);
+  if (g[0] === 0x2002) return ipv4(g[1], g[2]);
+  // Teredo and documentation addresses
+  if (g[0] === 0x2001 && (g[1] === 0 || g[1] === 0xdb8)) return true;
 
-  // Unspecified ::
-  if (normalized === "::" || normalized === "0:0:0:0:0:0:0:0") return true;
+  // Public addresses all start with 2 or 3. The rest is local, private, multicast or reserved.
+  return (g[0] & 0xe000) !== 0x2000;
+}
 
-  // Unique local addresses (fc00::/7)
-  if (normalized.startsWith("fc") || normalized.startsWith("fd")) return true;
-
-  // Link-local unicast (fe80::/10)
-  if (normalized.startsWith("fe8") || normalized.startsWith("fe9") || normalized.startsWith("fea") || normalized.startsWith("feb")) {
-    return true;
+/** The eight numbers of an IPv6 address, however it is written. */
+function ipv6Groups(ip: string): number[] | null {
+  let text = ip.toLowerCase().split("%")[0];
+  const v4 = text.match(/^(.*:)(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
+  if (v4) {
+    const [a, b, c, d] = v4.slice(2).map(Number);
+    text = `${v4[1]}${((a << 8) | b).toString(16)}:${((c << 8) | d).toString(16)}`;
   }
-
-  // IPv4-mapped IPv6 (::ffff:0:0/96)
-  if (normalized.startsWith("::ffff:")) {
-    const ipv4Part = normalized.replace("::ffff:", "");
-    if (net.isIPv4(ipv4Part)) {
-      return isPrivateOrReservedIPv4(ipv4Part);
-    }
-  }
-
-  return false;
+  const [head, tail] = text.split("::");
+  const read = (part: string | undefined) => (part ? part.split(":").map((x) => parseInt(x, 16)) : []);
+  const start = read(head);
+  const end = read(tail);
+  const groups = tail === undefined ? start : [...start, ...Array(Math.max(0, 8 - start.length - end.length)).fill(0), ...end];
+  return groups.length === 8 && groups.every((x) => Number.isInteger(x) && x >= 0 && x <= 0xffff) ? groups : null;
 }
 
 /**
@@ -148,9 +153,12 @@ export async function validateApplicationUrl(rawUrl: string): Promise<UrlValidat
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
     return { valid: false, error: "The address must start with http:// or https://." };
   }
+  if (trimmed.length > 2000) {
+    return { valid: false, error: "This address is too long." };
+  }
 
   // 2. Hostname string checks
-  const hostname = parsed.hostname.toLowerCase();
+  const hostname = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
 
   if (!hostname || hostname.length > 253) {
     return { valid: false, error: "Invalid hostname." };
@@ -192,7 +200,7 @@ export async function validateApplicationUrl(rawUrl: string): Promise<UrlValidat
       if (isPrivateOrBlockedIp(record.address)) {
         return {
           valid: false,
-          error: `Hostname ${hostname} resolves to private/restricted IP (${record.address}). Monitoring blocked for security.`,
+          error: `${hostname} points to a private address, so Pulse can't check it.`,
         };
       }
     }
@@ -211,47 +219,4 @@ export async function validateApplicationUrl(rawUrl: string): Promise<UrlValidat
     }
     return { valid: false, error: `We couldn't find this address. Check the spelling and try again.` };
   }
-}
-
-/**
- * SSRF-Safe Fetch: revalidates every redirect hop's destination IP before following.
- */
-export async function safeFetch(
-  initialUrl: string,
-  init?: RequestInit,
-  maxRedirects = 5
-): Promise<Response> {
-  let currentUrl = initialUrl;
-  let redirectsRemaining = maxRedirects;
-
-  while (redirectsRemaining >= 0) {
-    const validation = await validateApplicationUrl(currentUrl);
-    if (!validation.valid || !validation.normalizedUrl) {
-      throw new Error(`SSRF Prevention: Blocked request to unsafe destination: ${validation.error}`);
-    }
-
-    // Execute request with redirect: "manual" so we can intercept and validate redirect hops
-    const response = await fetch(validation.normalizedUrl, {
-      ...init,
-      redirect: "manual",
-    });
-
-    // Check if response is a redirect status (301, 302, 303, 307, 308)
-    if ([301, 302, 303, 307, 308].includes(response.status)) {
-      const locationHeader = response.headers.get("location");
-      if (!locationHeader) {
-        return response; // no location header to follow
-      }
-
-      // Resolve relative redirect against current URL
-      const redirectTarget = new URL(locationHeader, currentUrl).toString();
-      currentUrl = redirectTarget;
-      redirectsRemaining--;
-      continue;
-    }
-
-    return response;
-  }
-
-  throw new Error("Too many redirects (exceeded limit of 5)");
 }

@@ -1,4 +1,5 @@
 import dns from "node:dns/promises";
+import { publicFetch, readText } from "@/lib/security/safe-http";
 import type { DeepScanFinding } from "./types";
 
 const TAKEOVER_FINGERPRINTS: Array<{
@@ -30,13 +31,13 @@ export async function checkDanglingDns(hostname: string): Promise<DeepScanFindin
       try {
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), 5000);
-        const res = await fetch(`https://${hostname}`, {
+        const res = await publicFetch(`https://${hostname}`, {
           method: "GET",
           signal: controller.signal,
           headers: { "User-Agent": "PulseScanner/1.0" },
         });
         clearTimeout(timer);
-        const body = (await res.text()).slice(0, 16384);
+        const body = await readText(res, 16384);
 
         if (fp.bodyFingerprint.test(body)) {
           findings.push({

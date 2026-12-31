@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { buildWeeklyReportForUser, getIsoWeekKey, type WeeklyReportRecord } from "@/lib/reports/weekly";
 
 export type { WeeklyReportRecord };
@@ -43,7 +44,7 @@ export async function generateWeeklyReport(): Promise<{
   } = await supabase.auth.getUser();
   if (authError || !user) return { error: "Unauthorized" };
 
-  const result = await buildWeeklyReportForUser(supabase, user.id);
+  const result = await buildWeeklyReportForUser(createAdminClient(), user.id);
   if (result.report && !result.duplicate) revalidatePath("/dashboard/reports");
   return result;
 }

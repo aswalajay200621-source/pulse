@@ -1,5 +1,6 @@
 import tls from "node:tls";
 import { validateApplicationUrl } from "@/lib/security/url-validator";
+import { publicLookup } from "@/lib/security/safe-http";
 import type { ExpiryStatus } from "@/lib/supabase/types";
 import { registrableDomain } from "./registrable-domain";
 
@@ -85,6 +86,7 @@ export async function inspectTlsCertificate(rawUrl: string): Promise<ExpiryInspe
         host,
         port,
         servername: host,
+        lookup: publicLookup,
         rejectUnauthorized: false,
       },
       () => {

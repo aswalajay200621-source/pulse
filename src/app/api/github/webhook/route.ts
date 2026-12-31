@@ -42,11 +42,12 @@ export async function POST(request: Request) {
   // 3. Duplicate event protection (Idempotency check via delivery_id)
   const { data: existingEvent } = await supabase
     .from("github_webhook_events")
-    .select("id")
+    .select("id, processed")
     .eq("delivery_id", deliveryId)
     .maybeSingle();
 
-  if (existingEvent) {
+  // One that went wrong the first time is tried again when GitHub sends it again
+  if (existingEvent?.processed) {
     return NextResponse.json(
       { message: "Duplicate event already processed.", delivery_id: deliveryId },
       { status: 200 }
@@ -58,24 +59,28 @@ export async function POST(request: Request) {
   const installationId = installation?.id || null;
 
   // 4. Record event receipt
-  await supabase.from("github_webhook_events").insert({
-    delivery_id: deliveryId,
-    event_type: eventType,
-    action,
-    installation_id: installationId,
-    payload,
-    processed: false,
-  });
+  if (!existingEvent) {
+    await supabase.from("github_webhook_events").insert({
+      delivery_id: deliveryId,
+      event_type: eventType,
+      action,
+      installation_id: installationId,
+      payload,
+      processed: false,
+    });
+  }
+  // The database client reports problems instead of throwing them
+  const must = async (query: PromiseLike<{ error: { message: string } | null }>) => {
+    const { error } = await query;
+    if (error) throw new Error(error.message);
+  };
 
   // 5. Safe event processing
   try {
     if (eventType === "installation") {
       if (action === "deleted" && installationId) {
         // App was uninstalled from GitHub: remove installation record (cascade removes repos)
-        await supabase
-          .from("github_installations")
-          .delete()
-          .eq("installation_id", installationId);
+        await must(supabase.from("github_installations").delete().eq("installation_id", installationId));
       }
     } else if (eventType === "installation_repositories") {
       if (installationId) {
@@ -113,19 +118,13 @@ export async function POST(request: Request) {
               last_synchronized_at: new Date().toISOString(),
             }));
 
-            await supabase
-              .from("github_repositories")
-              .upsert(rows, { onConflict: "installation_id,repo_id" });
+            await must(supabase.from("github_repositories").upsert(rows, { onConflict: "installation_id,repo_id" }));
           }
 
           // Remove unshared repositories
           if (reposRemoved.length > 0) {
             const removedIds = reposRemoved.map((r) => r.id);
-            await supabase
-              .from("github_repositories")
-              .delete()
-              .eq("installation_id", installationId)
-              .in("repo_id", removedIds);
+            await must(supabase.from("github_repositories").delete().eq("installation_id", installationId).in("repo_id", removedIds));
           }
         }
       }
@@ -143,7 +142,7 @@ export async function POST(request: Request) {
     // Mark event as successfully processed
     await supabase
       .from("github_webhook_events")
-      .update({ processed: true })
+      .update({ processed: true, error: null })
       .eq("delivery_id", deliveryId);
 
     return NextResponse.json({ success: true, processed: true }, { status: 200 });
@@ -154,6 +153,6 @@ export async function POST(request: Request) {
       .update({ error: errorMsg })
       .eq("delivery_id", deliveryId);
 
-    return NextResponse.json({ error: errorMsg }, { status: 500 });
+    return NextResponse.json({ error: "Could not process this event." }, { status: 500 });
   }
 }

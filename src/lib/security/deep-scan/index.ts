@@ -16,6 +16,10 @@ import type { DeepScanFinding } from "./types";
 export interface DeepScanRunResult {
   findings: DeepScanFinding[];
   requestCount: number;
+  /** The whole list of checks was done. Only then does a missing problem mean it was fixed. */
+  complete: boolean;
+  /** The site's protection stopped the scan part way */
+  blocked: boolean;
 }
 
 export async function runDeepScan(appUrl: string): Promise<DeepScanRunResult> {
@@ -24,6 +28,10 @@ export async function runDeepScan(appUrl: string): Promise<DeepScanRunResult> {
 
   // 1. Fetch homepage once for cookie flags, version disclosure, JS bundles, and open BaaS
   const homeRes = await client.request("/", { method: "GET", followRedirects: true });
+
+  // Before the many small checks: those can make the hosting start blocking us
+  const settings = await checkHeadersAndTls(appUrl);
+  findings.push(...settings.findings);
 
   if (homeRes) {
     findings.push(...checkCookieFlags(homeRes));
@@ -46,7 +54,6 @@ export async function runDeepScan(appUrl: string): Promise<DeepScanRunResult> {
   findings.push(...(await checkCors(client)));
   findings.push(...(await checkReflection(client)));
   findings.push(...(await checkOpenRedirect(client)));
-  findings.push(...(await checkHeadersAndTls(appUrl)));
   findings.push(...(await checkDanglingDns(client.verifiedHostname)));
 
   // Deduplicate by findingKey
@@ -60,5 +67,7 @@ export async function runDeepScan(appUrl: string): Promise<DeepScanRunResult> {
   return {
     findings: Array.from(uniqueMap.values()),
     requestCount: client.requestCount,
+    complete: Boolean(homeRes) && homeRes!.status < 500 && !client.isBudgetExhausted() && settings.complete,
+    blocked: client.blocked,
   };
 }

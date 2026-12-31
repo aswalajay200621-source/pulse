@@ -3,6 +3,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { validateApplicationUrl } from "@/lib/security/url-validator";
+import { githubRepoLink } from "@/lib/github/repo-link";
 import { ApplicationRecord } from "@/lib/supabase/types";
 import { revalidatePath } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -15,6 +16,8 @@ export interface ActionResult<T = unknown> {
 }
 
 const MAX_APPLICATIONS_PER_USER = 3;
+const MAX_NAME = 80;
+const MAX_DESCRIPTION = 500;
 
 /**
  * Retrieves all applications for the authenticated user.
@@ -112,10 +115,18 @@ export async function createApplication(input: {
   const name = input.name?.trim();
   const rawUrl = input.url?.trim();
   const description = input.description?.trim() || null;
-  const githubRepo = input.github_repository_url?.trim() || null;
+  const typedRepo = input.github_repository_url?.trim() || null;
+  const githubRepo = typedRepo ? githubRepoLink(typedRepo) : null;
 
   if (!name || name.length < 2) {
     return { success: false, error: "Application name must be at least 2 characters." };
+  }
+
+  if (name.length > MAX_NAME) {
+    return { success: false, error: `The name can be ${MAX_NAME} characters at most.` };
+  }
+  if (description && description.length > MAX_DESCRIPTION) {
+    return { success: false, error: `The description can be ${MAX_DESCRIPTION} characters at most.` };
   }
 
   // 1. SSRF & URL Security Validation
@@ -128,17 +139,8 @@ export async function createApplication(input: {
   }
 
   // Optional GitHub repository URL validation
-  if (githubRepo) {
-    try {
-      const parsedGithub = new URL(
-        githubRepo.startsWith("http") ? githubRepo : `https://${githubRepo}`
-      );
-      if (!parsedGithub.hostname.includes("github.com")) {
-        return { success: false, error: "The GitHub link must start with github.com." };
-      }
-    } catch {
-      return { success: false, error: "That GitHub link doesn't look right." };
-    }
+  if (typedRepo && !githubRepo) {
+    return { success: false, error: "The GitHub link must start with github.com." };
   }
 
   try {
@@ -224,6 +226,9 @@ export async function updateApplication(
     if (!trimmedName || trimmedName.length < 2) {
       return { success: false, error: "Application name must be at least 2 characters." };
     }
+    if (trimmedName.length > MAX_NAME) {
+      return { success: false, error: `The name can be ${MAX_NAME} characters at most.` };
+    }
     updatePayload.name = trimmedName;
   }
 
@@ -236,21 +241,17 @@ export async function updateApplication(
   }
 
   if (input.description !== undefined) {
+    if (input.description && input.description.trim().length > MAX_DESCRIPTION) {
+      return { success: false, error: `The description can be ${MAX_DESCRIPTION} characters at most.` };
+    }
     updatePayload.description = input.description ? input.description.trim() : null;
   }
 
   if (input.github_repository_url !== undefined) {
     if (input.github_repository_url) {
-      const trimmed = input.github_repository_url.trim();
-      try {
-        const parsed = new URL(trimmed.startsWith("http") ? trimmed : `https://${trimmed}`);
-        if (!parsed.hostname.includes("github.com")) {
-          return { success: false, error: "The GitHub link must start with github.com." };
-        }
-        updatePayload.github_repository_url = parsed.toString();
-      } catch {
-        return { success: false, error: "That GitHub link doesn't look right." };
-      }
+      const link = githubRepoLink(input.github_repository_url);
+      if (!link) return { success: false, error: "The GitHub link must start with github.com." };
+      updatePayload.github_repository_url = link;
     } else {
       updatePayload.github_repository_url = null;
     }

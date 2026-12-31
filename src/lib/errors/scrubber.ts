@@ -103,11 +103,12 @@ export function extractBrowserFamily(ua: string): string {
   if (!ua) return "Unknown";
   const ua2 = ua.toLowerCase();
   if (ua2.includes("edg/") || ua2.includes("edge/")) return "Edge";
+  // Opera also says "Chrome" and "Safari", so it has to come first
+  if (ua2.includes("opera") || ua2.includes("opr/")) return "Opera";
   if (ua2.includes("chrome") && !ua2.includes("chromium")) return "Chrome";
   if (ua2.includes("chromium")) return "Chromium";
   if (ua2.includes("firefox")) return "Firefox";
   if (ua2.includes("safari") && !ua2.includes("chrome")) return "Safari";
-  if (ua2.includes("opera") || ua2.includes("opr/")) return "Opera";
   if (ua2.includes("node")) return "Node.js";
   if (ua2.includes("python")) return "Python";
   if (/(^|[^a-z])php\//.test(ua2)) return "PHP";

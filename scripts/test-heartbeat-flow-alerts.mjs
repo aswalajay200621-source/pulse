@@ -22,6 +22,8 @@ const hb = load("../src/lib/monitoring/heartbeats.ts");
 const { heartbeatState } = load("../src/lib/monitoring/heartbeat-state.ts");
 const { pingKind } = load("../src/lib/monitoring/ping-kind.ts");
 const flow = load("../src/lib/flow-checks/run.ts");
+// Site visits go through one safe connection. Here it uses the stand-in below
+load("../src/lib/security/safe-http.ts").transport.fetch = (url, init) => globalThis.fetch(url, init);
 const { encryptFlowPassword } = load("../src/lib/security/flow-check-crypto.ts");
 
 let passed = 0;
@@ -175,11 +177,16 @@ const login = (o = {}) => ({
   test_email: "t@example.com", encrypted_password: enc.encryptedPassword, iv: enc.iv, auth_tag: enc.authTag, expected_status: 200, expected_text: null, enabled: true, last_run_at: null, consecutive_failures: 0, applications: APP, ...o,
 });
 const run = async (tables, m = NONE, opts) => {
+  tables.domain_verifications ??= [{ application_id: "a1", verified_at: ago(100) }];
   for (const c of tables.flow_checks) if (c.last_run_at) c.last_run_at = ago(40);
   return flow.runDueFlowChecks(makeDb(tables, opts), m);
 };
 t = { flow_checks: [login()] };
 check("working login: passes, quiet", (await run(t)).processed === 1 && t.flow_check_results[0].ok === true && !t.alerts, t);
+
+const before = logins;
+const stolen = { flow_checks: [login()], domain_verifications: [] };
+check("website not proven: no login is sent", (await run(stolen)).processed === 0 && logins === before && !stolen.flow_check_results?.length);
 
 loginAnswer = () => new Response("private: someone@example.com", { status: 500 });
 emails = [];

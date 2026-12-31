@@ -154,110 +154,101 @@ function cvssToSeverity(score: number | null): "critical" | "high" | "medium" | 
   return "low";
 }
 
-/** Query the OSV batch API for a list of packages */
-export async function queryOsvBatch(
-  packages: ParsedPackage[],
-  timeoutMs = 15000
-): Promise<DependencyFinding[]> {
+interface OsvDetails {
+  id: string;
+  summary?: string;
+  details?: string;
+  database_specific?: { severity?: string };
+  severity?: Array<{ type: string; score: string }>;
+  affected?: Array<{
+    package?: { name?: string; ecosystem?: string };
+    ranges?: Array<{ events?: Array<{ introduced?: string; fixed?: string }> }>;
+  }>;
+  references?: Array<{ url: string }>;
+}
+
+/** Compares "4.17.9" with "4.17.21" by numbers. */
+function versionBefore(a: string, b: string): boolean {
+  const parts = (v: string) => v.replace(/^[v=^~]+/, "").split(/[-+]/)[0].split(".").map((n) => parseInt(n, 10) || 0);
+  const [x, y] = [parts(a), parts(b)];
+  for (let i = 0; i < Math.max(x.length, y.length); i++) {
+    if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) < (y[i] ?? 0);
+  }
+  return false;
+}
+
+export function readOsvDetails(vuln: OsvDetails, pkg: { name: string; version: string }): { severity: "critical" | "high" | "medium" | "low" | null; fixedVersion: string | null } {
+  const named = vuln.database_specific?.severity?.toLowerCase();
+  const severity =
+    named === "critical" || named === "high" || named === "low" ? named
+    : named === "moderate" || named === "medium" ? "medium"
+    : cvssToSeverity(parseFloat(vuln.severity?.[0]?.score ?? "") || null);
+  // One warning can cover several packages and several version lines: take this package's next fixed version
+  const fixes = (vuln.affected ?? [])
+    .filter((a) => !a.package?.name || a.package.name.toLowerCase() === pkg.name.toLowerCase())
+    .flatMap((a) => a.ranges ?? [])
+    .flatMap((r) => r.events ?? [])
+    .map((e) => e.fixed)
+    .filter((v): v is string => Boolean(v) && versionBefore(pkg.version, v!))
+    .sort((x, y) => (versionBefore(x, y) ? -1 : 1));
+  return { severity, fixedVersion: fixes[0] ?? null };
+}
+
+/**
+ * Asks OSV which packages have known problems. The bulk answer only has ids, so the details
+ * (how serious, fixed in which version) are looked up one by one after that.
+ * Returns null when OSV couldn't be asked, which is not the same as "no problems".
+ */
+export async function queryOsvBatch(packages: ParsedPackage[], timeoutMs = 15000): Promise<DependencyFinding[] | null> {
   if (packages.length === 0) return [];
-
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-
+  const signal = AbortSignal.timeout(timeoutMs);
   try {
-    const queries = packages.map((p) => ({
-      package: { name: p.name, ecosystem: p.ecosystem },
-      version: p.version,
-    }));
-
     const res = await fetch("https://api.osv.dev/v1/querybatch", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ queries }),
-      signal: controller.signal,
+      body: JSON.stringify({ queries: packages.map((p) => ({ package: { name: p.name, ecosystem: p.ecosystem }, version: p.version })) }),
+      signal,
     });
-
-    clearTimeout(timer);
-
     if (!res.ok) {
       console.error(`[OSV] API returned ${res.status}`);
-      return [];
+      return null;
     }
+    const data = (await res.json()) as { results: Array<{ vulns?: Array<{ id: string }> }> };
 
-    const data = (await res.json()) as {
-      results: Array<{ vulns?: Array<{
-        id: string;
-        summary?: string;
-        database_specific?: { severity?: string };
-        severity?: Array<{ type: string; score: string }>;
-        affected?: Array<{
-          ranges?: Array<{ events?: Array<{ fixed?: string }> }>;
-        }>;
-        references?: Array<{ url: string }>;
-      }> }>;
-    };
-
-    const findings: DependencyFinding[] = [];
-    for (let i = 0; i < packages.length; i++) {
-      const pkg = packages[i];
-      const result = data.results[i];
-      if (!result?.vulns) continue;
-
-      for (const vuln of result.vulns) {
-        // Extract CVSS score for severity
-        const cvssEntry = vuln.severity?.find((s) => s.type === "CVSS_V3" || s.type === "CVSS_V2");
-        const cvssScore = cvssEntry ? parseFloat(cvssEntry.score) : null;
-        const dbSeverity = vuln.database_specific?.severity?.toLowerCase();
-
-        let severity: "critical" | "high" | "medium" | "low" | null = null;
-        if (dbSeverity === "critical") severity = "critical";
-        else if (dbSeverity === "high") severity = "high";
-        else if (dbSeverity === "moderate" || dbSeverity === "medium") severity = "medium";
-        else if (dbSeverity === "low") severity = "low";
-        else severity = cvssToSeverity(isNaN(cvssScore!) ? null : cvssScore);
-
-        // Extract fixed version (first fix event found)
-        let fixedVersion: string | null = null;
-        outer: for (const affected of vuln.affected ?? []) {
-          for (const range of affected.ranges ?? []) {
-            for (const event of range.events ?? []) {
-              if (event.fixed) {
-                fixedVersion = event.fixed;
-                break outer;
-              }
-            }
+    const ids = [...new Set(data.results.flatMap((r) => (r?.vulns ?? []).map((v) => v.id)))];
+    const details = new Map<string, OsvDetails>();
+    const waiting = ids.slice(0, 200);
+    await Promise.all(
+      Array.from({ length: 10 }, async () => {
+        for (let id = waiting.pop(); id; id = waiting.pop()) {
+          try {
+            const one = await fetch(`https://api.osv.dev/v1/vulns/${encodeURIComponent(id)}`, { signal });
+            if (one.ok) details.set(id, (await one.json()) as OsvDetails);
+          } catch {
+            // The warning itself is still worth showing without its details
           }
         }
+      })
+    );
 
-        const reference = vuln.references?.[0]?.url ?? null;
-        const findingKey = `dep:${pkg.ecosystem}:${pkg.name}:${pkg.version}:${vuln.id}`;
-
+    const findings: DependencyFinding[] = [];
+    packages.forEach((pkg, i) => {
+      for (const { id } of data.results[i]?.vulns ?? []) {
+        const vuln = details.get(id);
+        const { severity, fixedVersion } = vuln ? readOsvDetails(vuln, pkg) : { severity: null, fixedVersion: null };
         findings.push({
           packageName: pkg.name,
           installedVersion: pkg.version,
           ecosystem: pkg.ecosystem,
           manifestFile: pkg.manifestFile,
-          vulnerability: {
-            id: vuln.id,
-            summary: vuln.summary ?? null,
-            severity,
-            affectedVersionRange: null, // OSV ranges are complex; keep it null
-            fixedVersion,
-            reference,
-          },
-          findingKey,
+          vulnerability: { id, summary: vuln?.summary ?? null, severity, affectedVersionRange: null, fixedVersion, reference: vuln?.references?.[0]?.url ?? null },
+          findingKey: `dep:${pkg.ecosystem}:${pkg.name}:${pkg.version}:${id}`,
         });
       }
-    }
-
+    });
     return findings;
   } catch (err) {
-    clearTimeout(timer);
-    if (err instanceof Error && err.name === "AbortError") {
-      console.error("[OSV] Query timed out");
-    } else {
-      console.error("[OSV] Query failed:", err);
-    }
-    return [];
+    console.error("[OSV] Query failed:", err instanceof Error ? err.message : "unknown");
+    return null;
   }
 }

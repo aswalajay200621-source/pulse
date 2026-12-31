@@ -66,6 +66,8 @@ export async function createHeartbeatMonitor(
 
   const name = (input.name || "").trim();
   if (name.length < 2) return { error: "Please enter a monitor name (at least 2 characters)." };
+  const YEAR = 366 * 24 * 60;
+  if (input.expectedIntervalMinutes > YEAR || input.graceMinutes > YEAR) return { error: "That is longer than a year. Pick a shorter time." };
   if (!Number.isFinite(input.expectedIntervalMinutes) || input.expectedIntervalMinutes < 1) {
     return { error: "Expected interval must be at least 1 minute." };
   }
@@ -80,6 +82,13 @@ export async function createHeartbeatMonitor(
     .eq("user_id", user.id)
     .maybeSingle();
   if (!app) return { error: "Application not found." };
+
+  const { count } = await supabase
+    .from("heartbeat_monitors")
+    .select("id", { count: "exact", head: true })
+    .eq("application_id", applicationId)
+    .eq("user_id", user.id);
+  if ((count ?? 0) >= 20) return { error: "An app can have 20 scheduled jobs. Delete one you don't need first." };
 
   const slug = generateHeartbeatSlug();
   const { data, error } = await supabase

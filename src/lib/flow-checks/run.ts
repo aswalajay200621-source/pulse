@@ -4,8 +4,9 @@ import { notifyOwner } from "@/lib/alerts/notify-owner";
 import { recentUpdateHint } from "@/lib/updates/track";
 import { decryptFlowPassword } from "@/lib/security/flow-check-crypto";
 import { validateApplicationUrl } from "@/lib/security/url-validator";
+import { publicFetch, readText } from "@/lib/security/safe-http";
 
-const BATCH_LIMIT = 5;
+const BATCH_LIMIT = 20;
 // Every 30 minutes. A little less here, so the scheduler doesn't slip past it.
 const MIN_GAP_MS = 28 * 60 * 1000;
 /** Alert on the 3rd failure in a row, so one slow answer doesn't wake anyone up */
@@ -66,7 +67,7 @@ async function sendSingleFlowRequest(params: {
     const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
     try {
-      const res = await fetch(val.normalizedUrl, {
+      const res = await publicFetch(val.normalizedUrl, {
         method: "POST",
         headers: {
           "Content-Type":
@@ -76,7 +77,6 @@ async function sendSingleFlowRequest(params: {
           "User-Agent": "PulseFlowCheck/1.0",
         },
         body,
-        redirect: "manual",
         signal: controller.signal,
       });
 
@@ -92,9 +92,7 @@ async function sendSingleFlowRequest(params: {
         continue;
       }
 
-      const buf = await res.arrayBuffer();
-      const sliced = buf.slice(0, MAX_RESPONSE_BYTES);
-      const text = new TextDecoder().decode(sliced);
+      const text = await readText(res, MAX_RESPONSE_BYTES);
       return { ok: true, status: res.status, bodyText: text };
     } catch {
       return { ok: false, status: null, bodyText: "", error: "Request failed or timed out" };
@@ -131,7 +129,18 @@ export async function runDueFlowChecks(
     .limit(BATCH_LIMIT + maintenance.size);
   if (error) return { processed: 0, error: error.message };
 
+  // Only for websites whose owner proved they own them. A changed address forgets that proof
+  // (see migration 31), so a login check can never be pointed at someone else's site.
+  const { data: proven, error: provenError } = await admin
+    .from("domain_verifications")
+    .select("application_id")
+    .in("application_id", (checks || []).map((c) => c.application_id))
+    .not("verified_at", "is", null);
+  if (provenError) return { processed: 0, error: provenError.message };
+  const owned = new Set((proven || []).map((p) => p.application_id));
+
   const due = (checks || [])
+    .filter((c) => owned.has(c.application_id))
     .filter((c) => !maintenance.has(`${c.application_id}:${c.user_id}`))
     .slice(0, BATCH_LIMIT);
   const results = await Promise.allSettled(due.map((c) => runOne(admin, c)));

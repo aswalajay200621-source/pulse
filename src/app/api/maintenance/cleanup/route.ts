@@ -49,6 +49,7 @@ async function handle(request: NextRequest) {
     { name: "website checks (90 days)", table: "monitoring_checks", column: "checked_at", before: iso(90 * DAY) },
     { name: "backend checks (90 days)", table: "health_check_results", column: "checked_at", before: iso(90 * DAY) },
     { name: "slow spells (90 days)", table: "slow_spells", column: "resolved_at", before: iso(90 * DAY) },
+    { name: "GitHub messages (30 days)", table: "github_webhook_events", column: "created_at", before: iso(30 * DAY) },
     { name: "error rate limits (1 day)", table: "error_rate_limits", column: "window_minute", before: iso(DAY) },
     { name: "perf rate limits (1 day)", table: "perf_rate_limits", column: "window_minute", before: iso(DAY) },
     { name: "public rate limits (1 day)", table: "public_rate_limits", column: "window_start", before: iso(DAY) },

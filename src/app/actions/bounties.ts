@@ -176,7 +176,7 @@ export async function listOpenBounties(): Promise<Result<BountyRecord[]>> {
     .eq("status", "open")
     .order("created_at", { ascending: false })
     .limit(100);
-  if (error) return { success: false, error: "Could not load bounties. Has migration 24 been run?" };
+  if (error) return { success: false, error: "We couldn't load the bounties. Please try again." };
   return { success: true, data: (data || []) as BountyRecord[] };
 }
 
@@ -409,7 +409,7 @@ export async function createBounty(input: {
     })
     .select("id")
     .single();
-  if (error || !data) return { success: false, error: "Could not post the bounty. Has migration 24 been run?" };
+  if (error || !data) return { success: false, error: "We couldn't post the bounty. Please try again." };
   refresh(data.id);
   return { success: true, data: { id: data.id } };
 }

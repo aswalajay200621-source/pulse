@@ -14,6 +14,8 @@ export const maxDuration = 30;
 
 // Vercel rejects request bodies over ~4.5 MB
 const MAX_MAP_BYTES = 4 * 1024 * 1024;
+/** All maps of one app together. The database is shared, so one app must not fill it. */
+const MAX_APP_BYTES = 60 * 1024 * 1024;
 
 export async function POST(request: NextRequest) {
   const auth = request.headers.get("authorization") || "";
@@ -65,6 +67,16 @@ export async function POST(request: NextRequest) {
   }
   if (parsed.version !== 3 || typeof parsed.mappings !== "string" || !Array.isArray(parsed.sources)) {
     return NextResponse.json({ error: "Not a version 3 source map" }, { status: 400 });
+  }
+
+  const { data: saved } = await supabase
+    .from("source_maps")
+    .select("release, file_path, size_bytes")
+    .eq("application_id", key.application_id)
+    .limit(1000);
+  const others = (saved || []).filter((m) => m.release !== release || m.file_path !== filePath);
+  if (others.length >= 999 || others.reduce((sum, m) => sum + (m.size_bytes || 0), body.length) > MAX_APP_BYTES) {
+    return NextResponse.json({ error: "This app's source map space is full (60 MB). Delete old versions in Pulse first." }, { status: 413 });
   }
 
   const { error } = await supabase.from("source_maps").upsert(

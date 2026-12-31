@@ -18,7 +18,7 @@ function client(who) {
   const from = (table) => {
     const filters = []; let op = "select", values, one = false;
     const q = {
-      select: () => q, order: () => q, limit: () => q, gte: () => q,
+      select: () => q, order: () => q, limit: () => q, gte: () => q, range: () => q, lt: (k, v) => (filters.push((r) => r[k] < v), q), in: (k, v) => (filters.push((r) => v.includes(r[k])), q),
       insert: (v) => ((op = "insert"), (values = v), q), update: (v) => ((op = "update"), (values = v), q), upsert: (v) => ((op = "upsert"), (values = v), q),
       eq: (k, v) => (filters.push((r) => r[k] === v), q), maybeSingle: () => ((one = true), q), single: () => ((one = true), q),
       then: (resolve) => {
@@ -27,7 +27,7 @@ function client(who) {
         // What the database refuses to a signed-in user after migration 31 (findings: always)
         if (who === "user" && op !== "select" && ["domain_verifications", "deep_scans", "security_findings"].includes(table)) return resolve({ data: null, error: { message: "permission denied" } });
         if (table === "security_findings" && g.failFindings) return resolve({ data: null, error: { message: "down" } });
-        if (op === "insert" || op === "upsert") { const row = { id: `r${rows.length + 1}`, ...values }; rows.push(row); return resolve({ data: one ? row : [row], error: null }); }
+        if (op === "insert" || op === "upsert") { const added = [values].flat().map((v, i) => ({ id: `r${rows.length + i + 1}`, ...v })); rows.push(...added); return resolve({ data: one ? added[0] : added, error: null }); }
         const hit = rows.filter((r) => filters.every((f) => f(r)));
         if (op === "update") hit.forEach((r) => Object.assign(r, values));
         resolve({ data: one ? (hit[0] ? { ...hit[0] } : null) : hit, count: hit.length, error: null });
@@ -42,7 +42,8 @@ const alias = {
   "@/lib/supabase/server": fake("server", "exports.createClient = async () => globalThis.__t.client('user');"),
   "@/lib/supabase/admin": fake("admin", "exports.createAdminClient = () => globalThis.__t.client('server');"),
   "@/lib/security/deep-scan/domain-verify": fake("verify", "exports.generateVerificationToken = () => 'tok'; exports.verifyDomainOwnership = async () => { globalThis.__t.onVerify(); return { verified: globalThis.__t.verified, error: 'no' }; };"),
-  "@/lib/security/deep-scan": fake("scan", "exports.runDeepScan = async () => ({ requestCount: 3, findings: [{ severity: 'high', title: 'T', evidence: 'e', affectedUrl: 'u', ruleId: 'r', findingKey: 'k' }] });"),
+  "@/lib/security/deep-scan": fake("scan", "exports.runDeepScan = async () => ({ requestCount: 3, findings: [{ severity: 'high', title: 'T', evidence: 'e', affectedUrl: 'u', ruleId: 'r', findingKey: 'k' }], complete: true });"),
+  "@/lib/security/deep-scan/save": path.join(src, "lib/security/deep-scan/save.ts"),
   "@": src,
 };
 const require = createRequire(import.meta.url);

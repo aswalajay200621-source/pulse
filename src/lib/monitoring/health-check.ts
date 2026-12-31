@@ -7,6 +7,7 @@
  */
 
 import { validateApplicationUrl } from "@/lib/security/url-validator";
+import { isHumanCheck, readText, safeFetch } from "@/lib/security/safe-http";
 import { scrubString } from "@/lib/errors/scrubber";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { notifyOwner } from "@/lib/alerts/notify-owner";
@@ -19,6 +20,8 @@ export interface HealthCheckResult {
   statusCode: number | null;
   responseExcerpt: string | null;
   errorMessage: string | null;
+  /** The hosting's protection answered instead of the backend, so this says nothing about the backend. */
+  blocked?: boolean;
 }
 
 const HC_TIMEOUT_MS = 10000;
@@ -86,9 +89,8 @@ export async function runHealthCheck(
   const timer = setTimeout(() => controller.abort(), HC_TIMEOUT_MS);
 
   try {
-    const response = await fetch(validation.normalizedUrl, {
+    const response = await safeFetch(validation.normalizedUrl, {
       method: "GET",
-      redirect: "follow",
       signal: controller.signal,
       headers: {
         "User-Agent": "PulseHealthCheck/1.0 (+https://pulse.monitor)",
@@ -98,7 +100,12 @@ export async function runHealthCheck(
 
     clearTimeout(timer);
 
-    const bodyText = await response.text().catch(() => "");
+    if (isHumanCheck(response.headers)) {
+      response.body?.cancel().catch(() => {});
+      return { status: "error", statusCode: response.status, responseExcerpt: null, errorMessage: "Your hosting's protection didn't let Pulse in", blocked: true };
+    }
+
+    const bodyText = await readText(response, 256_000);
     const rawExcerpt = bodyText.slice(0, MAX_EXCERPT_BYTES);
     const responseExcerpt = scrubString(rawExcerpt);
 
@@ -153,6 +160,7 @@ export async function recordHealthCheckResult(
   result: HealthCheckResult,
   healthPath: string
 ): Promise<void> {
+  if (result.blocked) return; // nothing learned: no false alarm, no false "all good"
   const { id: applicationId, user_id: userId, name: appName } = app;
   try {
     await supabaseAdmin.from("health_check_results").insert({

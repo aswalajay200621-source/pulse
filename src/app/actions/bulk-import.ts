@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { validateApplicationUrl } from "@/lib/security/url-validator";
 import { revalidatePath } from "next/cache";
+import { validateHealthCheckPath } from "@/lib/monitoring/health-check";
 import { type BulkImportRow, MAX_IMPORT_ROWS } from "@/lib/bulk-import-parser";
 
 const MAX_APPLICATIONS_PER_USER = 3;
@@ -158,14 +159,13 @@ export async function bulkImportApplications(
     // Insert
     const insertData: Record<string, unknown> = {
       user_id: user.id,
-      name: appName,
+      name: appName.slice(0, 80),
       url: normalizedUrl,
       monitoring_enabled: true,
     };
-    if (row.healthCheckPath) {
-      // Store as description for now — the health_check_path column may differ;
-      // only add if column exists (gracefully skip if error).
-      insertData.description = `Health check: ${row.healthCheckPath}`;
+    if (row.healthCheckPath && validateHealthCheckPath(row.healthCheckPath).valid) {
+      insertData.health_check_path = row.healthCheckPath.trim();
+      insertData.health_check_enabled = true;
     }
 
     const { error: insertError } = await supabase
