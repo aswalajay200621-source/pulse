@@ -29,12 +29,14 @@ interface DeepScanTabProps {
   applicationId: string;
   applicationName: string;
   applicationUrl: string;
+  onChanged?: () => void | Promise<void>;
 }
 
 export function DeepScanTab({
   applicationId,
   applicationName,
   applicationUrl,
+  onChanged,
 }: DeepScanTabProps) {
   const [verification, setVerification] = React.useState<DomainVerificationRecord | null>(null);
   const [hasConsent, setHasConsent] = React.useState(false);
@@ -115,7 +117,7 @@ export function DeepScanTab({
     if (res.error) setError("The scan couldn't complete. Please try again.");
     else {
       setMessage("Scan finished.");
-      await load();
+      await Promise.all([load(), onChanged?.()]);
     }
     setBusy(false);
   };

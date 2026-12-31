@@ -232,7 +232,7 @@ function PanelBody({ id, data, onChanged }: { id: PanelId; data: AppMapData; onC
     case "maintenance": return <MaintenanceTab applicationId={app.id} />;
     case "alerts": return <AlertsPanel data={data} onChanged={onChanged} />;
     case "security": return <SecurityPanel data={data} onChanged={onChanged} />;
-    case "deep-scan": return <DeepScanTab applicationId={app.id} applicationName={app.name} applicationUrl={app.url} />;
+    case "deep-scan": return <DeepScanTab applicationId={app.id} applicationName={app.name} applicationUrl={app.url} onChanged={onChanged} />;
     case "expiry": return <ExpiryPanel data={data} onChanged={onChanged} />;
     case "code":
       return (
