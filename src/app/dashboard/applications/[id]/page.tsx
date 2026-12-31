@@ -9,6 +9,7 @@ import { getAppMap, type AppMapData } from "@/app/actions/app-map";
 import { probeApplicationNow } from "@/app/actions/monitoring";
 import { AppMap, AppMapSkeleton, MapFilterToggle, type MapFilter, type PanelId } from "@/components/app-map/app-map";
 import { BranchPanel } from "@/components/app-map/branch-panel";
+import { PhoneActions } from "@/components/app-map/phone-actions";
 import { tellStory } from "@/components/app-map/story-panel";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -86,7 +87,7 @@ export default function ApplicationDetailsPage() {
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-3">
+        <div className="flex min-w-0 flex-1 items-center gap-3 sm:flex-initial">
           <Link href="/dashboard/applications" aria-label="Back to My Applications" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground transition-opacity hover:opacity-85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">
             <ArrowLeft className="h-4 w-4" />
           </Link>
@@ -100,7 +101,21 @@ export default function ApplicationDetailsPage() {
           )}
         </div>
         {data && (
-          <div className="flex flex-wrap items-center gap-2">
+          <PhoneActions
+            checking={busy === "probe"}
+            disabled={busy !== null}
+            enabled={enabled}
+            unfinished={unfinished}
+            filter={filter}
+            onCheck={probe}
+            onSetup={() => show("start")}
+            onToggle={toggle}
+            onFilter={setFilter}
+            onDelete={remove}
+          />
+        )}
+        {data && (
+          <div className="hidden flex-wrap items-center gap-2 sm:flex">
             {unfinished && <Button size="sm" onClick={() => show("start")}>Finish setup</Button>}
             <Button size="sm" variant="outline" onClick={probe} disabled={busy !== null} className="gap-1.5">
               <RefreshCw className={`h-3.5 w-3.5 ${busy === "probe" ? "animate-spin" : ""}`} /> {busy === "probe" ? "Checking..." : "Check now"}
