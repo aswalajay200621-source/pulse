@@ -96,10 +96,14 @@
   }
 }
 
-/* App map: phones get two lists under the app, wide screens get branches on both sides.
+/* App map: phones get the app as half a circle on the screen edge, wide screens get branches on both sides.
    Container queries, because the sidebar changes how much room the page really has. */
 .app-map { container-type: inline-size; }
-.app-map-grid { display: flex; flex-direction: column; gap: 1.5rem; padding: 1rem 0 2rem; }
+.app-map-grid { display: none; }
+/* Pulled out over the page's own padding (p-4 / sm:p-6 in the dashboard layout), so it touches the edge */
+.app-map-phone { position: relative; margin: 0.5rem 0 1.5rem -1rem; }
+.app-map-half { position: absolute; }
+@media (min-width: 640px) { .app-map-phone { margin-left: -1.5rem; } }
 .app-map-core { display: flex; flex-direction: column; align-items: center; }
 .app-map-name { margin-top: 0.75rem; width: 200px; }
 .app-map-lines { display: none; }
@@ -109,6 +113,7 @@
 .app-map-dot { margin-right: 0.75rem; }
 
 @container (min-width: 700px) {
+  .app-map-phone { display: none; }
   /* 120px is LINE_W in app-map.tsx */
   .app-map-grid { display: grid; grid-template-columns: minmax(0, 1fr) 120px 84px 120px minmax(0, 1fr); align-items: center; gap: 0; min-height: 480px; padding: 3rem 0; }
   .app-map-grid > * { grid-row: 1; }

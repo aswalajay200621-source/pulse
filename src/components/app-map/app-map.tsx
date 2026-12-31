@@ -64,6 +64,30 @@ function rhythm(life: Life, index: number, side: "left" | "right"): React.CSSPro
   return { "--flow": `${seconds}s`, "--flow-start": `${(-start * seconds).toFixed(2)}s` } as React.CSSProperties;
 }
 
+/** One branch's line, with the light running along it from the branch (start of `d`) to the app (its end). */
+function Strand({ d, life, on, style }: { d: string; life: Life; on: boolean; style: React.CSSProperties }) {
+  const path = { d, pathLength: 100, fill: "none", stroke: "currentColor" };
+  return (
+    <g data-life={life} className={LIFE_COLOR[life]} style={style}>
+      {life === "cut" ? (
+        <>
+          <path {...path} strokeWidth={1.5} strokeDasharray="38 200" className={on ? "text-primary" : "opacity-80"} />
+          <path {...path} strokeWidth={1} strokeDasharray="0 54 2 3 2 3 2 3 2 3 2 3 2 3 2 3 2 3 2 200" className={on ? "text-primary" : "text-muted-foreground/40"} />
+        </>
+      ) : (
+        <path {...path} strokeWidth={on ? 2 : life === "rest" ? 1 : 1.5} className={cn("transition-colors duration-150", on ? "text-primary" : life === "rest" ? "text-muted-foreground/30" : life === "weak" ? cn(LIFE_COLOR.cut, "opacity-60") : "opacity-40")} />
+      )}
+      {life !== "rest" && (
+        <>
+          <path {...path} strokeWidth={9} strokeLinecap="round" className="app-map-flow app-map-flow-glow" />
+          <path {...path} strokeWidth={2} strokeLinecap="round" className="app-map-flow app-map-flow-tail" />
+          <path {...path} strokeWidth={3} strokeLinecap="round" className="app-map-flow app-map-flow-head" />
+        </>
+      )}
+    </g>
+  );
+}
+
 function Lines({ branches, side, active }: { branches: MapBranch[]; side: "left" | "right"; active: BranchId | null }) {
   const height = Math.max(branches.length, 1) * ROW;
   return (
@@ -76,26 +100,7 @@ function Lines({ branches, side, active }: { branches: MapBranch[]; side: "left"
         const mid = (from + to) / 2;
         const on = active === b.id;
         const life = LIFE[b.state];
-        const path = { d: `M${from} ${y} C${mid} ${y} ${mid} ${height / 2} ${to} ${height / 2}`, pathLength: 100, fill: "none", stroke: "currentColor" };
-        return (
-          <g key={b.id} data-life={life} className={LIFE_COLOR[life]} style={rhythm(life, i, side)}>
-            {life === "cut" ? (
-              <>
-                <path {...path} strokeWidth={1.5} strokeDasharray="38 200" className={on ? "text-primary" : "opacity-80"} />
-                <path {...path} strokeWidth={1} strokeDasharray="0 54 2 3 2 3 2 3 2 3 2 3 2 3 2 3 2 3 2 200" className={on ? "text-primary" : "text-muted-foreground/40"} />
-              </>
-            ) : (
-              <path {...path} strokeWidth={on ? 2 : life === "rest" ? 1 : 1.5} className={cn("transition-colors duration-150", on ? "text-primary" : life === "rest" ? "text-muted-foreground/30" : life === "weak" ? cn(LIFE_COLOR.cut, "opacity-60") : "opacity-40")} />
-            )}
-            {life !== "rest" && (
-              <>
-                <path {...path} strokeWidth={9} strokeLinecap="round" className="app-map-flow app-map-flow-glow" />
-                <path {...path} strokeWidth={2} strokeLinecap="round" className="app-map-flow app-map-flow-tail" />
-                <path {...path} strokeWidth={3} strokeLinecap="round" className="app-map-flow app-map-flow-head" />
-              </>
-            )}
-          </g>
-        );
+        return <Strand key={b.id} life={life} on={on} d={`M${from} ${y} C${mid} ${y} ${mid} ${height / 2} ${to} ${height / 2}`} style={rhythm(life, i, side)} />;
       })}
     </svg>
   );
@@ -131,6 +136,94 @@ function Branch({ branch, index, count, lit, onHover, onOpen }: {
         )}
       </button>
     </li>
+  );
+}
+
+// Phones: the app is half a circle on the edge of the screen and every branch fans out beside it
+const PHONE_ROW = 44;
+const RIM = 72; // radius of the half circle
+const TAG_W = 26;
+
+/** Where branch `index` of `count` sits: its tag, and where its line meets the app. */
+function fan(index: number, count: number) {
+  const y = (index - (count - 1) / 2) * PHONE_ROW;
+  const t = y / (7 * PHONE_ROW); // -1 to 1 with all 14 branches; fewer stay near the middle
+  const angle = t * 1.25;
+  return { y, x: Math.round(98 + 44 * Math.sqrt(1 - t * t)), angle, rimX: Math.cos(angle) * RIM, rimY: Math.sin(angle) * RIM };
+}
+
+const BARS: Record<BranchState, number> = { ok: 3, warn: 2, bad: 1, off: 0, info: 0, unknown: 0 };
+
+function PhoneMap({ branches, name, score, scoreLabel, beat, alive, onOpen }: {
+  branches: MapBranch[];
+  name: string;
+  score: number | null;
+  scoreLabel: string;
+  beat: string;
+  alive: boolean;
+  onOpen: (id: PanelId) => void;
+}) {
+  const height = Math.max(branches.length * PHONE_ROW, RIM * 2 + 24);
+  const mid = height / 2;
+  return (
+    <section aria-label="Everything Pulse watches" className="app-map-phone" style={{ height }}>
+      <svg aria-hidden width={TAG_W + 142} height={height} viewBox={`0 ${-mid} ${TAG_W + 142} ${height}`} className="pointer-events-none absolute left-0 top-0 overflow-visible">
+        {branches.map((b, i) => {
+          const p = fan(i, branches.length);
+          const life = LIFE[b.state];
+          const pull = 34;
+          return <Strand key={b.id} life={life} on={false} style={rhythm(life, i, "right")} d={`M${p.x} ${p.y} C${p.x - 48} ${p.y} ${p.rimX + Math.cos(p.angle) * pull} ${p.rimY + Math.sin(p.angle) * pull} ${p.rimX} ${p.rimY}`} />;
+        })}
+      </svg>
+      <div className="app-map-half" data-alive={alive} style={{ width: RIM * 2, height: RIM * 2, left: -RIM, top: mid - RIM, "--beat": beat } as React.CSSProperties}>
+        <button
+          type="button"
+          onClick={() => onOpen("score")}
+          aria-label={scoreLabel}
+          className="relative flex h-full w-full items-center justify-center overflow-hidden rounded-full border border-muted-foreground/30 bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          {branches.map((b, i) => {
+            const life = LIFE[b.state];
+            if (life !== "alive" && life !== "weak") return null;
+            return (
+              <span key={b.id} aria-hidden className="absolute inset-0" style={{ transform: `rotate(${fan(i, branches.length).angle}rad)` }}>
+                <span data-side="right" className={cn("app-map-arrival", LIFE_COLOR[life])} style={rhythm(life, i, "right")} />
+              </span>
+            );
+          })}
+          <span className="app-map-heart relative flex h-28 w-28 items-center rounded-full bg-primary pl-14 text-primary-foreground">
+            <span className="flex w-12 flex-col items-center">
+              <span className="text-2xl font-medium leading-none">{(name.trim()[0] || "?").toUpperCase()}</span>
+              {score != null && <span className="mt-1.5 font-mono text-[11px] font-semibold leading-none">{score}/100</span>}
+            </span>
+          </span>
+        </button>
+      </div>
+      {branches.length ? (
+        <ul>
+          {branches.map((b, i) => {
+            const p = fan(i, branches.length);
+            const life = LIFE[b.state];
+            const quiet = isQuiet(b.state);
+            return (
+              <li key={b.id} className="absolute right-0" style={{ left: p.x, top: mid + p.y - PHONE_ROW / 2, height: PHONE_ROW }}>
+                <button type="button" aria-haspopup="dialog" onClick={() => onOpen(b.id)} className="flex h-full w-full items-center gap-2.5 rounded-md text-left active:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                  <span aria-hidden data-life={life} style={{ ...rhythm(life, i, "right"), width: TAG_W }} className={cn("app-map-dot !mr-0 flex h-3.5 shrink-0 items-center gap-[2px] rounded-[4px] border bg-background p-[2px]", life === "rest" ? "border-muted-foreground/30" : life === "alive" ? "border-emerald-500/60" : life === "weak" ? "border-orange-500/70" : "border-rose-500/70")}>
+                    {[0, 1, 2].map((n) => <span key={n} className={cn("h-full flex-1 rounded-[1.5px]", n < BARS[b.state] ? BRANCH_DOT[b.state] : "bg-muted-foreground/15")} />)}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className={cn("block truncate text-[13px] leading-tight", quiet ? "text-muted-foreground" : "font-semibold text-foreground")}>{b.label}</span>
+                    <span className={cn("mt-0.5 block truncate text-[11px] leading-tight", BRANCH_VALUE[b.state])}>{b.value}</span>
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <p className="absolute text-[13px] text-muted-foreground" style={{ left: RIM + 28, top: mid - 10 }}>Nothing failing</p>
+      )}
+    </section>
   );
 }
 
@@ -185,6 +278,8 @@ export function AppMap({ data, filter, onOpen }: { data: AppMapData; filter: Map
   const life = vitality(data.branches);
   // What the app takes in: one arrival for each branch that reaches it
   const arrivals = [...left.map((b, i) => ({ b, i })), ...right.map((b, i) => ({ b, i }))].filter(({ b }) => LIFE[b.state] === "alive" || LIFE[b.state] === "weak");
+  const beat = `${(3.4 - life * 1.4).toFixed(2)}s`;
+  const scoreLabel = score == null ? "Open health score" : `Health score ${score} out of 100. Open details`;
   const scoreColor = score == null ? "text-muted-foreground" : score >= 80 ? VALUE.ok : score >= 50 ? VALUE.warn : VALUE.bad;
 
   const list = (items: MapBranch[], side: "left" | "right", title: string) => (
@@ -212,12 +307,13 @@ export function AppMap({ data, filter, onOpen }: { data: AppMapData; filter: Map
 
   return (
     <div className="app-map">
+      <PhoneMap branches={[...left, ...right].sort((a, b) => RANK[a.state] - RANK[b.state])} name={app.name} score={score} scoreLabel={scoreLabel} beat={beat} alive={life > 0} onOpen={onOpen} />
       <div className="app-map-grid">
-        <div className="app-map-core" data-alive={life > 0} style={{ "--beat": `${(3.4 - life * 1.4).toFixed(2)}s` } as React.CSSProperties}>
+        <div className="app-map-core" data-alive={life > 0} style={{ "--beat": beat } as React.CSSProperties}>
           <button
             type="button"
             onClick={() => onOpen("score")}
-            aria-label={score == null ? "Open health score" : `Health score ${score} out of 100. Open details`}
+            aria-label={scoreLabel}
             className="relative flex h-[84px] w-[84px] items-center justify-center overflow-hidden rounded-full border border-muted-foreground/30 bg-card transition-colors hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             {arrivals.map(({ b, i }) => (
@@ -252,6 +348,12 @@ export function AppMapSkeleton() {
   );
   return (
     <div className="app-map" role="status" aria-label="Loading your app">
+      <div className="app-map-phone" style={{ height: 14 * PHONE_ROW }}>
+        <div className="app-map-half animate-pulse rounded-full bg-card" style={{ width: RIM * 2, height: RIM * 2, left: -RIM, top: 7 * PHONE_ROW - RIM }} />
+        {Array.from({ length: 14 }, (_, i) => (
+          <div key={i} className="absolute h-4 w-32 animate-pulse rounded bg-card" style={{ left: fan(i, 14).x, top: 7 * PHONE_ROW + fan(i, 14).y - 8 }} />
+        ))}
+      </div>
       <div className="app-map-grid">
         <div className="app-map-core"><div className="h-[84px] w-[84px] animate-pulse rounded-full bg-card" /></div>
         {rows("left")}
