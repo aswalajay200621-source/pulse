@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { checkPublicRateLimit } from "@/lib/public-rate-limit";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import {
   canAccept,
@@ -161,6 +162,8 @@ function refresh(id?: string) {
   if (id) revalidatePath(`/dashboard/bounties/${id}`);
 }
 
+/** Bounties one person can have running at once. Everyone sees the list, so nobody may fill it. */
+const MAX_RUNNING = 20;
 const STALE = "Someone else changed this bounty at the same time. Refresh and try again.";
 
 // ---------------------------------------------------------------------------
@@ -390,6 +393,19 @@ export async function createBounty(input: {
       .maybeSingle();
     if (!app) return { success: false, error: "Application not found." };
     applicationId = app.id;
+  }
+
+  const { count: running, error: countError } = await createAdminClient()
+    .from("bounties")
+    .select("id", { count: "exact", head: true })
+    .eq("owner_id", auth.user.id)
+    .in("status", ["open", "assigned", "submitted"]);
+  if (countError) return { success: false, error: "We couldn't post the bounty. Please try again." };
+  if ((running ?? 0) >= MAX_RUNNING) {
+    return { success: false, error: `You can have ${MAX_RUNNING} bounties running at once. Finish or cancel one first.` };
+  }
+  if (!(await checkPublicRateLimit("bounty", auth.user.id, 5, 60 * 60_000))) {
+    return { success: false, error: "You posted a lot of bounties. Please try again in an hour." };
   }
 
   const { data, error } = await createAdminClient()

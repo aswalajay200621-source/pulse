@@ -7,6 +7,7 @@ import {
   type MonitoringStats,
   type MonitoringWindow,
 } from "@/lib/monitoring/stats";
+import { checkPublicRateLimit } from "@/lib/public-rate-limit";
 import { fetchAllChecksSince } from "@/lib/monitoring/fetch-checks";
 import type {
   ApplicationRecord,
@@ -141,6 +142,10 @@ export async function probeApplicationNow(applicationId: string): Promise<{
 
   if (appError || !app) {
     return { success: false, error: "Application not found" };
+  }
+  // Every press opens the site, so nobody can use Pulse to flood one
+  if (!(await checkPublicRateLimit("check-now", user.id, 10, 10 * 60_000))) {
+    return { success: false, error: "You checked a lot just now. Wait 10 minutes and try again. Pulse keeps checking by itself." };
   }
 
   const { safeFetchWithSsrfProtection, recordCheckAndEvaluateHealth } = await import("@/lib/monitoring/engine");

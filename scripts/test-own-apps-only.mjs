@@ -132,6 +132,40 @@ const writers = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e
 const bad = writers(src).filter((f) => /supabase\s*\.from\("(domain_verifications|deep_scans)"\)\s*\.(insert|update|upsert)/.test(fs.readFileSync(f, "utf8")) && !fs.readFileSync(f, "utf8").includes("const supabase = createAdminClient()"));
 check("no code still writes them as the user", !bad.length, bad);
 
+// --- Buttons that can be pressed nonstop have a limit (real limiter, in-memory counter)
+{
+  const seen = { visits: 0, dates: 0 };
+  g.seen = seen;
+  const load2 = jitiPkg(import.meta.filename, { cache: false, alias: {
+    ...alias,
+    "@/lib/monitoring/engine": fake("engine", "exports.safeFetchWithSsrfProtection = async () => { globalThis.__t.seen.visits++; return { ok: true, status: 'online', responseTimeMs: 5, errorMessage: null }; }; exports.recordCheckAndEvaluateHealth = async () => {};"),
+    "@/lib/monitoring/maintenance": fake("maint", "exports.getActiveMaintenance = async () => new Set();"),
+    "@/lib/expiry/auto": fake("auto", "exports.refreshAppExpiries = async () => { globalThis.__t.seen.dates++; }; exports.remindIfClose = async () => {};"),
+  } });
+  const times = async (n, f) => { const out = []; for (let i = 0; i < n; i++) out.push(await f()); return out; };
+  reset();
+  const { probeApplicationNow } = load2("../src/app/actions/monitoring.ts");
+  const probes = await times(12, () => probeApplicationNow("mine"));
+  check("Check now works 10 times, then waits", probes.slice(0, 10).every((r) => r.success) && probes.slice(10).every((r) => !r.success && /Wait 10 minutes/.test(r.error)) && seen.visits === 10, [probes[0], probes[11], seen]);
+  check("someone else's app still says not found", (await probeApplicationNow("theirs")).error === "Application not found");
+
+  const { scanApplicationExpiries } = load2("../src/app/actions/expiry.ts");
+  const scans = await times(12, () => scanApplicationExpiries());
+  check("dates check works 10 times, then waits", scans.slice(0, 10).every((r) => !r.error) && scans.slice(10).every((r) => r.limited && /Wait 10 minutes/.test(r.error)) && seen.dates === 10, [scans[0], scans[11], seen]);
+
+  process.env.NEXT_PUBLIC_SUPABASE_URL ||= "https://test.supabase.co";
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||= "test-anon-key-for-local-tests-only";
+  const { createBounty } = load2("../src/app/actions/bounties.ts");
+  const bounty = () => createBounty({ title: "Fix my broken checkout", description: "The checkout page shows an error when people try to pay.", rewardAmount: 500, currency: "INR", deadlineDays: 7 });
+  const running = (n, status) => Array.from({ length: n }, (_, i) => ({ id: `b${i}`, owner_id: "me", status }));
+  g.tables.bounties = running(20, "open");
+  const full = await bounty();
+  check("20 running bounties is the most", !full.success && /20 bounties running/.test(full.error) && g.tables.bounties.length === 20, full);
+  g.tables.bounties = running(30, "completed");
+  const posts = await times(6, bounty);
+  check("5 bounties an hour, finished ones don't count", posts.slice(0, 5).every((r) => r.success) && !posts[5].success && /in an hour/.test(posts[5].error) && g.tables.bounties.length === 35, [posts[0], posts[5]]);
+}
+
 fs.rmSync(fakes, { recursive: true, force: true });
 console.log(`${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

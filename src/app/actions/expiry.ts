@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { checkPublicRateLimit } from "@/lib/public-rate-limit";
 import { computeExpiryStatus } from "@/lib/expiry/checker";
 import { refreshAppExpiries, remindIfClose } from "@/lib/expiry/auto";
 import type {
@@ -180,6 +181,8 @@ export async function deleteExpiryItem(id: string): Promise<{ success?: boolean;
 export async function scanApplicationExpiries(): Promise<{
   scannedCount?: number;
   error?: string;
+  /** Checked too often: the error says when to try again. */
+  limited?: boolean;
 }> {
   const supabase = await createClient();
   const {
@@ -188,6 +191,9 @@ export async function scanApplicationExpiries(): Promise<{
   } = await supabase.auth.getUser();
 
   if (authError || !user) return { error: "Unauthorized" };
+  if (!(await checkPublicRateLimit("check-dates", user.id, 10, 10 * 60_000))) {
+    return { limited: true, error: "You checked a lot just now. Wait 10 minutes and try again. Pulse also checks these dates by itself every day." };
+  }
 
   const { data: apps, error: appsError } = await supabase
     .from("applications")

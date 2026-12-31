@@ -80,7 +80,7 @@ export default function ExpiryMonitoringPage() {
     setScanning(true);
     setError(null);
     const res = await scanApplicationExpiries();
-    if (res.error) setError("The scan couldn't complete. Please try again.");
+    if (res.error) setError(res.limited ? res.error : "The scan couldn't complete. Please try again.");
     await loadData();
     setScanning(false);
   };

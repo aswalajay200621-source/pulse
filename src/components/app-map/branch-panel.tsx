@@ -183,7 +183,7 @@ function ExpiryPanel({ data, onChanged }: { data: AppMapData; onChanged: () => v
     setChecking(true);
     setError(null);
     const res = await scanApplicationExpiries();
-    if (res.error) setError("We couldn't check the dates. Try again.");
+    if (res.error) setError(res.limited ? res.error : "We couldn't check the dates. Try again.");
     onChanged();
     setChecking(false);
   };

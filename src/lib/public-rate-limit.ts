@@ -6,7 +6,7 @@
 import crypto from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
 
-export type PublicRateLimitBucket = "status" | "badge" | "heartbeat" | "test-alert" | "scan" | "expert";
+export type PublicRateLimitBucket = "status" | "badge" | "heartbeat" | "test-alert" | "scan" | "expert" | "check-now" | "check-dates" | "bounty";
 
 const memoryHits = new Map<string, { count: number; resetAt: number }>();
 
