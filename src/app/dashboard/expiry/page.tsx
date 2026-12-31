@@ -14,7 +14,7 @@ import type {
   ExpiryCategory,
   ExpiryItemRecord,
 } from "@/lib/supabase/types";
-import { StatCard } from "@/components/shared/stat-card";
+import { StatCard, StatGrid } from "@/components/shared/stat-card";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import {
@@ -199,7 +199,7 @@ export default function ExpiryMonitoringPage() {
       )}
 
       {/* Overview KPIs */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <StatGrid>
         <StatCard
           title="Expiring Soon"
           value={String(counts.expiringSoon)}
@@ -224,7 +224,7 @@ export default function ExpiryMonitoringPage() {
           subtitle="We couldn&apos;t find the date"
           icon={<HelpCircle className="h-4 w-4 text-muted-foreground" />}
         />
-      </div>
+      </StatGrid>
 
       {/* Add / Edit reminder Form */}
       {showForm && (
@@ -326,7 +326,7 @@ export default function ExpiryMonitoringPage() {
             <select
               value={filterApp}
               onChange={(e) => setFilterApp(e.target.value)}
-              className="h-8 rounded-md border border-border bg-card px-2.5 text-xs"
+              className="h-8 rounded-md border border-border bg-card px-2.5 text-xs max-sm:h-9 max-sm:min-w-0 max-sm:flex-1"
             >
               <option value="all">All Applications</option>
               {applications.map((app) => (
@@ -338,7 +338,7 @@ export default function ExpiryMonitoringPage() {
             <select
               value={filterCategory}
               onChange={(e) => setFilterCategory(e.target.value)}
-              className="h-8 rounded-md border border-border bg-card px-2.5 text-xs"
+              className="h-8 rounded-md border border-border bg-card px-2.5 text-xs max-sm:h-9 max-sm:min-w-0 max-sm:flex-1"
             >
               <option value="all">All Categories</option>
               {Object.entries(CATEGORY_LABELS).map(([k, label]) => (
@@ -358,8 +358,8 @@ export default function ExpiryMonitoringPage() {
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="border-y border-border/70 bg-muted/40 font-mono text-[11px] uppercase text-muted-foreground">
+              <table className="w-full text-left text-xs max-sm:block">
+                <thead className="border-y border-border/70 bg-muted/40 font-mono text-[11px] uppercase text-muted-foreground max-sm:hidden">
                   <tr>
                     <th className="py-2.5 px-4 font-medium">Item</th>
                     <th className="py-2.5 px-4 font-medium">Category</th>
@@ -369,7 +369,7 @@ export default function ExpiryMonitoringPage() {
                     <th className="py-2.5 px-4 font-medium text-right">Actions</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-border/60">
+                <tbody className="divide-y divide-border/60 max-sm:block max-sm:border-t max-sm:border-border/60">
                   {filteredItems.map((item) => {
                     const statusColor =
                       item.status === "healthy"
@@ -381,8 +381,8 @@ export default function ExpiryMonitoringPage() {
                         : "text-muted-foreground";
 
                     return (
-                      <tr key={item.id} className="hover:bg-muted/30 transition-colors">
-                        <td className="py-3 px-4">
+                      <tr key={item.id} className="hover:bg-muted/30 transition-colors max-sm:grid max-sm:grid-cols-[1fr_auto] max-sm:items-center max-sm:gap-x-3 max-sm:gap-y-1 max-sm:px-5 max-sm:py-4">
+                        <td className="py-3 px-4 max-sm:order-1 max-sm:min-w-0 max-sm:break-words max-sm:p-0">
                           <div className="font-medium text-foreground">{item.name}</div>
                           <div className="text-[11px] text-muted-foreground">
                             {item.issuer ? `Issued by: ${item.issuer}` : item.description || item.target_host || "Added by you"}
@@ -391,28 +391,30 @@ export default function ExpiryMonitoringPage() {
                             <div className="text-[11px] text-red-500 mt-0.5">{plainMessage(item.error_message)}</div>
                           )}
                         </td>
-                        <td className="py-3 px-4 font-mono text-[11px]">
+                        <td className="py-3 px-4 font-mono text-[11px] max-sm:order-3 max-sm:p-0 max-sm:text-xs max-sm:text-muted-foreground">
                           {CATEGORY_LABELS[item.category]}
                         </td>
-                        <td className={`py-3 px-4 font-mono font-semibold uppercase ${statusColor}`}>
+                        <td className={`py-3 px-4 font-mono font-semibold uppercase max-sm:order-2 max-sm:self-start max-sm:p-0 max-sm:text-right max-sm:text-[11px] ${statusColor}`}>
                           {item.status.replace("_", " ")}
                         </td>
-                        <td className="py-3 px-4 font-mono">
+                        <td className="py-3 px-4 font-mono max-sm:order-5 max-sm:p-0 max-sm:text-muted-foreground">
+                          <span className="sm:hidden">{item.expiry_date ? "Until " : "Date "}</span>
                           {item.expiry_date
                             ? new Date(item.expiry_date).toLocaleDateString()
                             : "Unknown"}
                         </td>
-                        <td className="py-3 px-4 font-mono">
-                          {item.days_remaining !== null ? `${item.days_remaining}d` : "—"}
+                        <td className="py-3 px-4 font-mono max-sm:order-4 max-sm:p-0 max-sm:text-right">
+                          {item.days_remaining !== null ? `${item.days_remaining}d` : <span className="max-sm:hidden">—</span>}
+                          {item.days_remaining !== null && <span className="sm:hidden"> left</span>}
                         </td>
-                        <td className="py-3 px-4 text-right">
+                        <td className="py-3 px-4 text-right max-sm:order-6 max-sm:p-0">
                           <div className="inline-flex items-center gap-1">
                             {item.source === "manual" && (
                               <Button
                                 variant="ghost"
                                 size="sm"
                                 onClick={() => handleEdit(item)}
-                                className="h-7 w-7 p-0"
+                                className="h-7 w-7 p-0 max-sm:h-9 max-sm:w-9"
                                 title="Edit reminder"
                               >
                                 <Pencil className="h-3.5 w-3.5" />
@@ -422,7 +424,7 @@ export default function ExpiryMonitoringPage() {
                               variant="ghost"
                               size="sm"
                               onClick={() => handleDelete(item.id)}
-                              className="h-7 w-7 p-0 text-red-500 hover:text-red-600"
+                              className="h-7 w-7 p-0 text-red-500 hover:text-red-600 max-sm:h-9 max-sm:w-9"
                               title="Delete"
                             >
                               <Trash2 className="h-3.5 w-3.5" />

@@ -8,7 +8,7 @@ import {
   type MonitoringDashboardData,
 } from "@/app/actions/monitoring";
 import { splitMonitoringStats, type MonitoringStats, type MonitoringWindow } from "@/lib/monitoring/stats";
-import { StatCard } from "@/components/shared/stat-card";
+import { StatCard, StatGrid } from "@/components/shared/stat-card";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { ResponseChart, formatMs, formatTime } from "@/components/shared/response-chart";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
@@ -106,7 +106,7 @@ export default function MonitoringPage() {
           <select
             value={selectedAppId}
             onChange={(e) => setSelectedAppId(e.target.value)}
-            className="h-8 rounded-md border border-border/70 bg-card px-2.5 text-xs text-foreground"
+            className="h-8 rounded-md border border-border/70 bg-card px-2.5 text-xs text-foreground max-sm:h-9 max-sm:w-full"
           >
             <option value="all">{data ? `All Applications (${applications.length})` : "All Applications"}</option>
             {applications.map((app) => (
@@ -155,7 +155,7 @@ export default function MonitoringPage() {
         !error && (
           <div role="status" className="space-y-4">
             <p className="text-sm text-muted-foreground">Loading your checks…</p>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
               {[0, 1, 2, 3].map((n) => <div key={n} className="h-32 animate-pulse rounded-lg border border-border/60 bg-muted/20" />)}
             </div>
             <div className="h-72 animate-pulse rounded-lg border border-border/60 bg-muted/20" />
@@ -165,7 +165,7 @@ export default function MonitoringPage() {
       <>
 
       {/* KPI Stats */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <StatGrid>
         <StatCard
           title={`Website online (${activeWindow})`}
           value={uptimeText(website)}
@@ -204,11 +204,11 @@ export default function MonitoringPage() {
           }
           icon={<Activity className="h-4 w-4" />}
         />
-      </div>
+      </StatGrid>
 
       {/* Response-time graph */}
       <Card>
-        <CardHeader className="flex flex-row items-center justify-between pb-2">
+        <CardHeader className="flex flex-row items-center justify-between pb-2 max-sm:flex-col max-sm:items-start max-sm:gap-1">
           <div>
             <CardTitle className="text-sm font-semibold">
               Response Time History ({activeWindow})
@@ -271,8 +271,8 @@ export default function MonitoringPage() {
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs sm:text-sm">
-                <thead className="border-y border-border/70 bg-muted/40 font-mono text-[11px] uppercase text-muted-foreground">
+              <table className="w-full text-left text-xs sm:text-sm max-sm:block">
+                <thead className="border-y border-border/70 bg-muted/40 font-mono text-[11px] uppercase text-muted-foreground max-sm:hidden">
                   <tr>
                     <th className="py-2.5 px-4 font-medium">Application</th>
                     <th className="py-2.5 px-4 font-medium">Status</th>
@@ -281,14 +281,14 @@ export default function MonitoringPage() {
                     <th className="py-2.5 px-4 font-medium text-right">Last Checked</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-border/60 font-mono">
+                <tbody className="divide-y divide-border/60 font-mono max-sm:block max-sm:border-t max-sm:border-border/60">
                   {applications.map((app) => {
                     const st = data?.statsByApp[app.id];
                     const latest = st?.website.latestCheck;
                     const backendCheck = st?.backend.latestCheck;
                     return (
-                      <tr key={app.id} className="hover:bg-muted/30 transition-colors">
-                        <td className="py-3 px-4 font-sans font-medium text-foreground">
+                      <tr key={app.id} className="hover:bg-muted/30 transition-colors max-sm:grid max-sm:grid-cols-3 max-sm:gap-x-3 max-sm:gap-y-3 max-sm:px-5 max-sm:py-4">
+                        <td className="py-3 px-4 font-sans font-medium text-foreground max-sm:col-span-3 max-sm:min-w-0 max-sm:break-words max-sm:p-0">
                           <Link
                             href={`/dashboard/applications/${app.id}`}
                             className="hover:underline"
@@ -299,7 +299,7 @@ export default function MonitoringPage() {
                             {app.url}
                           </div>
                         </td>
-                        <td className="py-3 px-4 font-sans space-y-1">
+                        <td className="py-3 px-4 font-sans space-y-1 max-sm:col-span-3 max-sm:p-0">
                           {latest ? (
                             <div className="flex flex-col gap-1">
                               <div className="flex items-center gap-1.5">
@@ -321,18 +321,21 @@ export default function MonitoringPage() {
                             <span className="text-xs text-muted-foreground">Pending</span>
                           )}
                         </td>
-                        <td className="py-3 px-4 text-xs">
+                        <td className="py-3 px-4 text-xs max-sm:p-0">
+                          <span className="mb-0.5 block font-sans text-[11px] text-muted-foreground sm:hidden">Speed</span>
                           {latest?.response_time !== null && latest?.response_time !== undefined
                             ? `${latest.response_time} ms`
                             : "—"}
                         </td>
-                        <td className="py-3 px-4 text-xs">
+                        <td className="py-3 px-4 text-xs max-sm:p-0">
+                          <span className="mb-0.5 block font-sans text-[11px] text-muted-foreground sm:hidden">Time online</span>
                           <div>{app.health_check_enabled && <span className="font-sans text-muted-foreground">Website </span>}{uptimeText(st?.website)}</div>
                           {app.health_check_enabled && (
                             <div className="mt-1"><span className="font-sans text-muted-foreground">Backend </span>{uptimeText(st?.backend)}</div>
                           )}
                         </td>
-                        <td className="py-3 px-4 text-right text-xs text-muted-foreground">
+                        <td className="py-3 px-4 text-right text-xs text-muted-foreground max-sm:p-0 max-sm:text-left max-sm:text-foreground">
+                          <span className="mb-0.5 block font-sans text-[11px] text-muted-foreground sm:hidden">Last checked</span>
                           {latest
                             ? new Date(latest.checked_at).toLocaleString()
                             : "Not checked yet"}
@@ -382,7 +385,7 @@ export default function MonitoringPage() {
                     key={inc.id}
                     className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-md border border-border/70 p-3 text-xs"
                   >
-                    <div className="flex items-start gap-2.5">
+                    <div className="flex items-start gap-2.5 max-sm:grid max-sm:grid-cols-[auto_1fr] max-sm:gap-y-1">
                       <ShieldAlert
                         className={`h-4 w-4 mt-0.5 ${inc.status === "open" ? "text-red-500" : "text-emerald-500"
                           }`}
@@ -396,8 +399,8 @@ export default function MonitoringPage() {
                           {inc.resolved_at && ` · Working again: ${new Date(inc.resolved_at).toLocaleString()}`}
                         </div>
                       </div>
-                      <div>
-                        <div className="font-medium text-foreground">
+                      <div className="max-sm:col-start-2">
+                        <div className="font-medium text-foreground max-sm:hidden">
                           {appName} —{" "}
                           <span
                             className={
@@ -412,7 +415,7 @@ export default function MonitoringPage() {
                         </div>
                       </div>
                     </div>
-                    <div className="text-right font-mono text-[11px] text-muted-foreground">
+                    <div className="text-right font-mono text-[11px] text-muted-foreground max-sm:hidden">
                       <div>Started: {new Date(inc.started_at).toLocaleString()}</div>
                       {inc.resolved_at && (
                         <div>Working again: {new Date(inc.resolved_at).toLocaleString()}</div>

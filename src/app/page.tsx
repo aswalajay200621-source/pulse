@@ -88,14 +88,14 @@ export default function LandingPage() {
             <div className="mt-12 rounded-xl border border-border/80 bg-card p-2 sm:p-3 shadow-2xl shadow-neutral-900/5 dark:shadow-none">
               <div className="rounded-lg border border-border/60 bg-muted/20 p-4 sm:p-6 text-left">
                 <div className="flex items-center justify-between border-b border-border/60 pb-3 mb-4">
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 max-sm:min-w-0">
                     <span className="h-3 w-3 rounded-full bg-rose-500/80" />
                     <span className="h-3 w-3 rounded-full bg-amber-500/80" />
                     <span className="h-3 w-3 rounded-full bg-emerald-500/80" />
-                    <span className="ml-2 text-xs font-mono text-muted-foreground">pulse-woad-nine.vercel.app/dashboard</span>
+                    <span className="ml-2 text-xs font-mono text-muted-foreground max-sm:hidden">pulse-woad-nine.vercel.app/dashboard</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                    <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
                       <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
                       Live Monitoring Preview
                     </span>

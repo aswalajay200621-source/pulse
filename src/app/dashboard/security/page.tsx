@@ -14,11 +14,12 @@ import type {
   SecurityFindingRecord,
 } from "@/app/actions/security";
 import type { ApplicationRecord } from "@/lib/supabase/types";
-import { StatCard } from "@/components/shared/stat-card";
+import { StatCard, StatGrid } from "@/components/shared/stat-card";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
+  ChevronDown,
   ShieldAlert,
   ShieldCheck,
   AlertTriangle,
@@ -44,6 +45,8 @@ const SEVERITY_BG: Record<string, string> = {
   low: "bg-muted text-muted-foreground",
 };
 
+const FILTER = "h-9 rounded-md border border-input bg-card px-2.5 text-xs max-sm:min-w-0 max-sm:flex-1";
+
 const SOURCE_LABEL: Record<string, string> = {
   secret_scan: "Password in code",
   dependency_scan: "Package",
@@ -62,6 +65,9 @@ export default function SecurityScansPage() {
   const [sourceFilter, setSourceFilter] = React.useState("all");
   const [appFilter, setAppFilter] = React.useState("all");
   const [search, setSearch] = React.useState("");
+  // Phones only: one issue open at a time, and a short history
+  const [openId, setOpenId] = React.useState<string | null>(null);
+  const [allScans, setAllScans] = React.useState(false);
 
   const loadData = React.useCallback(async () => {
     setLoading(true);
@@ -164,7 +170,7 @@ export default function SecurityScansPage() {
             {latestScan.scan_status.toUpperCase()}
           </span>
           {latestScan.duration_ms && (
-            <span className="text-muted-foreground">{(latestScan.duration_ms / 1000).toFixed(1)}s</span>
+            <span className="text-muted-foreground max-sm:hidden">{(latestScan.duration_ms / 1000).toFixed(1)}s</span>
           )}
           {latestScan.error_message && (
             <span className="text-red-500">{plainMessage(latestScan.error_message)}</span>
@@ -173,7 +179,7 @@ export default function SecurityScansPage() {
       )}
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <StatGrid>
         <StatCard title="Urgent" value={String(criticalCount)}
           change={criticalCount > 0 ? "Fix today" : "None"}
           changeType={criticalCount > 0 ? "negative" : "positive"}
@@ -190,7 +196,7 @@ export default function SecurityScansPage() {
         <StatCard title="Minor" value={String(lowCount)}
           subtitle="Nice to have"
           icon={<ShieldCheck className="h-4 w-4 text-emerald-500" />} />
-      </div>
+      </StatGrid>
 
       {/* Filters */}
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
@@ -200,13 +206,13 @@ export default function SecurityScansPage() {
             onChange={(e) => setSearch(e.target.value)} className="pl-9 text-xs" />
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <select value={appFilter} onChange={(e) => setAppFilter(e.target.value)}
-            className="h-9 rounded-md border border-input bg-card px-2.5 text-xs">
+          <select aria-label="App" value={appFilter} onChange={(e) => setAppFilter(e.target.value)}
+            className={applications.length > 1 ? FILTER : `${FILTER} max-sm:hidden`}>
             <option value="all">All Applications</option>
             {applications.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
           </select>
           <select value={severityFilter} onChange={(e) => setSeverityFilter(e.target.value)}
-            className="h-9 rounded-md border border-input bg-card px-2.5 text-xs">
+            className={FILTER}>
             <option value="all">Any urgency</option>
             <option value="critical">Urgent</option>
             <option value="high">Serious</option>
@@ -214,7 +220,7 @@ export default function SecurityScansPage() {
             <option value="low">Minor</option>
           </select>
           <select value={sourceFilter} onChange={(e) => setSourceFilter(e.target.value)}
-            className="h-9 rounded-md border border-input bg-card px-2.5 text-xs">
+            className={FILTER}>
             <option value="all">All types</option>
             <option value="secret_scan">Passwords in code</option>
             <option value="dependency_scan">Packages</option>
@@ -234,7 +240,7 @@ export default function SecurityScansPage() {
             What Pulse found, why it matters, and how to fix it.
           </CardDescription>
         </CardHeader>
-        <CardContent className="space-y-3">
+        <CardContent className="space-y-3 max-sm:flex max-sm:flex-col max-sm:gap-2 max-sm:space-y-0">
           {loading ? (
             <div className="text-xs text-muted-foreground">Loading issues...</div>
           ) : filteredFindings.length === 0 ? (
@@ -258,16 +264,29 @@ export default function SecurityScansPage() {
                     fixedVersion: finding.fixed_version,
                     timestamp: finding.first_seen_at || finding.created_at,
                   });
+              const open = openId === finding.id;
               return (
 <div key={finding.id}
-                className={`rounded-lg border p-4 transition-all ${
+                style={{ order: (finding.status === "resolved" ? 10 : 0) + ["critical", "high", "medium", "low"].indexOf(finding.severity) }}
+                className={`rounded-lg border p-4 transition-all max-sm:p-0 ${
                   finding.status === "resolved"
                     ? "border-border/40 bg-muted/20 opacity-60"
                     : "border-border/70 bg-card hover:border-border"
                 }`}>
+                <button type="button" aria-expanded={open} onClick={() => setOpenId(open ? null : finding.id)}
+                  className="flex min-h-[52px] w-full items-center gap-3 rounded-lg px-4 py-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:hidden">
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-medium leading-snug text-foreground">{explained.plainTitle}</span>
+                    <span className={`mt-0.5 block text-xs ${finding.status === "resolved" ? "text-emerald-500" : SEVERITY_COLOR[finding.severity]}`}>
+                      {finding.status === "resolved" ? "Fixed" : severityLabel(finding.severity)}
+                    </span>
+                  </span>
+                  <ChevronDown aria-hidden className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform ${open ? "rotate-180" : ""}`} />
+                </button>
+                <div className={open ? "max-sm:px-4 max-sm:pb-4" : "max-sm:hidden"}>
                 <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-mono font-semibold uppercase ${SEVERITY_BG[finding.severity]}`}>
+                    <span className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-mono font-semibold uppercase max-sm:hidden ${SEVERITY_BG[finding.severity]}`}>
                       {severityLabel(finding.severity)}
 </span>
                     <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-mono text-muted-foreground uppercase">
@@ -279,7 +298,7 @@ export default function SecurityScansPage() {
                     {finding.is_recurring && (
                       <span className="rounded bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-mono text-amber-500 uppercase">Came back</span>
                     )}
-                    <span className="text-sm font-semibold text-foreground">{explained.plainTitle}</span>
+                    <span className="text-sm font-semibold text-foreground max-sm:hidden">{explained.plainTitle}</span>
                   </div>
 
                   <div className="flex items-center gap-2 shrink-0">
@@ -314,6 +333,7 @@ export default function SecurityScansPage() {
                 )}
 
                 <FindingExplanationCard explained={explained} app={finding.status === "open" ? applications.find((a) => a.id === finding.application_id) : null} />
+                </div>
               </div>
               );
             })
@@ -332,8 +352,8 @@ export default function SecurityScansPage() {
             <div className="p-6 text-center text-xs text-muted-foreground">No scans run yet.</div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="border-y border-border/70 bg-muted/40 font-mono text-[11px] uppercase text-muted-foreground">
+              <table className="w-full text-left text-xs max-sm:block">
+                <thead className="border-y border-border/70 bg-muted/40 font-mono text-[11px] uppercase text-muted-foreground max-sm:hidden">
                   <tr>
                     <th className="py-2.5 px-4 font-medium">Application</th>
                     <th className="py-2.5 px-4 font-medium">Date</th>
@@ -343,21 +363,21 @@ export default function SecurityScansPage() {
                     <th className="py-2.5 px-4 font-medium text-right">Status</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-border/60 font-mono">
-                  {scans.map((scan) => {
+                <tbody className="divide-y divide-border/60 font-mono max-sm:block max-sm:border-t max-sm:border-border/60">
+                  {scans.map((scan, index) => {
                     const app = applications.find((a) => a.id === scan.application_id);
                     return (
-                      <tr key={scan.id} className="hover:bg-muted/30 transition-colors">
-                        <td className="py-3 px-4 font-sans font-medium text-foreground">{app?.name ?? scan.application_id.slice(0, 8)}</td>
-                        <td className="py-3 px-4 text-muted-foreground">{new Date(scan.scanned_at).toLocaleString()}</td>
-                        <td className="py-3 px-4 capitalize text-muted-foreground">{scan.scan_type}</td>
-                        <td className="py-3 px-4">
+                      <tr key={scan.id} className={`hover:bg-muted/30 transition-colors max-sm:grid max-sm:grid-cols-[1fr_auto] max-sm:items-center max-sm:gap-x-3 max-sm:gap-y-1 max-sm:px-5 max-sm:py-3 ${index >= 5 && !allScans ? "max-sm:hidden" : ""}`}>
+                        <td className={`py-3 px-4 font-sans font-medium text-foreground max-sm:order-1 max-sm:col-span-2 max-sm:p-0 ${applications.length > 1 ? "" : "max-sm:hidden"}`}>{app?.name ?? scan.application_id.slice(0, 8)}</td>
+                        <td className="py-3 px-4 text-muted-foreground max-sm:order-2 max-sm:p-0 max-sm:text-foreground">{new Date(scan.scanned_at).toLocaleString()}</td>
+                        <td className="py-3 px-4 capitalize text-muted-foreground max-sm:hidden">{scan.scan_type}</td>
+                        <td className="py-3 px-4 max-sm:order-4 max-sm:col-span-2 max-sm:p-0 max-sm:text-muted-foreground">
                           {severityCounts({ critical: scan.critical_count, high: scan.high_count, medium: scan.medium_count, low: scan.low_count }) || "None"}
                         </td>
-                        <td className="py-3 px-4 text-muted-foreground">
+                        <td className="py-3 px-4 text-muted-foreground max-sm:hidden">
                           {scan.duration_ms ? `${(scan.duration_ms / 1000).toFixed(1)}s` : "—"}
                         </td>
-                        <td className="py-3 px-4 text-right">
+                        <td className="py-3 px-4 text-right max-sm:order-3 max-sm:p-0">
                           <span className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-sans ${
                             scan.scan_status === "completed" ? "bg-emerald-500/10 text-emerald-500" :
                             scan.scan_status === "failed" ? "bg-red-500/10 text-red-500" :
@@ -371,6 +391,11 @@ export default function SecurityScansPage() {
                   })}
                 </tbody>
               </table>
+              {scans.length > 5 && !allScans && (
+                <button type="button" onClick={() => setAllScans(true)} className="h-11 w-full border-t border-border/60 text-xs font-medium text-foreground active:bg-accent sm:hidden">
+                  Show all {scans.length} scans
+                </button>
+              )}
             </div>
           )}
         </CardContent>

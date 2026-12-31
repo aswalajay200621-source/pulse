@@ -15,20 +15,20 @@ export function FindingExplanationCard({ explained, app }: FindingExplanationCar
 
   return (
     <div className="mt-3 space-y-2.5 text-xs">
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-        <div className="rounded-md border border-border/50 bg-muted/20 p-2.5">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 max-sm:gap-3.5">
+        <div className="rounded-md border border-border/50 bg-muted/20 p-2.5 max-sm:border-0 max-sm:bg-transparent max-sm:p-0">
           <div className="font-semibold text-foreground mb-0.5">What is it?</div>
           <p className="text-muted-foreground leading-relaxed">{explained.whatHappened}</p>
         </div>
-        <div className="rounded-md border border-border/50 bg-muted/20 p-2.5">
+        <div className="rounded-md border border-border/50 bg-muted/20 p-2.5 max-sm:border-0 max-sm:bg-transparent max-sm:p-0">
           <div className="font-semibold text-foreground mb-0.5">Why does it matter?</div>
           <p className="text-muted-foreground leading-relaxed">{explained.whyItMatters}</p>
         </div>
-        <div className="rounded-md border border-border/50 bg-muted/20 p-2.5">
+        <div className="rounded-md border border-border/50 bg-muted/20 p-2.5 max-sm:border-0 max-sm:bg-transparent max-sm:p-0">
           <div className="font-semibold text-foreground mb-0.5">What could happen?</div>
           <p className="text-muted-foreground leading-relaxed">{explained.whatCouldHappen}</p>
         </div>
-        <div className="rounded-md border border-emerald-500/20 bg-emerald-500/5 p-2.5">
+        <div className="rounded-md border border-emerald-500/20 bg-emerald-500/5 p-2.5 max-sm:border-0 max-sm:bg-transparent max-sm:p-0">
           <div className="font-semibold text-foreground mb-0.5">How do I fix it?</div>
           <p className="text-muted-foreground leading-relaxed">{explained.howToFix}</p>
         </div>
