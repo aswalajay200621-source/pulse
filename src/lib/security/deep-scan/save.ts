@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { runDeepScan } from "@/lib/security/deep-scan";
 import { saveFindings } from "@/lib/security/save-findings";
+import { settingIssue, tellAboutNewIssues } from "@/lib/security/site-settings";
 
 type Admin = SupabaseClient<any, any, any>;
 
@@ -16,7 +17,7 @@ export async function closeStuckDeepScans(admin: Admin, applicationId?: string):
 }
 
 /** Runs a Deep Scan, saves what it found and keeps the log. The caller has checked ownership and consent. */
-export async function deepScanApp(admin: Admin, app: { id: string; user_id: string; url: string }): Promise<{ scanId?: string; error?: string }> {
+export async function deepScanApp(admin: Admin, app: { id: string; user_id: string; name: string; url: string }): Promise<{ scanId?: string; error?: string }> {
   const { data: scan, error } = await admin
     .from("deep_scans")
     .insert({ application_id: app.id, user_id: app.user_id, status: "running" })
@@ -28,7 +29,10 @@ export async function deepScanApp(admin: Admin, app: { id: string; user_id: stri
     admin.from("deep_scans").update({ ...values, completed_at: new Date().toISOString() }).eq("id", scan.id);
   try {
     const result = await runDeepScan(app.url);
-    const saved = await saveFindings(
+    // Copies of the normal scan's issues, saved by the first version of the Deep Scan
+    await admin.from("security_findings").delete().eq("application_id", app.id).eq("source", "deep_scan").like("finding_key", `${app.id}:deep:header:%`);
+    const settings = await saveFindings(admin, app.id, "header_check", result.settings.map(settingIssue), { complete: result.settingsRead });
+    const deep = await saveFindings(
       admin,
       app.id,
       "deep_scan",
@@ -39,16 +43,19 @@ export async function deepScanApp(admin: Admin, app: { id: string; user_id: stri
       })),
       { complete: result.complete }
     );
+    const open = (level: keyof typeof deep.open) => deep.open[level] + settings.open[level];
     await finish({
       status: "completed",
       error_message: result.blocked ? "Your hosting's protection stopped the scan part way, so some checks are missing." : null,
       request_count: result.requestCount,
-      findings_count: saved.open.critical + saved.open.high + saved.open.medium + saved.open.low,
-      critical_count: saved.open.critical,
-      high_count: saved.open.high,
-      medium_count: saved.open.medium,
-      low_count: saved.open.low,
+      findings_count: open("critical") + open("high") + open("medium") + open("low"),
+      critical_count: open("critical"),
+      high_count: open("high"),
+      medium_count: open("medium"),
+      low_count: open("low"),
     });
+    // The normal scan won't see these as new any more, so the owner hears about them from here
+    await tellAboutNewIssues(admin, app, settings.fresh);
     return { scanId: scan.id };
   } catch (err: unknown) {
     console.error(`[DeepScan] App ${app.id}:`, err instanceof Error ? err.message : "unknown");

@@ -27,7 +27,7 @@ export interface SecurityFindingRecord {
   application_id: string;
   repository_id: string | null;
   category: string;
-  source: "secret_scan" | "dependency_scan" | "header_check";
+  source: "secret_scan" | "dependency_scan" | "header_check" | "deep_scan";
   severity: "critical" | "high" | "medium" | "low";
   title: string;
   description: string;

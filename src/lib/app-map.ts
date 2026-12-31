@@ -189,8 +189,10 @@ function security(i: AppMapInput): Summary {
 
 function deepScan(i: AppMapInput): Summary {
   if (!i.findings || !i.deepScans) return FAILED;
-  const list = i.findings.filter((f) => f.source === "deep_scan");
   const last = i.deepScans[0];
+  // Site settings are shared with the normal scan, so they count here once a Deep Scan has looked
+  const scanned = i.deepScans.some((d) => d.status === "completed");
+  const list = i.findings.filter((f) => f.source === "deep_scan" || (scanned && f.source === "header_check"));
   if (last?.status === "running") return s("info", "Running", "Results appear here when it finishes");
   if (!last && !list.length) return s("off", "Not run", "A deeper look for files and data left open");
   if (last?.status === "failed" && !list.length) return s("warn", "Last scan failed", "Run it again");

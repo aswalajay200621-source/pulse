@@ -81,6 +81,9 @@ is("maintenance later", "maintenance", { windows: [{ title: "Upgrade", starts_at
 is("urgent unread alert", "alerts", { unreadAlerts: 1, alerts: [{ id: "1", severity: "critical", title: "Down", is_read: false, created_at: ago(1) }] }, "bad", "1 unread");
 is("critical finding", "security", { findings: [{ severity: "critical", source: "secret_scan" }] }, "bad", "1 issue");
 is("deep findings stay out of the normal scan", "security", { findings: [{ severity: "high", source: "deep_scan" }] }, "ok");
+is("a site setting counts for the normal scan", "security", { findings: [{ severity: "medium", source: "header_check" }] }, "warn");
+is("and for a finished Deep Scan", "deep-scan", { findings: [{ severity: "medium", source: "header_check" }] }, "warn");
+is("but not when no Deep Scan was run", "deep-scan", { findings: [{ severity: "medium", source: "header_check" }], deepScans: [] }, "off");
 is("deep finding", "deep-scan", { findings: [{ severity: "high", source: "deep_scan" }] }, "bad");
 is("never scanned is not 'no issues'", "security", { scans: [] }, "off", "Not scanned yet");
 is("failed scan is not 'no issues'", "security", { scans: [{ id: "s", scan_status: "failed", scanned_at: ago(1), findings_count: 0 }] }, "warn");

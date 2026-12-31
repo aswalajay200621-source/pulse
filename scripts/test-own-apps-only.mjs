@@ -18,6 +18,7 @@ function client(who) {
   const from = (table) => {
     const filters = []; let op = "select", values, one = false;
     const q = {
+      delete: () => ((op = "delete"), q), like: (k, v) => (filters.push((r) => String(r[k]).startsWith(v.replace("%", ""))), q),
       select: () => q, order: () => q, limit: () => q, gte: () => q, range: () => q, lt: (k, v) => (filters.push((r) => r[k] < v), q), in: (k, v) => (filters.push((r) => v.includes(r[k])), q),
       insert: (v) => ((op = "insert"), (values = v), q), update: (v) => ((op = "update"), (values = v), q), upsert: (v) => ((op = "upsert"), (values = v), q),
       eq: (k, v) => (filters.push((r) => r[k] === v), q), maybeSingle: () => ((one = true), q), single: () => ((one = true), q),
@@ -29,6 +30,7 @@ function client(who) {
         if (table === "security_findings" && g.failFindings) return resolve({ data: null, error: { message: "down" } });
         if (op === "insert" || op === "upsert") { const added = [values].flat().map((v, i) => ({ id: `r${rows.length + i + 1}`, ...v })); rows.push(...added); return resolve({ data: one ? added[0] : added, error: null }); }
         const hit = rows.filter((r) => filters.every((f) => f(r)));
+        if (op === "delete") g.tables[table] = rows.filter((r) => !hit.includes(r));
         if (op === "update") hit.forEach((r) => Object.assign(r, values));
         resolve({ data: one ? (hit[0] ? { ...hit[0] } : null) : hit, count: hit.length, error: null });
       },
@@ -42,7 +44,7 @@ const alias = {
   "@/lib/supabase/server": fake("server", "exports.createClient = async () => globalThis.__t.client('user');"),
   "@/lib/supabase/admin": fake("admin", "exports.createAdminClient = () => globalThis.__t.client('server');"),
   "@/lib/security/deep-scan/domain-verify": fake("verify", "exports.generateVerificationToken = () => 'tok'; exports.verifyDomainOwnership = async () => { globalThis.__t.onVerify(); return { verified: globalThis.__t.verified, error: 'no' }; };"),
-  "@/lib/security/deep-scan": fake("scan", "exports.runDeepScan = async () => ({ requestCount: 3, findings: [{ severity: 'high', title: 'T', evidence: 'e', affectedUrl: 'u', ruleId: 'r', findingKey: 'k' }], complete: true });"),
+  "@/lib/security/deep-scan": fake("scan", "exports.runDeepScan = async () => ({ requestCount: 3, settingsRead: true, settings: globalThis.__t.settings || [], findings: [{ severity: 'high', title: 'T', evidence: 'e', affectedUrl: 'u', ruleId: 'r', findingKey: 'k' }], complete: true });"),
   "@/lib/security/deep-scan/save": path.join(src, "lib/security/deep-scan/save.ts"),
   "@": src,
 };
@@ -69,6 +71,21 @@ check("consent is still needed", /consent/i.test((await ds.triggerDeepScan("mine
 await ds.recordScanConsent("mine");
 const scan = await ds.triggerDeepScan("mine");
 check("the scan runs and its results are really saved", scan.success && g.tables.security_findings?.length === 1 && g.tables.deep_scans[0].status === "completed" && g.tables.deep_scans[0].high_count === 1, [scan, g.tables.security_findings, g.tables.deep_scans]);
+
+// A missing site setting is one issue, whichever scan finds it
+const keep = [...g.tables.security_findings];
+const row = (id, source, key, status = "open") => ({ id, application_id: "mine", source, finding_key: `mine:${key}`, severity: "medium", status });
+g.settings = [{ findingKey: "header:csp", ruleId: "missing-csp", severity: "medium", title: "C", description: "d" }, { findingKey: "header:ref", ruleId: "ref", severity: "low", title: "R", description: "d" }];
+g.tables.deep_scans = [];
+g.tables.security_findings.push(row("n1", "header_check", "header:csp"), row("n2", "header_check", "header:ref", "ignored"), row("old", "deep_scan", "deep:header:csp"), { ...row("x", "deep_scan", "deep:header:csp"), application_id: "theirs" });
+await ds.triggerDeepScan("mine");
+const mine = g.tables.security_findings.filter((f) => f.application_id === "mine");
+check("found by both scans: saved once", mine.filter((f) => /header:csp/.test(f.finding_key)).map((f) => f.id).join() === "n1", mine);
+check("ignored by the owner: stays ignored", mine.filter((f) => /header:ref/.test(f.finding_key)).map((f) => f.status).join() === "ignored", mine);
+check("other apps are left alone", g.tables.security_findings.some((f) => f.id === "x"));
+check("the Deep Scan still counts it", g.tables.deep_scans[0].findings_count === 2 && g.tables.deep_scans[0].medium_count === 1, g.tables.deep_scans);
+check("and still shows it, worst first", (await ds.getDeepScanState("mine")).findings.map((f) => f.severity).join() === "high,medium");
+g.tables.security_findings = keep; g.settings = [];
 g.tables.deep_scans = []; g.failFindings = true;
 check("results not saved: says so, never 'finished'", Boolean((await ds.triggerDeepScan("mine")).error) && g.tables.deep_scans[0].status === "failed");
 

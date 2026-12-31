@@ -48,6 +48,7 @@ const SOURCE_LABEL: Record<string, string> = {
   secret_scan: "Password in code",
   dependency_scan: "Package",
   header_check: "Site setting",
+  deep_scan: "Deep Scan",
 };
 
 export default function SecurityScansPage() {
@@ -218,6 +219,7 @@ export default function SecurityScansPage() {
             <option value="secret_scan">Passwords in code</option>
             <option value="dependency_scan">Packages</option>
             <option value="header_check">Site settings</option>
+            <option value="deep_scan">Deep Scan</option>
           </select>
         </div>
       </div>

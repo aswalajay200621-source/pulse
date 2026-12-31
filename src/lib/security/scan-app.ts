@@ -1,8 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { severityCounts } from "@/lib/plain-words";
-import { notifyOwner } from "@/lib/alerts/notify-owner";
 import { scanRepository } from "@/lib/security/repo-scanner";
 import { checkSecurityHeaders } from "@/lib/security/header-checker";
+import { settingIssue, tellAboutNewIssues } from "@/lib/security/site-settings";
 import { saveFindings, type FoundIssue, type SaveResult } from "@/lib/security/save-findings";
 import type { ApplicationRecord, GithubRepositoryRecord } from "@/lib/supabase/types";
 
@@ -37,11 +36,7 @@ export async function scanApp(
     const headers = await checkSecurityHeaders(app.url);
     if (headers.errorMessage) console.error(`[Scan] Website check of app ${app.id}:`, headers.errorMessage);
     saved.push(
-      await saveFindings(admin, app.id, "header_check", headers.findings.map((f): FoundIssue => ({
-        key: f.findingKey,
-        severity: f.severity,
-        row: { category: "security_header", title: f.title, description: f.description, rule_id: f.ruleId, affected_resource: f.actual, remediation: f.remediation },
-      })), { scanId: scan.id, complete: !headers.errorMessage })
+      await saveFindings(admin, app.id, "header_check", headers.findings.map(settingIssue), { scanId: scan.id, complete: !headers.errorMessage })
     );
 
     // 2. The code, when it is linked
@@ -103,21 +98,7 @@ export async function scanApp(
 
     // Tell the owner only about something serious they haven't heard of
     const fresh = { critical: sum((s) => s.fresh.critical), high: sum((s) => s.fresh.high), medium: sum((s) => s.fresh.medium), low: sum((s) => s.fresh.low) };
-    if (fresh.critical + fresh.high > 0) {
-      const n = fresh.critical + fresh.high + fresh.medium + fresh.low;
-      await notifyOwner(
-        admin,
-        {
-          user_id: app.user_id,
-          application_id: app.id,
-          severity: fresh.critical > 0 ? "critical" : "high",
-          title: `Security scan found ${n} new ${n === 1 ? "issue" : "issues"} in ${app.name}`,
-          description: `${severityCounts(fresh)}. Open Security to see how to fix ${n === 1 ? "it" : "each one"}.`,
-          tab: "security",
-        },
-        app
-      );
-    }
+    await tellAboutNewIssues(admin, app, fresh);
     return { appId: app.id, scanId: scan.id, status: "completed" };
   } catch (err: unknown) {
     console.error(`[Scan] App ${app.id}:`, err instanceof Error ? err.message : "unknown");

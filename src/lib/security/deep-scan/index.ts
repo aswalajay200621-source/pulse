@@ -11,10 +11,14 @@ import { checkJsSecrets } from "./js-secrets";
 import { checkOpenBaas } from "./open-baas";
 import { checkDanglingDns } from "./dangling-dns";
 import { checkHeadersAndTls } from "./header-tls-check";
+import type { HeaderCheckFinding } from "@/lib/security/header-checker";
 import type { DeepScanFinding } from "./types";
 
 export interface DeepScanRunResult {
   findings: DeepScanFinding[];
+  /** Missing site settings, which the normal scan looks for too */
+  settings: HeaderCheckFinding[];
+  settingsRead: boolean;
   requestCount: number;
   /** The whole list of checks was done. Only then does a missing problem mean it was fixed. */
   complete: boolean;
@@ -66,6 +70,8 @@ export async function runDeepScan(appUrl: string): Promise<DeepScanRunResult> {
 
   return {
     findings: Array.from(uniqueMap.values()),
+    settings: settings.settings,
+    settingsRead: settings.complete,
     requestCount: client.requestCount,
     complete: Boolean(homeRes) && homeRes!.status < 500 && !client.isBudgetExhausted() && settings.complete,
     blocked: client.blocked,

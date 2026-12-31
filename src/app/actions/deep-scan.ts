@@ -84,18 +84,25 @@ export async function getDeepScanState(applicationId: string): Promise<{
       .from("security_findings")
       .select("*")
       .eq("application_id", applicationId)
-      .eq("source", "deep_scan")
+      .in("source", ["deep_scan", "header_check"])
       .eq("status", "open")
       .order("created_at", { ascending: false })
       .limit(100),
   ]);
+
+  // Site settings are shared with the normal scan, so they count here once a Deep Scan has looked
+  const scanned = (scansRes.data || []).some((s) => s.status === "completed");
+  const worst = ["critical", "high", "medium", "low"];
+  const findings = ((findingsRes.data || []) as SecurityFindingRecord[])
+    .filter((f) => scanned || f.source === "deep_scan")
+    .sort((a, b) => worst.indexOf(a.severity) - worst.indexOf(b.severity));
 
   return {
     verification: (verRes.data as DomainVerificationRecord | null) ?? null,
     hasConsent: !!consentRes.data,
     weeklyEnabled: !!app.weekly_deep_scan_enabled,
     scans: (scansRes.data || []) as DeepScanAuditRecord[],
-    findings: (findingsRes.data || []) as SecurityFindingRecord[],
+    findings,
   };
 }
 
@@ -302,7 +309,7 @@ export async function triggerDeepScan(applicationId: string): Promise<{
   }
 
   // 5. Users can't write scans or results themselves, so the server does
-  const { scanId, error } = await deepScanApp(admin, { id: app.id, user_id: user.id, url: app.url });
+  const { scanId, error } = await deepScanApp(admin, { id: app.id, user_id: user.id, name: app.name, url: app.url });
   revalidatePath(`/dashboard/applications/${applicationId}`);
   return error ? { error } : { success: true, scanId };
 }

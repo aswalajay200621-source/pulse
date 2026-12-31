@@ -199,7 +199,7 @@ export function DeepScanTab({
         <Section title="What it found" action={<Button size="sm" variant="ghost" onClick={printReport} className="print:hidden">Print</Button>}>
           <List>
             {findings.map((f) => {
-              const x = explainFinding({ ruleId: f.rule_id, category: f.category, source: f.source, severity: f.severity, title: f.title, description: f.description, affectedResource: f.affected_resource, timestamp: f.created_at });
+              const x = explainFinding({ ruleId: f.rule_id, category: f.category, source: f.source, severity: f.severity, title: f.title, description: f.description, affectedResource: f.source === "header_check" ? applicationUrl : f.affected_resource, timestamp: f.created_at });
               return (
                 <Fold key={f.id} tone={severityTone(f.severity)} title={x.plainTitle} value={severityLabel(f.severity)}>
                   <Point title="What is it?">{x.whatHappened}</Point>

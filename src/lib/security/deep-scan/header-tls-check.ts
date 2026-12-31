@@ -1,25 +1,14 @@
-import { checkSecurityHeaders } from "@/lib/security/header-checker";
+import { checkSecurityHeaders, type HeaderCheckFinding } from "@/lib/security/header-checker";
 import { inspectTlsCertificate } from "@/lib/expiry/checker";
 import type { DeepScanFinding } from "./types";
 
-export async function checkHeadersAndTls(appUrl: string): Promise<{ findings: DeepScanFinding[]; complete: boolean }> {
+export async function checkHeadersAndTls(appUrl: string): Promise<{ findings: DeepScanFinding[]; settings: HeaderCheckFinding[]; complete: boolean }> {
   const findings: DeepScanFinding[] = [];
 
   const [headerRes, tlsRes] = await Promise.all([
     checkSecurityHeaders(appUrl),
     inspectTlsCertificate(appUrl),
   ]);
-
-  for (const hf of headerRes.findings) {
-    findings.push({
-      ruleId: hf.ruleId,
-      severity: hf.severity,
-      title: hf.title,
-      evidence: hf.description,
-      affectedUrl: appUrl,
-      findingKey: `deep:${hf.findingKey}`,
-    });
-  }
 
   if (tlsRes.status === "expired") {
     findings.push({
@@ -41,5 +30,5 @@ export async function checkHeadersAndTls(appUrl: string): Promise<{ findings: De
     });
   }
 
-  return { findings, complete: !headerRes.errorMessage };
+  return { findings, settings: headerRes.findings, complete: !headerRes.errorMessage };
 }

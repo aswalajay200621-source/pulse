@@ -25,7 +25,7 @@ export async function POST(request: NextRequest) {
   await closeStuckDeepScans(supabase);
   const { data: apps, error } = await supabase
     .from("applications")
-    .select("id, user_id, url")
+    .select("id, user_id, name, url")
     .eq("weekly_deep_scan_enabled", true)
     .limit(1000);
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
@@ -38,7 +38,7 @@ export async function POST(request: NextRequest) {
 
 async function scanIfDue(
   supabase: ReturnType<typeof createAdminClient>,
-  app: { id: string; user_id: string; url: string },
+  app: { id: string; user_id: string; name: string; url: string },
   startedAt: number
 ): Promise<string> {
   if (Date.now() - startedAt > 5_000) return "left_for_next_run"; // one scan can take most of the minute
